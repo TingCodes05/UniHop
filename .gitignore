@@ -1,0 +1,9 @@
+**/bin/
+**/obj/
+**/.vs/
+**/unihop.db*
+*.user
+*.suo
+
+# Student ID card images contain private personal data. Never commit them.
+**/App_Data/StudentIdDocuments/

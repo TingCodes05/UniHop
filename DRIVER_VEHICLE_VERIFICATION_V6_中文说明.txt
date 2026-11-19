@@ -1,0 +1,16 @@
+UniHop V6 — Driver 车辆与证件审核（在 v5 Compile Fix 上更新）
+
+Passenger：只填写基本注册信息和学生证，账号立即 Active。
+Driver：还要填写 Car Make, Model, Plate Number, Colour, Passenger Seats, Licence Number,
+Licence Expiry, Insurance Expiry, Road Tax Expiry，上传车外观照片、驾驶执照、保险文件、路税文件。
+Driver 账号注册后保持 Pending；Admin 可以查看车辆和文件，再 Approve/Reject。
+审核通过后可登录 Driver Dashboard，Vehicle Management 已有注册车辆。
+
+安全：证件保存在 App_Data/DriverDocuments（非 wwwroot）；只允许本人或 Admin 查看，PDF 强制下载。
+后端限制文件格式 + Magic Bytes，大小每份 5MB。实验项目的人工审核不等于官方资格或保险真实性验证。
+数据库：自动建立 DriverApplications 与 DriverDocuments 两张表；请保留旧 unihop.db，勿删除。
+旧系统已经存在的 Approved Driver Demo 不受影响；旧 Pending Driver 缺资料时必须另行补全才能批准。
+
+更新流程：先备份项目和 unihop.db；使用完整 ZIP 替换项目文件（保留旧 unihop.db）；
+在 Visual Studio 打开 UniHop.slnx，Build > Rebuild，再 F5。
+注意：此环境没有 .NET SDK，尚未完成 Visual Studio 实际 Build / End-to-End 测试。

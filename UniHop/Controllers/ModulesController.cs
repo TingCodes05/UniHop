@@ -1,0 +1,111 @@
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using UniHop.Services;
+
+namespace UniHop.Controllers;
+[Authorize]
+[Route("m/{module}")]
+public class ModulesController(ModuleService service):Controller
+{
+    private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var n)?n:0;
+    private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
+    private IActionResult Denied()=>RedirectToAction("Denied","Home");
+    [HttpGet("")]
+    public IActionResult Index(string module)
+    {
+        if(!ModuleService.CanSee(module,Role))return Denied();
+        return View("~/Views/Modules/Index.cshtml",service.List(module,Uid,Role));
+    }
+    [HttpGet("export")]
+    public IActionResult Export(string module)
+    {
+        if(!ModuleService.CanSee(module,Role))return Denied();
+        var data=service.List(module,Uid,Role);
+        string Escape(string value)=>"\""+(value??"").Replace("\"","\"\"")+"\"";
+        var csv=new StringBuilder();
+        csv.AppendLine(string.Join(",",data.Headers.Select(Escape)));
+        foreach(var row in data.Rows)csv.AppendLine(string.Join(",",row.Cells.Select(Escape)));
+        return File(new UTF8Encoding(true).GetBytes(csv.ToString()),"text/csv",module+"-records.csv");
+    }
+    [HttpGet("create")]
+    public IActionResult Create(string module)
+    {
+        if(!ModuleService.CanEdit(module,Role) || (module=="bookings"&&Role=="Admin"))return Denied();
+        var model=service.Form(module,null,Uid,Role);
+        if(module=="bookings" && int.TryParse(Request.Query["rideId"].ToString(),out var rideId))
+        {
+            var f=model.Fields.FirstOrDefault(x=>x.Name=="RideOfferId");
+            if(f!=null)f.Value=rideId.ToString();
+        }
+        if(module=="payments" && int.TryParse(Request.Query["bookingId"].ToString(),out var bookingId))
+        {
+            if(!service.CanAccess("bookings",bookingId,Uid,Role))return Denied();
+            var f=model.Fields.FirstOrDefault(x=>x.Name=="BookingId");
+            if(f!=null)f.Value=bookingId.ToString();
+        }
+        return View("~/Views/Modules/Form.cshtml",model);
+    }
+    [HttpPost("create")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreatePost(string module)
+    {
+        if(!ModuleService.CanEdit(module,Role) || (module=="bookings"&&Role=="Admin"))return Denied();
+        var saved=await service.Save(module,null,Request.Form,Uid,Role);
+        if(saved.ok){TempData["Toast"]=saved.message;return Redirect("/m/"+module);}
+        var model=service.Form(module,null,Uid,Role);model.Error=saved.message;
+        foreach(var field in model.Fields)if(Request.Form.ContainsKey(field.Name))field.Value=Request.Form[field.Name].ToString();
+        return View("~/Views/Modules/Form.cshtml",model);
+    }
+    [HttpGet("edit/{id:int}")]
+    public IActionResult Edit(string module,int id)
+    {
+        if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
+        return View("~/Views/Modules/Form.cshtml",service.Form(module,id,Uid,Role));
+    }
+    [HttpPost("edit/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditPost(string module,int id)
+    {
+        if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
+        var saved=await service.Save(module,id,Request.Form,Uid,Role);
+        if(saved.ok){TempData["Toast"]=saved.message;return Redirect("/m/"+module);}
+        var model=service.Form(module,id,Uid,Role);model.Error=saved.message;
+        foreach(var field in model.Fields)if(Request.Form.ContainsKey(field.Name))field.Value=Request.Form[field.Name].ToString();
+        return View("~/Views/Modules/Form.cshtml",model);
+    }
+    [HttpGet("view/{id:int}")]
+    public IActionResult Details(string module,int id)
+    {
+        if(!service.CanAccess(module,id,Uid,Role))return Denied();
+        return View("~/Views/Modules/Form.cshtml",service.Form(module,id,Uid,Role,true));
+    }
+    [HttpPost("paid/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkPaid(string module,int id)
+    {
+        if(module!="payments")return NotFound();
+        var result=await service.MarkPaymentPaid(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/payments");
+    }
+    [HttpPost("complete/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> Complete(string module,int id)
+    {
+        if(module!="rides")return NotFound();
+        var result=await service.CompleteRide(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/rides");
+    }
+    [HttpGet("delete/{id:int}")]
+    public IActionResult Delete(string module,int id)
+    {
+        if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
+        return View("~/Views/Modules/Delete.cshtml",service.Form(module,id,Uid,Role,true));
+    }
+    [HttpPost("delete/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeletePost(string module,int id)
+    {
+        if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
+        var result=await service.Delete(module,id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;return Redirect("/m/"+module);
+    }
+}

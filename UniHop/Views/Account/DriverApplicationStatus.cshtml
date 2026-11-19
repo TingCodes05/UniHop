@@ -1,0 +1,31 @@
+@model UniHop.Models.DriverApplicationStatusVm
+@{ ViewData["Title"] = "Driver Application Status"; }
+<div class="auth-left">
+    <a class="auth-brand auth-logo-card" href="/Account/Login" aria-label="UniHop Campus Carpooling home"><img class="auth-logo" src="~/images/unihop-logo.jpg" alt="UniHop Campus Carpooling logo" /></a>
+    <div class="auth-mark"><div class="auth-eyebrow">DRIVE WITH UNIHOP</div><h1>Check your <em>application.</em></h1><p>Drivers submit student ID, vehicle details, driving licence, insurance and road tax documents before Admin approval. Passenger accounts do not require approval.</p></div>
+</div>
+<div class="auth-right"><div class="auth-panel">
+    <span class="eyebrow blue">DRIVER VERIFICATION</span>
+    <h2>Application Status</h2>
+    <p>Sign in with your registered driver email and password to check the latest decision.</p>
+    @if(TempData["Toast"] is string notice){<div class="alert success" role="status">@notice</div>}
+    @if(!string.IsNullOrWhiteSpace(Model.Error)){<div class="alert error" role="alert">@Model.Error</div>}
+    @if(Model.Status is not null)
+    {
+        var isApproved = Model.Status == "Active";
+        var isPending = Model.Status == "Pending";
+        <div class="driver-status-result @(isApproved ? "approved" : isPending ? "pending" : "rejected")" role="status" aria-live="polite">
+            <div class="driver-status-label">APPLICATION RESULT</div>
+            <div class="driver-status-title">@(isApproved ? "Approved" : isPending ? "Pending Approval" : Model.Status == "Rejected" ? "Rejected" : "Unavailable")</div>
+            <p>@(isApproved ? "Your application has been approved. You can now sign in to the Driver Dashboard and publish rides." : isPending ? "Your application is still under review. You cannot access Driver features until Admin approves it." : Model.Status == "Rejected" ? "Your application was not approved. Please contact the UniHop administrator for further assistance." : "Your driver account is not available. Please contact the administrator.")</p>
+            @if(isApproved){<a href="/Account/Login" class="btn primary">Sign In as Driver</a>}
+        </div>
+    }
+    <form method="post" action="/Account/DriverApplicationStatus" autocomplete="on">
+        @Html.AntiForgeryToken()
+        <div class="form-group"><label for="statusEmail">Driver email address</label><input id="statusEmail" type="email" name="email" value="@Model.Email" autocomplete="username" maxlength="140" required /></div>
+        <div class="form-group"><label for="statusPassword">Password</label><div class="password-row"><input id="statusPassword" type="password" name="password" autocomplete="current-password" required /><button type="button" class="password-toggle" data-toggle-password="statusPassword">Show</button></div></div>
+        <button type="submit" class="btn primary wide">Check Application Status</button>
+    </form>
+    <div class="auth-other">Already approved? <a href="/Account/Login">Sign in</a> · New here? <a href="/Account/Register">Register</a></div>
+</div></div>

@@ -1,0 +1,439 @@
+using System.Globalization;
+using System.ComponentModel.DataAnnotations;
+using Microsoft.EntityFrameworkCore;
+using UniHop.Data;
+using UniHop.Models;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Identity;
+
+namespace UniHop.Services;
+
+public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
+{
+    private readonly CultureInfo culture=CultureInfo.InvariantCulture;
+    public static readonly string[] Names = ["users","vehicles","rides","bookings","payments","reviews","rewards","lostfound"];
+    public static string Title(string mod) => mod switch
+    {
+        "users" => "User Management", "vehicles" => "Vehicle Management", "rides" => "Ride Offer Management",
+        "bookings" => "Booking Management", "payments" => "Payment & Cost Sharing", "reviews" => "Rating, Review & Safety",
+        "rewards" => "Rewards & Loyalty Management", "lostfound" => "Lost & Found Management", _ => "Module"
+    };
+    public static string Subtitle(string mod) => mod switch
+    {
+        "users" => "Manage registered campus users and their verification status.",
+        "vehicles" => "Keep driver vehicles and document expiry dates up to date.",
+        "rides" => "Publish and manage scheduled carpool journeys.",
+        "bookings" => "Reserve seats, check booking status and manage your trips.",
+        "payments" => "Maintain demo payment records and transparent cost-sharing amounts.",
+        "reviews" => "Feedback linked to completed campus rides.",
+        "rewards" => "Reward catalogue, loyalty points and redemptions.",
+        "lostfound" => "Report and manage lost or found items from campus trips.", _ => ""
+    };
+    public static bool CanSee(string mod, string role) => Names.Contains(mod) &&
+        (mod != "users" || role == "Admin") && (mod != "payments" || role != "Driver");
+    public static bool CanEdit(string mod,string role) => role=="Admin" || mod switch
+    {
+        "vehicles" or "rides" => role=="Driver",
+        "bookings" or "payments" or "reviews" => role=="Passenger",
+        "lostfound" => role is "Passenger" or "Driver",
+        _=>false
+    };
+    private static string Money(decimal d)=>"RM "+d.ToString("0.00",CultureInfo.InvariantCulture);
+    private static string Date(DateTime d)=>d.ToString("dd MMM yyyy");
+    private static string DateTimeText(DateTime d)=>d.ToString("dd MMM yyyy · hh:mm tt");
+    private static RowVm R(int id, params object?[] cells)=>new(){Id=id,Cells=cells.Select(x=>x?.ToString()??"-").ToList()};
+
+    public ModuleVm List(string mod,int uid,string role)
+    {
+        var m=new ModuleVm{Slug=mod,Title=Title(mod),Subtitle=Subtitle(mod),
+            CanCreate=CanEdit(mod,role) && !(mod=="bookings" && role=="Admin"),CanManage=CanEdit(mod,role)};
+        switch(mod)
+        {
+            case "users":
+                m.Headers=["Name","Email","Role","Status","Points"];
+                m.Rows=db.Users.OrderBy(x=>x.Id).ToList().Select(x=>R(x.Id,x.FullName,x.Email,x.Role,x.Status,x.Points+" pts")).ToList();break;
+            case "vehicles":
+                m.Headers=["Plate","Vehicle","Capacity","Insurance expiry","Road tax expiry"];
+                m.Rows=db.Vehicles.Where(x=>role=="Admin" || x.OwnerId==uid).OrderByDescending(x=>x.Id).ToList().Select(x=>R(x.Id,x.PlateNumber,x.Make+" "+x.Model,x.PassengerCapacity+" seats",Date(x.InsuranceExpiry),Date(x.RoadTaxExpiry))).ToList();break;
+            case "rides":
+                m.Headers=["Route","Departure","Seats left","Cost sharing","Status"];
+                var used=db.Bookings.Where(x=>x.Status!="Cancelled").ToList().GroupBy(x=>x.RideOfferId).ToDictionary(x=>x.Key,x=>x.Sum(y=>y.Seats));
+                m.Rows=db.RideOffers.Where(x=>role!="Driver" || x.DriverId==uid).OrderByDescending(x=>x.Departure).ToList().Select(x=>{
+                    var row=R(x.Id,x.Origin+" → "+x.Destination,DateTimeText(x.Departure),
+                        (x.SeatsOffered-used.GetValueOrDefault(x.Id))+" / "+x.SeatsOffered,Money(x.FarePerSeat)+" / seat",x.Status);
+                    row.AllowEdit=(role=="Admin"||x.DriverId==uid)&&x.Status=="Scheduled";
+                    row.CanComplete=row.AllowEdit;
+                    row.AllowDelete=(role=="Admin"||x.DriverId==uid)&&x.Status=="Scheduled";
+                    return row;
+                }).ToList();break;
+            case "bookings":
+                m.Headers=["Booking","Ride route","Seats","Total fare","Status"];
+                var rides=db.RideOffers.ToDictionary(x=>x.Id);
+                var bq=db.Bookings.AsQueryable();
+                if(role=="Passenger")bq=bq.Where(x=>x.PassengerId==uid);
+                if(role=="Driver")bq=bq.Where(x=>db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==uid));
+                m.Rows=bq.OrderByDescending(x=>x.Id).ToList().Select(x=>{
+                    var row=R(x.Id,"B-"+x.Id,(rides.TryGetValue(x.RideOfferId,out var ride)?ride.Origin+" → "+ride.Destination:"Unknown ride"),x.Seats,Money(x.TotalFare),x.Status);
+                    row.AllowEdit=(role=="Admin"||x.PassengerId==uid)&&x.Status=="Confirmed"&&!db.Payments.Any(p=>p.BookingId==x.Id&&p.Status=="Paid");
+                    row.AllowDelete=(role=="Admin"||x.PassengerId==uid)&&x.Status!="Completed";
+                    row.CanRecordPayment=role=="Passenger"&&x.PassengerId==uid&&x.Status=="Confirmed"&&
+                        !db.Payments.Any(p=>p.BookingId==x.Id&&p.Status!="Void");
+                    return row;
+                }).ToList();break;
+            case "payments":
+                m.Headers=["Payment","Booking","Amount","Method","Status"];
+                var owns=db.Bookings.ToDictionary(x=>x.Id);
+                m.Rows=db.Payments.OrderByDescending(x=>x.Id).ToList().Where(x=>role=="Admin" || owns.TryGetValue(x.BookingId,out var owned)&&owned.PassengerId==uid).Select(x=>{
+                    var row=R(x.Id,"P-"+x.Id,"B-"+x.BookingId,Money(x.Amount),x.Method,x.Status);
+                    row.AllowEdit=x.Status=="Pending";
+                    row.AllowDelete=x.Status!="Paid";
+                    row.CanMarkPaid=x.Status=="Pending" && owns.TryGetValue(x.BookingId,out var booking) && booking.Status!="Cancelled";
+                    return row;
+                }).ToList();break;
+            case "reviews":
+                m.Headers=["Trip","Reviewer","Rating","Comment","Date"];
+                var users=db.Users.ToDictionary(x=>x.Id);
+                m.Rows=db.Reviews.OrderByDescending(x=>x.Id).ToList().Select(x=>{var row=R(x.Id,"B-"+x.BookingId,users.TryGetValue(x.ReviewerId,out var u)?u.FullName:"Passenger",new string('★',x.Rating),x.Comment,Date(x.CreatedAt));row.AllowEdit=role=="Admin"||x.ReviewerId==uid;return row;}).ToList();break;
+            case "rewards":
+                m.Headers=["Reward","Points needed","Quantity","Valid until","Status"];
+                var userPoints=db.Users.Find(uid)?.Points??0;
+                m.Rows=db.Rewards.OrderBy(x=>x.PointsRequired).ToList().Select(x=>{
+                    var row=R(x.Id,x.Title,x.PointsRequired+" pts",x.Quantity,Date(x.ValidUntil),x.Active?"Active":"Inactive");
+                    row.CanRedeem=role!="Admin"&&x.Active&&x.Quantity>0&&x.ValidUntil.Date>=DateTime.Today&&userPoints>=x.PointsRequired;
+                    row.ActionHint=!x.Active?"Inactive":x.Quantity==0?"Out of stock":x.ValidUntil.Date<DateTime.Today?"Expired":userPoints<x.PointsRequired?"Need more points":"";
+                    return row;
+                }).ToList();break;
+            case "lostfound":
+                m.Headers=["Item","Type","Location","Incident date","Status"];
+                m.Rows=db.LostFound.OrderByDescending(x=>x.Id).ToList().Select(x=>{var row=R(x.Id,x.ItemName,x.Type,x.Location,Date(x.IncidentDate),x.Status);row.AllowEdit=role=="Admin"||x.ReporterId==uid;return row;}).ToList();break;
+        }
+        return m;
+    }
+    private static FieldVm F(string name,string label,object? value=null,string type="text",bool req=true,string help="",List<SelectChoice>? options=null)
+        =>new(){Name=name,Label=label,Value=value?.ToString()??"",Type=type,Required=req,Help=help,Options=options??[]};
+    private static FieldVm Choose(string name,string label,object? value,params string[] options)
+        =>F(name,label,value,"select",true,"",options.Select(x=>new SelectChoice(x,x)).ToList());
+    private static FieldVm Options(string name,string label,object? value,List<SelectChoice> options)
+        =>F(name,label,value,"select",true,"",options);
+    private static string DateInput(DateTime d)=>d.ToString("yyyy-MM-dd");
+    private static string DateTimeInput(DateTime d)=>d.ToString("yyyy-MM-ddTHH:mm");
+    private List<SelectChoice> Drivers()=>db.Users.Where(x=>x.Role=="Driver"&&x.Status=="Active").ToList().Select(x=>new SelectChoice(x.Id.ToString(),x.FullName)).ToList();
+    private List<SelectChoice> VehicleOptions(int uid,string role)=>db.Vehicles.Where(x=>role=="Admin"||x.OwnerId==uid).ToList().Select(x=>new SelectChoice(x.Id.ToString(),x.PlateNumber+" · "+x.Make+" "+x.Model)).ToList();
+    private List<SelectChoice> RideOptions(bool upcomingOnly=false)=>db.RideOffers
+        .Where(x=>!upcomingOnly || (x.Status=="Scheduled"&&x.Departure>DateTime.Now))
+        .OrderByDescending(x=>x.Departure).ToList()
+        .Select(x=>new SelectChoice(x.Id.ToString(),"R-"+x.Id+" · "+x.Origin+" → "+x.Destination+" · "+DateTimeText(x.Departure))).ToList();
+    private List<SelectChoice> BookingOptions(int uid,string role,bool completedOnly=false,bool paymentEligibleOnly=false)=>db.Bookings
+        .Where(x=>(role=="Admin"||x.PassengerId==uid)&&(!completedOnly||x.Status=="Completed")&&
+            (!paymentEligibleOnly||(x.Status!="Cancelled"&&!db.Payments.Any(p=>p.BookingId==x.Id&&p.Status!="Void"))))
+        .ToList().Select(x=>new SelectChoice(x.Id.ToString(),"B-"+x.Id+" · "+Money(x.TotalFare)+" · "+x.Status)).ToList();
+
+    public ModuleFormVm Form(string mod,int? id,int uid,string role,bool readOnly=false)
+    {
+        var m=new ModuleFormVm{Slug=mod,Id=id,Title=(readOnly?"View ":id.HasValue?"Edit ":"Create ")+Title(mod),Readonly=readOnly};
+        switch(mod)
+        {
+            case "users":
+                var u=id.HasValue?db.Users.Find(id.Value):new AppUser();if(u==null)break;
+                m.Fields=[F("FullName","Full name",u.FullName),F("Email","Email address",u.Email,"email"),F("StudentId","Student ID",u.StudentId,req:false),F("Phone","Phone",u.Phone,req:false),Choose("Role","Account role",u.Role,"Passenger","Driver","Admin"),Choose("Status","Status",u.Status,"Active","Pending","Rejected","Suspended"),F("Password","New password",null,"password",!id.HasValue,"Leave blank when editing to keep existing password."),F("EmergencyContactName","Emergency contact name",u.EmergencyContactName,req:false),F("EmergencyContactPhone","Emergency contact number",u.EmergencyContactPhone,req:false)];break;
+            case "vehicles":
+                var v=id.HasValue?db.Vehicles.Find(id.Value):new Vehicle();if(v==null)break;
+                m.Fields=[];
+                if(role=="Admin")m.Fields.Add(Options("OwnerId","Driver",v.OwnerId>0?v.OwnerId.ToString():"",Drivers()));
+                m.Fields.AddRange([F("PlateNumber","Registration plate",v.PlateNumber),F("Make","Make",v.Make),F("Model","Model",v.Model),F("Colour","Colour",v.Colour,req:false),F("PassengerCapacity","Passenger seats",v.PassengerCapacity,"number"),F("InsuranceExpiry","Insurance expiry",DateInput(v.InsuranceExpiry),"date"),F("RoadTaxExpiry","Road tax expiry",DateInput(v.RoadTaxExpiry),"date")]);break;
+            case "rides":
+                var ride=id.HasValue?db.RideOffers.Find(id.Value):new RideOffer();if(ride==null)break;
+                m.Fields=[Options("VehicleId","Vehicle",ride.VehicleId>0?ride.VehicleId.ToString():"",VehicleOptions(uid,role)),F("Origin","Pickup / origin",ride.Origin),F("Destination","Destination",ride.Destination),F("Departure","Departure date and time",DateTimeInput(ride.Departure),"datetime-local"),F("SeatsOffered","Seats offered",ride.SeatsOffered,"number"),F("EstimatedTripCost","Estimated trip cost (RM)",ride.EstimatedTripCost,"number",true,"Automatically divided by offered seats."),Choose("Status","Ride status",ride.Status,"Scheduled","Completed","Cancelled"),F("Notes","Driver notes",ride.Notes,"textarea",false)];break;
+            case "bookings":
+                var booking=id.HasValue?db.Bookings.Find(id.Value):new Booking();if(booking==null)break;
+                m.Fields=[Options("RideOfferId","Available ride",booking.RideOfferId>0?booking.RideOfferId.ToString():"",RideOptions(!id.HasValue)),F("Seats","Seats to reserve",booking.Seats,"number"),F("PickupPoint","Pickup point",booking.PickupPoint,req:false)];
+                break;
+            case "payments":
+                var pay=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();if(pay==null)break;
+                m.Fields=[Options("BookingId","Booking",pay.BookingId>0?pay.BookingId.ToString():"",BookingOptions(uid,role,paymentEligibleOnly:!id.HasValue)),Choose("Method","Payment method",pay.Method,"Cash","Bank Transfer","DuitNow (record only)"),F("Reference","Payment reference",pay.Reference, "text", false, "Recorded payment reference only. No real funds are collected.")];
+                if(id.HasValue)m.Fields.Add(Choose("Status","Record status",pay.Status,"Pending","Paid","Void"));break;
+            case "reviews":
+                var rev=id.HasValue?db.Reviews.Find(id.Value):new TripReview();if(rev==null)break;
+                m.Fields=[Options("BookingId","Completed trip",rev.BookingId>0?rev.BookingId.ToString():"",BookingOptions(uid,role,true)),Choose("Rating","Rating (stars)",rev.Rating.ToString(),"1","2","3","4","5"),F("Comment","Review comment",rev.Comment,"textarea",false)];break;
+            case "rewards":
+                var reward=id.HasValue?db.Rewards.Find(id.Value):new Reward();if(reward==null)break;
+                m.Fields=[F("Title","Reward title",reward.Title),F("Description","Description",reward.Description,"textarea",false),F("PointsRequired","Points required",reward.PointsRequired,"number"),F("Quantity","Available quantity",reward.Quantity,"number"),F("ValidUntil","Valid until",DateInput(reward.ValidUntil),"date"),Choose("Active","Status",reward.Active?"Active":"Inactive","Active","Inactive")];break;
+            case "lostfound":
+                var lf=id.HasValue?db.LostFound.Find(id.Value):new LostFoundReport();if(lf==null)break;
+                m.Fields=[Choose("Type","Report type",lf.Type,"Lost","Found"),F("ItemName","Item name",lf.ItemName),Choose("Category","Category",lf.Category,"Electronics","Clothing","Documents","Other"),F("Description","Description",lf.Description,"textarea",false),F("Location","Location last seen / found",lf.Location),F("IncidentDate","Incident date",DateInput(lf.IncidentDate),"date"),Choose("Status","Report status",lf.Status,"Open","Matched","Returned","Closed")];break;
+        }
+        return m;
+    }
+    public bool CanAccess(string mod,int id,int uid,string role,bool editing=false)
+    {
+        if(!CanSee(mod,role))return false;
+        if(editing&&!CanEdit(mod,role))return false;
+        if(role=="Admin")return true;
+        return mod switch
+        {
+            "users" => false,
+            "vehicles" => db.Vehicles.Any(x=>x.Id==id && x.OwnerId==uid),
+            "rides" => editing ? db.RideOffers.Any(x=>x.Id==id&&x.DriverId==uid) : true,
+            "bookings" => role=="Passenger" ? db.Bookings.Any(x=>x.Id==id && x.PassengerId==uid) : !editing && db.Bookings.Any(x=>x.Id==id&&db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==uid)),
+            "payments" => db.Payments.Any(x=>x.Id==id&&db.Bookings.Any(b=>b.Id==x.BookingId&&b.PassengerId==uid)),
+            "reviews" => editing ? db.Reviews.Any(x=>x.Id==id&&x.ReviewerId==uid) : true,
+            "rewards" => !editing,
+            "lostfound" => editing ? db.LostFound.Any(x=>x.Id==id&&x.ReporterId==uid) : true,
+            _=>false
+        };
+    }
+    private static string Get(IFormCollection f,string key)=>f.TryGetValue(key,out var v)?v.ToString().Trim():"";
+    private static int Int(IFormCollection f,string key)=>int.TryParse(Get(f,key),out var i)?i:0;
+    private static decimal Amount(IFormCollection f,string key)=>decimal.TryParse(Get(f,key),NumberStyles.Number,CultureInfo.InvariantCulture,out var d)?d:-1;
+    private static DateTime When(IFormCollection f,string key)=>DateTime.TryParse(Get(f,key),CultureInfo.InvariantCulture,DateTimeStyles.None,out var t)?t:DateTime.MinValue;
+    private static void Need(string x,string label){if(string.IsNullOrWhiteSpace(x))throw new InvalidOperationException(label+" is required.");}
+    private static void Check(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);}
+    private static string NormalEmail(string email)=>email.ToLowerInvariant();
+    private static string NewCode()=>"UH"+Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
+
+    public async Task<(bool ok,string message)> Save(string mod,int? id,IFormCollection f,int uid,string role)
+    {
+        try
+        {
+            Check(CanEdit(mod,role),"You do not have permission to edit this module.");
+            if(id.HasValue)Check(CanAccess(mod,id.Value,uid,role,true),"You cannot edit this record.");
+            switch(mod)
+            {
+                case "users":
+                {
+                    var u=id.HasValue?db.Users.Find(id.Value):new AppUser();Check(u!=null,"User not found.");
+                    var name=Get(f,"FullName");var email=NormalEmail(Get(f,"Email"));Need(name,"Full name");Need(email,"Email");
+                    Check(new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email),"Enter a valid email address.");
+                    Check(!db.Users.Any(x=>x.Email==email&&x.Id!=u!.Id),"Email already exists.");
+                    var r=Get(f,"Role");Check(new[]{"Passenger","Driver","Admin"}.Contains(r),"Select a valid role.");
+                    u!.FullName=name;u.Email=email;u.Phone=Get(f,"Phone");u.StudentId=Get(f,"StudentId");u.Role=r;
+                    u.Status=Get(f,"Status");Check(new[]{"Active","Pending","Rejected","Suspended"}.Contains(u.Status),"Select a valid account status.");
+                    if(id==uid)Check(u.Role=="Admin" && u.Status=="Active","You cannot demote or suspend your own admin account.");
+                    u.EmergencyContactName=Get(f,"EmergencyContactName");u.EmergencyContactPhone=Get(f,"EmergencyContactPhone");
+                    var pw=Get(f,"Password");if(!id.HasValue){Check(pw.Length>=8,"Initial password must contain at least 8 characters.");u.ReferralCode=NewCode();db.Users.Add(u);}
+                    if(pw!=""){Check(pw.Length>=8,"Password must contain at least 8 characters.");u.PasswordHash=hasher.HashPassword(u,pw);}
+                    break;
+                }
+                case "vehicles":
+                {
+                    var v=id.HasValue?db.Vehicles.Find(id.Value):new Vehicle();Check(v!=null,"Vehicle not found.");
+                    int owner=role=="Admin"?Int(f,"OwnerId"):uid;
+                    if(id.HasValue&&role=="Admin"&&!f.ContainsKey("OwnerId"))owner=v!.OwnerId;
+                    Check(db.Users.Any(x=>x.Id==owner&&x.Role=="Driver"),"Select an existing driver.");
+                    v!.OwnerId=owner;v.PlateNumber=Get(f,"PlateNumber").ToUpperInvariant();v.Make=Get(f,"Make");v.Model=Get(f,"Model");v.Colour=Get(f,"Colour");
+                    Need(v.PlateNumber,"Registration plate");Need(v.Make,"Make");Need(v.Model,"Model");
+                    Check(!db.Vehicles.Any(x=>x.PlateNumber==v.PlateNumber&&x.Id!=v.Id),"Plate number already registered.");
+                    v.PassengerCapacity=Int(f,"PassengerCapacity");Check(v.PassengerCapacity is >=1 and <=10,"Passenger capacity must be 1–10.");
+                    v.InsuranceExpiry=When(f,"InsuranceExpiry");v.RoadTaxExpiry=When(f,"RoadTaxExpiry");Check(v.InsuranceExpiry>DateTime.MinValue&&v.RoadTaxExpiry>DateTime.MinValue,"Enter both document expiry dates.");
+                    if(!id.HasValue)db.Vehicles.Add(v);break;
+                }
+                case "rides":
+                {
+                    var r=id.HasValue?db.RideOffers.Find(id.Value):new RideOffer();Check(r!=null,"Ride not found.");
+                    var originalCost=r!.EstimatedTripCost;
+                    var originalSeats=r.SeatsOffered;
+                    var originalStatus=r.Status;
+                    var originalVehicleId=r.VehicleId;
+                    int vehicleId=Int(f,"VehicleId");var vehicle=db.Vehicles.Find(vehicleId);Check(vehicle!=null,"Choose a valid vehicle.");
+                    if(role!="Admin")Check(vehicle!.OwnerId==uid,"Only your vehicle may be used.");
+                    Check(vehicle!.InsuranceExpiry.Date>=DateTime.Today && vehicle.RoadTaxExpiry.Date>=DateTime.Today,"Vehicle insurance and road tax must not be expired.");
+                    r!.VehicleId=vehicleId;r.DriverId=vehicle!.OwnerId;r.Origin=Get(f,"Origin");r.Destination=Get(f,"Destination");
+                    Need(r.Origin,"Origin");Need(r.Destination,"Destination");Check(!r.Origin.Equals(r.Destination,StringComparison.OrdinalIgnoreCase),"Origin and destination must be different.");
+                    r.Departure=When(f,"Departure");Check(r.Departure!=DateTime.MinValue,"Enter a valid departure date.");
+                    r.SeatsOffered=Int(f,"SeatsOffered");Check(r.SeatsOffered>0&&r.SeatsOffered<=vehicle.PassengerCapacity,"Seat capacity exceeds the selected vehicle's passenger seats.");
+                    r.EstimatedTripCost=Amount(f,"EstimatedTripCost");Check(r.EstimatedTripCost>0&&r.EstimatedTripCost<=10000,"Estimated trip cost must be greater than RM0 and at most RM10,000.");
+                    r.Status=Get(f,"Status");Check(new[]{"Scheduled","Completed","Cancelled"}.Contains(r.Status),"Select valid status.");r.Notes=Get(f,"Notes");
+                    if(!id.HasValue){Check(r.Departure>DateTime.Now,"New rides must depart in the future.");Check(r.Status=="Scheduled","New rides must start as Scheduled.");db.RideOffers.Add(r);}
+                    else
+                    {
+                        int reserved=db.Bookings.Where(x=>x.RideOfferId==r.Id&&x.Status!="Cancelled").Sum(x=>(int?)x.Seats)??0;
+                        Check(r.SeatsOffered>=reserved,"Cannot reduce seats below existing reservations.");
+                        if(reserved>0)Check(r.SeatsOffered==originalSeats && r.EstimatedTripCost==originalCost && r.VehicleId==originalVehicleId,
+                            "Changing the vehicle, cost or seat capacity is not allowed after bookings exist.");
+                        Check(originalStatus=="Scheduled", "Completed or cancelled rides cannot be reopened or edited.");
+                        if(r.Status=="Completed")
+                        {
+                            var bookings=db.Bookings.Where(x=>x.RideOfferId==r.Id&&x.Status=="Confirmed").ToList();
+                            foreach(var b in bookings)
+                            {
+                                b.Status="Completed";
+                                if(!db.PointsLedger.Any(x=>x.BookingId==b.Id&&x.Reason=="Completed trip"))
+                                {
+                                    var person=db.Users.Find(b.PassengerId);
+                                    if(person!=null){person.Points+=30;db.PointsLedger.Add(new PointsEntry{UserId=person.Id,BookingId=b.Id,Delta=30,Reason="Completed trip"});}
+                                }
+                            }
+                        }
+                        if(r.Status=="Cancelled")
+                        {
+                            foreach(var b in db.Bookings.Where(x=>x.RideOfferId==r.Id&&x.Status=="Confirmed"))b.Status="Cancelled";
+                        }
+                    }
+                    break;
+                }
+                case "bookings":
+                {
+                    var b=id.HasValue?db.Bookings.Find(id.Value):new Booking();Check(b!=null,"Booking not found.");
+                    Check(role=="Passenger" || (role=="Admin" && id.HasValue),"Passengers create bookings; administrators may update existing records.");
+                    if(id.HasValue)Check(b!.Status=="Confirmed","Only confirmed bookings can be edited.");
+                    int rideId=Int(f,"RideOfferId");if(id.HasValue&&rideId==0)rideId=b!.RideOfferId;
+                    var ride=db.RideOffers.Find(rideId);Check(ride!=null,"Select an available ride.");
+                    Check(ride!.Status=="Scheduled"&&ride.Departure>DateTime.Now,"Ride is no longer open for booking.");
+                    Check(!id.HasValue||rideId==b!.RideOfferId,"Change of ride is not allowed. Cancel and book another ride.");
+                    int count=Int(f,"Seats");Check(count>=1&&count<=ride.SeatsOffered,"Enter a valid seat count.");
+                    int already=db.Bookings.Where(x=>x.RideOfferId==rideId&&x.Status!="Cancelled"&&x.Id!=b!.Id).Sum(x=>(int?)x.Seats)??0;
+                    Check(count+already<=ride.SeatsOffered,"Not enough seats remain on this ride.");
+                    if(!id.HasValue){b!.PassengerId=uid;db.Bookings.Add(b);}
+                    b!.RideOfferId=rideId;b.Seats=count;b.PickupPoint=Get(f,"PickupPoint");b.TotalFare=ride.FarePerSeat*count;
+                    if(id.HasValue)
+                    {
+                        Check(!db.Payments.Any(x=>x.BookingId==b.Id&&x.Status=="Paid"),"Paid bookings cannot be modified.");
+                        var payment=db.Payments.FirstOrDefault(x=>x.BookingId==b.Id&&x.Status=="Pending");if(payment!=null)payment.Amount=b.TotalFare;
+                    }
+                    break;
+                }
+                case "payments":
+                {
+                    var p=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();Check(p!=null,"Payment record not found.");
+                    if(id.HasValue)Check(p!.Status=="Pending","Only pending payment records can be edited.");
+                    int bookingId=Int(f,"BookingId");if(id.HasValue&&bookingId==0)bookingId=p!.BookingId;
+                    if(id.HasValue)Check(bookingId==p!.BookingId,"Existing payments cannot be moved to another booking.");
+                    var b=db.Bookings.Find(bookingId);Check(b!=null,"Booking not found.");
+                    Check(role=="Admin"||b!.PassengerId==uid,"You cannot record payment for another passenger.");
+                    Check(b!.Status!="Cancelled","Cannot create payment for cancelled booking.");
+                    Check(!db.Payments.Any(x=>x.BookingId==bookingId&&x.Id!=p!.Id&&x.Status!="Void"),"This booking already has a payment record.");
+                    var method=Get(f,"Method");Check(new[]{"Cash","Bank Transfer","DuitNow (record only)"}.Contains(method),"Select a supported demo payment method.");
+                    p!.BookingId=bookingId;p.Amount=b.TotalFare;p.Method=method;p.Reference=Get(f,"Reference");
+                    if(!id.HasValue)db.Payments.Add(p);
+                    if(id.HasValue){var s=Get(f,"Status");Check(new[]{"Pending","Paid","Void"}.Contains(s),"Invalid payment status.");p.Status=s;}
+                    break;
+                }
+                case "reviews":
+                {
+                    var review=id.HasValue?db.Reviews.Find(id.Value):new TripReview();Check(review!=null,"Review not found.");
+                    int bookingId=Int(f,"BookingId");if(id.HasValue&&bookingId==0)bookingId=review!.BookingId;
+                    var b=db.Bookings.Find(bookingId);Check(b!=null&&b.Status=="Completed","Only a completed ride may be reviewed.");
+                    Check(role=="Admin"||b!.PassengerId==uid,"Only the passenger who completed the trip may review it.");
+                    Check(!db.Reviews.Any(x=>x.BookingId==bookingId&&x.Id!=review!.Id),"Only one review per booking is allowed.");
+                    int stars=Int(f,"Rating");Check(stars>=1&&stars<=5,"Rating must be 1–5 stars.");
+                    review!.BookingId=bookingId;review.ReviewerId=b!.PassengerId;review.Rating=stars;review.Comment=Get(f,"Comment");
+                    Check(review.Comment.Length<=500,"Review comment is too long.");if(!id.HasValue)db.Reviews.Add(review);break;
+                }
+                case "rewards":
+                {
+                    var reward=id.HasValue?db.Rewards.Find(id.Value):new Reward();Check(reward!=null,"Reward not found.");
+                    reward!.Title=Get(f,"Title");Need(reward.Title,"Reward title");reward.Description=Get(f,"Description");
+                    reward.PointsRequired=Int(f,"PointsRequired");Check(reward.PointsRequired>0,"Points must be positive.");
+                    reward.Quantity=Int(f,"Quantity");Check(reward.Quantity>=0,"Quantity cannot be negative.");
+                    reward.ValidUntil=When(f,"ValidUntil");Check(reward.ValidUntil!=DateTime.MinValue,"Select valid expiry date.");
+                    reward.Active=Get(f,"Active")=="Active";
+                    if(!id.HasValue)db.Rewards.Add(reward);break;
+                }
+                case "lostfound":
+                {
+                    var x=id.HasValue?db.LostFound.Find(id.Value):new LostFoundReport();Check(x!=null,"Lost & found report not found.");
+                    x!.Type=Get(f,"Type");Check(new[]{"Lost","Found"}.Contains(x.Type),"Select Lost or Found.");
+                    x.ItemName=Get(f,"ItemName");Need(x.ItemName,"Item name");x.Category=Get(f,"Category");
+                    Check(new[]{"Electronics","Clothing","Documents","Other"}.Contains(x.Category),"Invalid category.");
+                    x.Description=Get(f,"Description");x.Location=Get(f,"Location");Need(x.Location,"Location");
+                    x.IncidentDate=When(f,"IncidentDate");Check(x.IncidentDate!=DateTime.MinValue,"Enter valid incident date.");
+                    x.Status=Get(f,"Status");Check(new[]{"Open","Matched","Returned","Closed"}.Contains(x.Status),"Invalid status.");
+                    if(!id.HasValue){x.ReporterId=uid;db.LostFound.Add(x);}break;
+                }
+                default:throw new InvalidOperationException("Unknown module.");
+            }
+            // Shared server-side annotation validation for all CRUD modules.
+            foreach(var entry in db.ChangeTracker.Entries().Where(e=>e.State is EntityState.Added or EntityState.Modified))
+                Validator.ValidateObject(entry.Entity,new ValidationContext(entry.Entity),validateAllProperties:true);
+            await db.SaveChangesAsync();
+            return (true,id.HasValue?"Record updated successfully.":"New record created successfully.");
+        }
+        catch(Exception e) when(e is InvalidOperationException or ValidationException or DbUpdateException)
+        {return(false,e is DbUpdateException?"Database constraint prevented this action. Check linked records and try again.":e.Message);}
+    }
+    // A local manual status update only; no real payment gateway is used.
+    public async Task<(bool ok,string message)> MarkPaymentPaid(int paymentId,int uid,string role)
+    {
+        var payment=await db.Payments.FindAsync(paymentId);
+        if(payment==null || payment.Status!="Pending")return(false,"Only pending payments can be marked paid.");
+        if(!CanAccess("payments",paymentId,uid,role,true))return(false,"Not permitted to manage this payment.");
+        var booking=await db.Bookings.FindAsync(payment.BookingId);
+        if(booking==null||booking.Status=="Cancelled")return(false,"Cannot mark payment for a cancelled booking.");
+        payment.Status="Paid";
+        await db.SaveChangesAsync();
+        return(true,"Payment manually marked as paid. No funds have been transferred by UniHop.");
+    }
+
+    public async Task<(bool ok,string message)> CompleteRide(int rideId,int uid,string role)
+    {
+        if(!CanAccess("rides",rideId,uid,role,true))return(false,"Not permitted to update this ride.");
+        var ride=await db.RideOffers.FindAsync(rideId);
+        if(ride==null||ride.Status!="Scheduled")return(false,"Only scheduled rides can be completed.");
+        ride.Status="Completed";
+        var booked=db.Bookings.Where(x=>x.RideOfferId==rideId && x.Status=="Confirmed").ToList();
+        foreach(var booking in booked)
+        {
+            booking.Status="Completed";
+            if(!db.PointsLedger.Any(x=>x.BookingId==booking.Id && x.Reason=="Completed trip"))
+            {
+                var user=await db.Users.FindAsync(booking.PassengerId);
+                if(user!=null)
+                {
+                    user.Points+=30;
+                    db.PointsLedger.Add(new PointsEntry{UserId=user.Id,BookingId=booking.Id,Delta=30,Reason="Completed trip"});
+                }
+            }
+        }
+        await db.SaveChangesAsync();
+        return(true,$"Ride completed. {booked.Count} booking(s) updated and eligible loyalty points credited.");
+    }
+
+    public async Task<(bool ok,string message)> Delete(string mod,int id,int uid,string role)
+    {
+        try
+        {
+            Check(CanEdit(mod,role)&&CanAccess(mod,id,uid,role,true),"You cannot delete this record.");
+            switch(mod)
+            {
+                case "users":
+                    var u=db.Users.Find(id);Check(u!=null,"User not found.");Check(u!.Id!=uid,"You cannot remove your own admin account.");
+                    bool linked=db.Vehicles.Any(x=>x.OwnerId==id)||db.Bookings.Any(x=>x.PassengerId==id)||db.RideOffers.Any(x=>x.DriverId==id)||db.Reviews.Any(x=>x.ReviewerId==id)||db.LostFound.Any(x=>x.ReporterId==id)||db.Referrals.Any(x=>x.ReferrerId==id||x.NewUserId==id)||db.PointsLedger.Any(x=>x.UserId==id);
+                    if(linked)u.Status="Suspended";else db.Users.Remove(u);break;
+                case "vehicles":
+                    var v=db.Vehicles.Find(id);Check(v!=null,"Vehicle not found.");Check(!db.RideOffers.Any(x=>x.VehicleId==id),"Vehicle is linked to rides. Remove those rides first.");db.Vehicles.Remove(v!);break;
+                case "rides":
+                    var r=db.RideOffers.Find(id);Check(r!=null,"Ride not found.");
+                    Check(r!.Status=="Scheduled","Only scheduled rides can be cancelled or deleted.");
+                    if(db.Bookings.Any(x=>x.RideOfferId==id))
+                    {
+                        r!.Status="Cancelled";
+                        foreach(var linkedBooking in db.Bookings.Where(x=>x.RideOfferId==id&&x.Status=="Confirmed"))linkedBooking.Status="Cancelled";
+                    }
+                    else db.RideOffers.Remove(r!);break;
+                case "bookings":
+                    var b=db.Bookings.Find(id);Check(b!=null,"Booking not found.");
+                    Check(b!.Status is "Confirmed" or "Cancelled","Only confirmed or already cancelled bookings can be cancelled/deleted.");
+                    if(b.Status=="Confirmed"){b.Status="Cancelled";}else
+                    {
+                        Check(!db.Payments.Any(x=>x.BookingId==id)&&!db.Reviews.Any(x=>x.BookingId==id)&&!db.PointsLedger.Any(x=>x.BookingId==id),"Linked records exist; cancellation is retained for audit.");
+                        db.Bookings.Remove(b);
+                    }break;
+                case "payments":
+                    var p=db.Payments.Find(id);Check(p!=null,"Payment not found.");
+                    Check(p!.Status!="Paid","Paid records must remain in the financial audit trail.");
+                    if(p.Status=="Pending")db.Payments.Remove(p);else p.Status="Void";break;
+                case "reviews":
+                    var rv=db.Reviews.Find(id);Check(rv!=null,"Review not found.");db.Reviews.Remove(rv!);break;
+                case "rewards":
+                    var reward=db.Rewards.Find(id);Check(reward!=null,"Reward not found.");
+                    if(db.Redemptions.Any(x=>x.RewardId==id))reward!.Active=false;else db.Rewards.Remove(reward!);break;
+                case "lostfound":
+                    var lf=db.LostFound.Find(id);Check(lf!=null,"Report not found.");db.LostFound.Remove(lf!);break;
+                default:throw new InvalidOperationException("Unknown module.");
+            }
+            await db.SaveChangesAsync();return(true,"Delete / cancellation action completed.");
+        }
+        catch(Exception e) when(e is InvalidOperationException or ValidationException or DbUpdateException)
+        {return(false,e is DbUpdateException?"Linked records prevent deletion.":e.Message);}
+    }
+}

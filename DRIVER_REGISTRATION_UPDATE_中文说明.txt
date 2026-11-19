@@ -1,0 +1,40 @@
+UniHop Campus Carpooling — Passenger / Driver 注册 + Admin 审批
+更新日期：2026-11-17
+
+改动
+1. /Account/Register 增加 Passenger / Driver 选择卡片。
+2. Passenger 注册后：Role=Passenger，Status=Active，可立即登录。
+3. Driver 注册后：Role=Driver，Status=Pending，不能登录；需要 Admin 审批。
+4. Admin 进入 /Account/DriverApprovals，点击 Approve 或 Reject（按钮有后端和数据库操作）。
+5. Admin 可以查看 Pending / Approved / Rejected Driver，以及所有 Passenger 账户。
+6. Admin 原有 /m/users 也能查看和管理全部账户；首页增加 Pending Drivers 入口。
+7. 登录页面对 Pending / Rejected / Suspended 显示相应提示。
+8. Cookie 会在每次请求重新核对 Role / Status：停用账号、改变身份后旧登录不会继续保留原权限。
+9. 数据库结构不变，不需要删除 unihop.db，也不需要重新建立数据库。
+10. 原来的 UniHop Logo、Login/Register 外观、其他八个 Modules 保留。
+
+建议安装：已可运行 Interactive Version 2 的用户优先选 Patch。
+A. 先关闭运行中的网站 / Visual Studio，备份 UniHop 项目文件夹（特别是数据库 unihop.db）。
+B. 解压 UniHop_Driver_Passenger_Registration_Patch_2026-11-17.zip。
+C. 把补丁的 UniHop 子文件夹合并到你已有的 UniHop 项目文件夹中（如 UniHop.csproj 所在目录），覆盖同名文件。
+D. 打开原来的 UniHop.slnx，Build -> Rebuild Solution，然后 F5。
+E. 刷新浏览器 Ctrl+F5，打开 /Account/Register。
+
+测试流程（建议用新的不同 Email）
+[Passenger]
+1. Register -> Passenger，填资料 -> Create Account。
+2. 显示「Passenger account created」，直接 Sign in -> Dashboard。
+3. Admin -> Users 与 Driver Approvals -> Registered Passengers 都能看见该 Passenger。
+
+[Driver]
+1. Register -> Driver，填资料 -> Create Account。
+2. 显示「Driver application submitted ... pending ...」。
+3. 使用这位 Driver 登录 -> 显示 pending administrator approval，不能进入 Dashboard 或 Offer a Ride。
+4. Admin 登录 -> 左侧 Driver Approvals -> Pending Driver Applications -> Approve。
+5. 用刚才的 Driver 登录 -> 成功进入 Dashboard；可以使用 Driver 的车辆 / Ride Offer 功能。
+6. 另外注册一个 Driver -> Admin 点 Reject -> 该 Driver 再次登录会看到未获批准提示。
+
+现有演示 Admin（仅限本机作业测试）：admin@unihop.test / UniHop@123
+生产环境请更换默认密码，并建立真实的大学身份、驾驶资格和车辆证件验证机制。
+
+注：这份代码由静态检查确认改动，当前生成环境没有 .NET SDK，因此没有在此环境编译成功的证明。请在 Visual Studio 的 Rebuild Solution 中验证。

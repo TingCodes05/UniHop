@@ -1,0 +1,83 @@
+@{ 
+    ViewData["Title"]="Register";
+    string selectedRole=ViewBag.SelectedRole as string ?? "Passenger";
+}
+<div class="auth-left">
+    <a class="auth-brand auth-logo-card" href="/Account/Login" aria-label="UniHop Campus Carpooling home">
+        <img class="auth-logo" src="~/images/unihop-logo.jpg" alt="UniHop Campus Carpooling logo" />
+    </a>
+    <div class="auth-mark">
+        <div class="auth-eyebrow">JOIN THE UNIHOP COMMUNITY</div>
+        <h1>Less waiting.<br/><em>More going.</em></h1>
+        <p>Join as a passenger to book campus rides, or apply as a driver to share your journeys.</p>
+    </div>
+</div>
+<div class="auth-right">
+    <div class="auth-panel register-panel">
+        <span class="eyebrow blue">JOIN UNIHOP</span>
+        <h2>Create your account</h2>
+        <p>Choose how you want to travel with UniHop.</p>
+        @if(ViewBag.Error!=null){<div class="alert error" role="alert">@ViewBag.Error</div>}
+        <form method="post" action="/Account/Register" enctype="multipart/form-data" id="registrationForm">
+            @Html.AntiForgeryToken()
+            <fieldset class="account-role-picker">
+                <legend>Register as *</legend>
+                <div class="account-role-options">
+                    <label class="account-role-card">
+                        <input type="radio" name="role" value="Passenger" checked="@(selectedRole=="Passenger")" required />
+                        <span class="account-role-label"><strong>Passenger</strong><small>Find rides and reserve seats</small></span>
+                    </label>
+                    <label class="account-role-card">
+                        <input type="radio" name="role" value="Driver" checked="@(selectedRole=="Driver")" required />
+                        <span class="account-role-label"><strong>Driver</strong><small>Offer rides after Admin approval</small></span>
+                    </label>
+                </div>
+                <p id="roleApprovalMessage" class="account-role-hint" aria-live="polite">@((selectedRole=="Driver") ? "Driver applications require administrator approval before you can sign in and offer rides." : "Passenger accounts are activated immediately. No administrator approval is required.")</p>
+            </fieldset>
+            <div class="form-row">
+                <div class="form-group"><label for="regName">Full name *</label><input id="regName" name="fullName" value="@ViewBag.FullName" required minlength="2" maxlength="100" autocomplete="name" /></div>
+                <div class="form-group"><label for="regStudentId">Student ID *</label><input id="regStudentId" name="studentId" value="@ViewBag.StudentId" placeholder="e.g. 25SMD04648" required maxlength="10" pattern="([0-9]{2}[A-Za-z]{3}[0-9]{5}|[0-9]{7,10})" autocapitalize="characters" aria-describedby="studentHelp" /><small class="input-help" id="studentHelp">Example: 25SMD04648 or 7–10 digits.</small></div>
+            </div>
+            <div class="form-group"><label for="regEmail">Email address *</label><input id="regEmail" type="email" name="email" value="@ViewBag.Email" required maxlength="140" autocomplete="email" /></div>
+            <div class="form-group"><label for="regPhone">Malaysian phone number *</label><input id="regPhone" type="tel" name="phone" value="@ViewBag.Phone" maxlength="24" placeholder="012-3456789" autocomplete="tel" required aria-describedby="phoneHelp" /><small id="phoneHelp" class="input-help">Malaysian mobile: 01X-XXXXXXX or +60 format.</small></div>
+            <div class="form-row">
+                <div class="form-group"><label for="regPassword">Password *</label><div class="password-row"><input id="regPassword" type="password" name="password" minlength="8" maxlength="64" required aria-describedby="passwordRules" autocomplete="new-password" /><button type="button" class="password-toggle" data-toggle-password="regPassword">Show</button></div></div>
+                <div class="form-group"><label for="regConfirm">Confirm password *</label><div class="password-row"><input id="regConfirm" type="password" name="confirmPassword" minlength="8" maxlength="64" required autocomplete="new-password" /><button type="button" class="password-toggle" data-toggle-password="regConfirm">Show</button></div></div>
+            </div>
+            <div id="passwordRules" class="validation-hints" aria-live="polite">Password must contain 8–64 characters, uppercase &amp; lowercase letters, a number and a symbol.</div>
+            <div class="form-group student-id-upload"><label for="regStudentCard">Student ID picture * (JPG, PNG, WebP)</label>
+                <input id="regStudentCard" name="studentIdPicture" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required aria-describedby="cardHelp" />
+                <small id="cardHelp" class="input-help">Upload a clear picture of your university student card. Max 5MB. Only you and Admin can view it.</small>
+                <img id="studentIdPreview" class="student-id-preview" hidden alt="Preview of the selected student ID card image" />
+            </div>
+            <section id="driverDetails" class="driver-registration" aria-labelledby="driverHeading" hidden>
+              <div class="driver-registration-title"><span class="eyebrow blue">DRIVER APPLICATION</span><h3 id="driverHeading">Driving licence &amp; vehicle details</h3><p>For Driver applicants only. Admin will review your licence, vehicle and documents before your account is approved.</p></div>
+              <div class="form-row">
+                <div class="form-group"><label for="vehicleMake">Car make *</label><input id="vehicleMake" data-driver-required name="vehicleMake" value="@ViewBag.VehicleMake" placeholder="Perodua" maxlength="60" /></div>
+                <div class="form-group"><label for="vehicleModel">Car model *</label><input id="vehicleModel" data-driver-required name="vehicleModel" value="@ViewBag.VehicleModel" placeholder="Myvi" maxlength="70" /></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="vehiclePlate">Plate number *</label><input id="vehiclePlate" data-driver-required name="plateNumber" value="@ViewBag.PlateNumber" placeholder="SAA 1234 A" maxlength="16" /></div>
+                <div class="form-group"><label for="vehicleColour">Car colour *</label><input id="vehicleColour" data-driver-required name="vehicleColour" value="@ViewBag.VehicleColour" placeholder="White" maxlength="35" /></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="vehicleCapacity">Passenger seats *</label><input id="vehicleCapacity" data-driver-required name="passengerCapacity" type="number" min="1" max="7" value="@(ViewBag.PassengerCapacity ?? 3)" /><small class="input-help">Exclude the driver's seat.</small></div>
+                <div class="form-group"><label for="licenceNumber">Driving licence number *</label><input id="licenceNumber" data-driver-required name="licenceNumber" value="@ViewBag.LicenceNumber" maxlength="35" /></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label for="licenceExpiry">Licence expiry *</label><input id="licenceExpiry" data-driver-required name="licenceExpiry" type="date" value="@ViewBag.LicenceExpiry" /></div>
+                <div class="form-group"><label for="insuranceExpiry">Insurance expiry *</label><input id="insuranceExpiry" data-driver-required name="insuranceExpiry" type="date" value="@ViewBag.InsuranceExpiry" /></div>
+              </div>
+              <div class="form-group"><label for="roadTaxExpiry">Road tax expiry *</label><input id="roadTaxExpiry" data-driver-required name="roadTaxExpiry" type="date" value="@ViewBag.RoadTaxExpiry" /></div>
+              <div class="form-group"><label for="vehiclePhoto">Vehicle photo *</label><input id="vehiclePhoto" data-driver-required data-driver-upload type="file" name="vehiclePhoto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" /><small class="input-help">A clear photo showing the car exterior and plate, JPG/PNG/WebP, maximum 5 MB.</small></div>
+              <div class="form-group"><label for="drivingLicencePhoto">Driving licence photo/document *</label><input id="drivingLicencePhoto" data-driver-required data-driver-upload type="file" name="drivingLicencePhoto" accept=".jpg,.jpeg,.png,.webp,.pdf,application/pdf" /><small class="input-help">JPG, PNG, WebP or PDF; maximum 5 MB.</small></div>
+              <div class="form-group"><label for="insuranceDocument">Insurance document *</label><input id="insuranceDocument" data-driver-required data-driver-upload type="file" name="insuranceDocument" accept=".jpg,.jpeg,.png,.webp,.pdf,application/pdf" /></div>
+              <div class="form-group"><label for="roadTaxDocument">Road tax document *</label><input id="roadTaxDocument" data-driver-required data-driver-upload type="file" name="roadTaxDocument" accept=".jpg,.jpeg,.png,.webp,.pdf,application/pdf" /></div>
+              <div class="alert warning">This is a student project verification process. Uploads are private. Driver privileges remain disabled until Admin approves the application.</div>
+            </section>
+            <div class="form-group"><label for="regReferral">Referral code (optional)</label><input id="regReferral" name="referralCode" value="@ViewBag.ReferralCode" placeholder="Use a friend's UniHop code" /></div>
+            <button class="btn primary wide" type="submit">Create Account</button>
+        </form>
+        <div class="auth-other">Already registered? <a href="/Account/Login">Sign in</a> · <a href="/Account/DriverApplicationStatus">Check Driver Status</a></div>
+    </div>
+</div>

@@ -1,0 +1,23 @@
+@model UniHop.Models.ModuleFormVm
+@{
+ ViewData["Title"]=Model.Title;
+ bool missingOptions=!Model.Readonly && Model.Fields.Any(f=>f.Type=="select"&&f.Required&&f.Options.Count==0);
+ string prerequisiteUrl=Model.Slug switch {"rides"=>"/m/vehicles","bookings"=>"/Home/Explore","payments"=>"/m/bookings","reviews"=>"/m/bookings","vehicles"=>"/m/users",_=>"/"};
+}
+<div class="section-head"><div><div class="eyebrow blue">@Model.Slug.ToUpperInvariant() · @(Model.Readonly?"RECORD DETAILS":Model.Id.HasValue?"EDIT RECORD":"CREATE RECORD")</div><h1>@Model.Title</h1><p>@(Model.Readonly?"Details of this saved record.":"Complete the details below. Required fields are marked *.")</p></div><a class="btn subtle" href="/m/@Model.Slug">← Back to list</a></div>
+<div class="panel form-panel">
+@if(!string.IsNullOrWhiteSpace(Model.Error)){<div class="alert error">@Model.Error</div>}
+@if(missingOptions){<div class="alert warning">No eligible records are currently available for a required selection. <a href="@prerequisiteUrl">Open the related module</a> and create the required record first.</div>}
+<form method="post" action="@(Model.Id.HasValue?$"/m/{Model.Slug}/edit/{Model.Id}":$"/m/{Model.Slug}/create")" autocomplete="off">@Html.AntiForgeryToken()
+<div class="form-grid">
+ @foreach(var f in Model.Fields)
+ {<div class="form-group @(f.Type=="textarea"?"wide-field":"")"><label for="field_@f.Name">@f.Label @if(f.Required&&!Model.Readonly){<span class="req">*</span>}</label>
+ @if(f.Type=="select") {<select id="field_@f.Name" name="@f.Name" disabled="@Model.Readonly" required="@(f.Required&&!Model.Readonly)"><option value="">-- Select --</option>@foreach(var choice in f.Options){<option value="@choice.Value" selected="@(choice.Value==f.Value)">@choice.Label</option>}</select>}
+ else if(f.Type=="textarea"){<textarea id="field_@f.Name" name="@f.Name" rows="4" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)">@f.Value</textarea>}
+ else {<input id="field_@f.Name" name="@f.Name" type="@f.Type" value="@f.Value" step="@(f.Type=="number"?"any":null)" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)" />}
+ @if(f.Help!=""){<small class="input-help">@f.Help</small>}
+ </div>}
+</div>
+@if(!Model.Readonly){<div class="form-actions"><button type="submit" class="btn primary" disabled="@missingOptions">@(Model.Id.HasValue?"Save Changes":"Create Record")</button><a class="btn subtle" href="/m/@Model.Slug">Cancel</a></div>}
+</form>
+</div>

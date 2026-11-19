@@ -1,0 +1,33 @@
+@model List<UniHop.Models.RideOffer>
+@{
+  ViewData["Title"]="Overview";
+  string role=ViewBag.Role??"Passenger";
+}
+<section class="hero">
+ <div class="hero-copy"><span class="eyebrow">THE SMARTER WAY AROUND CAMPUS</span><h1>Your campus.<br/><em>One ride away.</em></h1><p>Find a ride, share a journey, and make every campus trip easier. Built for the UniHop community.</p><div class="hero-actions"><a href="/Home/Explore" class="btn primary">Find a Ride <span>↗</span></a>@if(role=="Driver"||role=="Admin"){<a href="/m/rides/create" class="btn light">Offer a Ride</a>}else{<a href="/m/bookings" class="btn light">My Bookings</a>}</div></div>
+ <div class="hero-art" aria-hidden="true"><div class="art-road"></div><div class="floating-pin pin-one">● <span>Campus</span></div><div class="floating-pin pin-two">● <span>Station</span></div><div class="art-car"><div class="car-top"></div><div class="car-body"><div class="car-window"></div></div><span class="wheel left"></span><span class="wheel right"></span></div><div class="art-pill">SHARE THE RIDE <span>✦</span></div></div>
+</section>
+<div class="section-head"><div><div class="eyebrow blue">WELCOME BACK</div><h2>@role dashboard</h2><p>Your journeys and activity, all in one place.</p></div><span class="current-tag">2026 · UniHop</span></div>
+@if(role=="Admin")
+{
+    <div class="admin-approval-banner">
+      <div><strong>Driver applications awaiting review: @ViewBag.PendingDrivers</strong>
+      <p>@ViewBag.TotalPassengers passenger accounts are registered. Passengers do not need administrator approval.</p></div>
+      <a class="btn primary" href="/Account/DriverApprovals">Review Applications</a>
+    </div>
+}
+<div class="stat-grid">
+ <div class="stat-card"><div class="stat-icon">⌁</div><div><span>Active rides</span><strong>@ViewBag.Rides</strong><small>Upcoming offers</small></div></div>
+ <div class="stat-card"><div class="stat-icon">▤</div><div><span>My / all bookings</span><strong>@ViewBag.Bookings</strong><small>Campus ride reservations</small></div></div>
+ <div class="stat-card"><div class="stat-icon">✧</div><div><span>Loyalty points</span><strong>@ViewBag.Points</strong><small>Available reward points</small></div></div>
+ <div class="stat-card"><div class="stat-icon">▥</div><div><span>Open lost reports</span><strong>@ViewBag.OpenReports</strong><small>Community items</small></div></div>
+</div>
+<div class="dual-grid">
+ <section class="panel"><div class="panel-head"><div><h3>Upcoming rides</h3><p>Plan your next campus journey</p></div><a class="text-link" href="/Home/Explore">Explore all ↗</a></div>
+ @if(!Model.Any()){<div class="empty-state">No upcoming rides yet. @if(role=="Driver"||role=="Admin"){<a href="/m/rides/create">Offer the first ride</a>}else{<a href="/Home/Explore">Browse available rides</a>}</div>}
+ else{<div class="ride-stack">@foreach(var ride in Model){<div class="ride-row"><div class="ride-symbol">↗</div><div class="ride-details"><b>@ride.Origin <span>→</span> @ride.Destination</b><small>@ride.Departure.ToString("ddd, dd MMM · hh:mm tt") · @ride.SeatsOffered seats offered</small></div><div class="ride-price"><b>RM @ride.FarePerSeat.ToString("0.00")</b><small>per seat</small></div></div>}</div>}
+ </section>
+ <section class="panel"><div class="panel-head"><div><h3>Quick actions</h3><p>What would you like to do today?</p></div></div><div class="quick-grid"><a href="/Home/Explore"><span class="quick-icon blue">⌕</span><b>Find rides</b><small>Browse available trips</small></a><a href="/m/bookings"><span class="quick-icon cyan">▤</span><b>Manage bookings</b><small>View and update seats</small></a><a href="/Features/FareCalculator"><span class="quick-icon peach">∑</span><b>Cost calculator</b><small>See shared fare details</small></a><a href="/m/lostfound"><span class="quick-icon violet">▥</span><b>Lost & Found</b><small>Find your belongings</small></a></div></section>
+</div>
+@if((int)ViewBag.Alerts>0){<div class="alert warning">Heads up: @ViewBag.Alerts vehicle(s) have documents expiring within 30 days. <a href="/Features/ExpiryAlerts">Review alerts</a></div>}
+<div class="demo-note"><b>Academic prototype</b> · No real money is transferred, and the SOS action does not contact emergency services.</div>

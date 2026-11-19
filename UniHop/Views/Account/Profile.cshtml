@@ -1,0 +1,27 @@
+@model UniHop.Models.AppUser
+@{ViewData["Title"]="My Profile";}
+<div class="section-head"><div><div class="eyebrow blue">ACCOUNT SETTINGS</div><h1>My Profile</h1><p>Keep your campus contact and emergency information up to date.</p></div><a class="btn subtle" href="/">← Back to dashboard</a></div>
+<div class="panel form-panel">
+@if(ViewBag.Error!=null){<div class="alert error">@ViewBag.Error</div>}
+<form method="post" action="/Account/Profile" enctype="multipart/form-data" id="profileForm">@Html.AntiForgeryToken()
+  <div class="form-grid">
+    <div class="form-group"><label for="fullName">Full name *</label><input id="fullName" name="fullName" value="@Model.FullName" maxlength="100" minlength="2" required /></div>
+    <div class="form-group"><label>Email (managed by your account)</label><input value="@Model.Email" readonly /></div>
+    <div class="form-group"><label for="studentId">Student ID</label><input id="studentId" name="studentId" maxlength="10" value="@Model.StudentId" /></div>
+    <div class="form-group"><label for="phone">Phone</label><input id="phone" type="tel" name="phone" maxlength="24" value="@Model.Phone" /></div>
+    <div class="form-group"><label for="emergencyName">Emergency contact name</label><input id="emergencyName" name="emergencyContactName" maxlength="100" value="@Model.EmergencyContactName" /></div>
+    <div class="form-group"><label for="emergencyPhone">Emergency contact phone</label><input id="emergencyPhone" name="emergencyContactPhone" maxlength="30" value="@Model.EmergencyContactPhone" /></div>
+    <div class="form-group"><label for="newPassword">New password (optional)</label><div class="password-row"><input id="newPassword" name="newPassword" type="password" minlength="8" maxlength="64" autocomplete="new-password" placeholder="Leave blank to keep your password" /><button type="button" class="password-toggle" data-toggle-password="newPassword">Show</button></div></div>
+    <div class="form-group"><label for="confirmPassword">Confirm new password</label><div class="password-row"><input id="confirmPassword" name="confirmPassword" type="password" minlength="8" maxlength="64" autocomplete="new-password" /><button type="button" class="password-toggle" data-toggle-password="confirmPassword">Show</button></div></div>
+  </div>
+  <div class="form-group">
+    <label for="profileStudentCard">Student ID card image (optional update)</label>
+    @if(ViewBag.HasStudentIdPicture==true){<a class="text-link" href="/Account/StudentIdPicture?userId=@Model.Id" target="_blank" rel="noopener">View your currently uploaded student ID picture</a>}
+    else{<div class="input-help">No student ID picture has been uploaded yet.</div>}
+    <input id="profileStudentCard" name="studentIdPicture" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+    <small class="input-help">To upload or replace your student card, select JPG, PNG or WebP, maximum 5MB. Admin can review this image.</small>
+  </div>
+  <div class="validation-hints">If updating your password, use 8–64 characters with uppercase, lowercase, a number and a symbol.</div>
+  <div class="form-actions"><button type="submit" class="btn primary">Save Profile</button><a href="/" class="btn subtle">Cancel</a></div>
+</form></div>
+<div class="demo-note">Changing your account role or approval status requires an administrator.</div>

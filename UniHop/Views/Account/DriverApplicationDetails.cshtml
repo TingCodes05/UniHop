@@ -1,0 +1,36 @@
+@model UniHop.Models.DriverApplication?
+@{ ViewData["Title"]="Review Driver Application";
+    var driver=ViewBag.Driver as UniHop.Models.AppUser;
+    var car=ViewBag.Vehicle as UniHop.Models.Vehicle;
+    var docs=ViewBag.Documents as HashSet<string> ?? new HashSet<string>();
+    bool hasId=ViewBag.HasStudentId == true;
+}
+<div class="section-head"><div><div class="eyebrow blue">ADMIN · DRIVER VERIFICATION</div><h1>Review Driver Application</h1><p>Review student identity, licence validity and vehicle evidence before approving a driver.</p></div><a class="btn subtle" href="/Account/DriverApprovals">Back to approvals</a></div>
+<section class="panel approval-panel">
+  <div class="panel-head"><div><h3>Student identity</h3><p>Use personal data only for verification.</p></div></div>
+  <div class="driver-review-grid"><div><b>Name</b><span>@driver?.FullName</span></div><div><b>Student ID</b><span>@driver?.StudentId</span></div><div><b>Email</b><span>@driver?.Email</span></div><div><b>Phone</b><span>@driver?.Phone</span></div><div><b>Account status</b><span>@driver?.Status</span></div><div><b>University ID</b>@if(hasId){<a href="/Account/StudentIdPicture?userId=@driver?.Id" target="_blank" rel="noopener">View uploaded card</a>}else{<span>Missing</span>}</div></div>
+</section>
+<section class="panel approval-panel">
+  <div class="panel-head"><div><h3>Vehicle &amp; driver's licence</h3><p>Dates and evidence are submitted by the applicant; manual checking is still required.</p></div></div>
+  @if(Model==null||car==null){<div class="alert warning">No complete vehicle application is recorded for this driver. Do not approve until documents have been supplied.</div>}
+  else
+  {
+    <div class="driver-review-grid"><div><b>Car make / model</b><span>@car.Make @car.Model</span></div><div><b>Plate number</b><span>@car.PlateNumber</span></div><div><b>Colour</b><span>@car.Colour</span></div><div><b>Passenger capacity</b><span>@car.PassengerCapacity</span></div><div><b>Licence number</b><span>@Model.LicenceNumber</span></div><div><b>Licence expiry</b><span>@Model.LicenceExpiry.ToString("dd MMM yyyy")</span></div><div><b>Insurance expiry</b><span>@car.InsuranceExpiry.ToString("dd MMM yyyy")</span></div><div><b>Road tax expiry</b><span>@car.RoadTaxExpiry.ToString("dd MMM yyyy")</span></div></div>
+    <div class="driver-document-grid">
+      @foreach(var entry in new[]{(Key:"CarPhoto",Title:"Car photo"),(Key:"DrivingLicence",Title:"Driving licence"),(Key:"Insurance",Title:"Insurance proof"),(Key:"RoadTax",Title:"Road tax proof")})
+      {
+        <div class="driver-document-card"><strong>@entry.Title</strong>
+          @if(docs.Contains(entry.Key)){<a href="/Account/DriverDocument?userId=@driver?.Id&amp;kind=@entry.Key" target="_blank" rel="noopener">View / Download document</a>}
+          else{<span class="approval-status rejected">Missing document</span>}
+        </div>
+      }
+    </div>
+    @if(driver?.Status=="Pending")
+    {
+      <div class="approval-actions" style="margin-top:20px">
+        <form method="post" action="/Account/ApproveDriver">@Html.AntiForgeryToken()<input type="hidden" name="userId" value="@driver.Id" /><button class="btn primary" type="submit">Approve driver</button></form>
+        <form method="post" action="/Account/RejectDriver" onsubmit="return confirm('Reject this driver application?')">@Html.AntiForgeryToken()<input type="hidden" name="userId" value="@driver.Id" /><button class="btn subtle" type="submit">Reject driver</button></form>
+      </div>
+    }
+  }
+</section>

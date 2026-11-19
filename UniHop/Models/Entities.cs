@@ -1,0 +1,174 @@
+using System.ComponentModel.DataAnnotations;
+
+namespace UniHop.Models;
+
+public class AppUser
+{
+    public int Id { get; set; }
+    [Required, StringLength(100)] public string FullName { get; set; } = "";
+    [Required, EmailAddress, StringLength(140)] public string Email { get; set; } = "";
+    [StringLength(30)] public string StudentId { get; set; } = "";
+    [Phone, StringLength(30)] public string Phone { get; set; } = "";
+    public string PasswordHash { get; set; } = "";
+    [Required] public string Role { get; set; } = "Passenger";
+    [Required] public string Status { get; set; } = "Active";
+    public string ReferralCode { get; set; } = "";
+    public int Points { get; set; }
+    public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
+    public string EmergencyContactName { get; set; } = "";
+    public string EmergencyContactPhone { get; set; } = "";
+}
+// Uploaded campus ID images are stored outside wwwroot. Only the generated file key is in the database.
+public class StudentIdDocument
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    [Required, StringLength(42)] public string StorageKey { get; set; } = "";
+    [Required, StringLength(30)] public string ContentType { get; set; } = "";
+    public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
+}
+
+// A Driver's verification is distinct from the role/account status and retains the submitted vehicle identity.
+public class DriverApplication
+{
+    public int Id { get; set; }
+    public int DriverId { get; set; }
+    public int VehicleId { get; set; }
+    [Required, StringLength(35)] public string LicenceNumber { get; set; } = "";
+    public DateTime LicenceExpiry { get; set; }
+    public DateTime SubmittedAt { get; set; } = DateTime.UtcNow;
+}
+
+// Private files: car photo, driver's licence, insurance proof and road tax proof.
+public class DriverDocument
+{
+    public int Id { get; set; }
+    public int DriverId { get; set; }
+    [Required, StringLength(35)] public string Kind { get; set; } = "";
+    [Required, StringLength(42)] public string StorageKey { get; set; } = "";
+    [Required, StringLength(30)] public string ContentType { get; set; } = "";
+    public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
+}
+
+public class Vehicle
+{
+    public int Id { get; set; }
+    public int OwnerId { get; set; }
+    [Required, StringLength(16)] public string PlateNumber { get; set; } = "";
+    [Required, StringLength(60)] public string Make { get; set; } = "";
+    [Required, StringLength(70)] public string Model { get; set; } = "";
+    [StringLength(35)] public string Colour { get; set; } = "";
+    [Range(1,10)] public int PassengerCapacity { get; set; } = 3;
+    public DateTime InsuranceExpiry { get; set; } = DateTime.Today.AddYears(1);
+    public DateTime RoadTaxExpiry { get; set; } = DateTime.Today.AddYears(1);
+}
+public class RideOffer
+{
+    public int Id { get; set; }
+    public int DriverId { get; set; }
+    public int VehicleId { get; set; }
+    [Required, StringLength(110)] public string Origin { get; set; } = "";
+    [Required, StringLength(110)] public string Destination { get; set; } = "";
+    public DateTime Departure { get; set; } = DateTime.Now.AddDays(1);
+    [Range(1,10)] public int SeatsOffered { get; set; } = 3;
+    [Range(0.01,10000)] public decimal EstimatedTripCost { get; set; } = 18m;
+    public string Status { get; set; } = "Scheduled";
+    [StringLength(350)] public string Notes { get; set; } = "";
+    public decimal FarePerSeat => SeatsOffered > 0 ? Math.Round(EstimatedTripCost / SeatsOffered, 2) : 0;
+}
+public class Booking
+{
+    public int Id { get; set; }
+    public int RideOfferId { get; set; }
+    public int PassengerId { get; set; }
+    [Range(1,10)] public int Seats { get; set; } = 1;
+    [StringLength(110)] public string PickupPoint { get; set; } = "";
+    public string Status { get; set; } = "Confirmed";
+    public DateTime BookedAt { get; set; } = DateTime.UtcNow;
+    public decimal TotalFare { get; set; }
+}
+public class PaymentRecord
+{
+    public int Id { get; set; }
+    public int BookingId { get; set; }
+    public decimal Amount { get; set; }
+    [Required] public string Method { get; set; } = "Cash";
+    [StringLength(80)] public string Reference { get; set; } = "";
+    public string Status { get; set; } = "Pending";
+    public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+}
+public class TripReview
+{
+    public int Id { get; set; }
+    public int BookingId { get; set; }
+    public int ReviewerId { get; set; }
+    [Range(1,5)] public int Rating { get; set; } = 5;
+    [StringLength(500)] public string Comment { get; set; } = "";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+public class Reward
+{
+    public int Id { get; set; }
+    [Required, StringLength(90)] public string Title { get; set; } = "";
+    [StringLength(300)] public string Description { get; set; } = "";
+    [Range(1,100000)] public int PointsRequired { get; set; } = 100;
+    [Range(0,10000)] public int Quantity { get; set; } = 10;
+    public DateTime ValidUntil { get; set; } = DateTime.Today.AddMonths(6);
+    public bool Active { get; set; } = true;
+}
+public class RewardRedemption
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public int RewardId { get; set; }
+    public int PointsSpent { get; set; }
+    public DateTime RedeemedAt { get; set; } = DateTime.UtcNow;
+}
+public class LostFoundReport
+{
+    public int Id { get; set; }
+    public int ReporterId { get; set; }
+    [Required] public string Type { get; set; } = "Lost";
+    [Required, StringLength(100)] public string ItemName { get; set; } = "";
+    [Required] public string Category { get; set; } = "Other";
+    [StringLength(600)] public string Description { get; set; } = "";
+    [Required, StringLength(140)] public string Location { get; set; } = "";
+    public DateTime IncidentDate { get; set; } = DateTime.Today;
+    public string Status { get; set; } = "Open";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+public class SafetyReport
+{
+    public int Id { get; set; }
+    public int ReporterId { get; set; }
+    public int RideOfferId { get; set; }
+    public string Concern { get; set; } = "";
+    public string Status { get; set; } = "Open";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+public class SosDemoRecord
+{
+    public int Id { get; set; }
+    public int ReporterId { get; set; }
+    public int BookingId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string Status { get; set; } = "Demo only - no emergency services contacted";
+}
+public class Referral
+{
+    public int Id { get; set; }
+    public int ReferrerId { get; set; }
+    public int NewUserId { get; set; }
+    public string Status { get; set; } = "Pending";
+    public int RewardPoints { get; set; } = 50;
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+public class PointsEntry
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    public int? BookingId { get; set; }
+    public int Delta { get; set; }
+    public string Reason { get; set; } = "";
+    public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+}

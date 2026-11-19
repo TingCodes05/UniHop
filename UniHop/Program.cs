@@ -1,0 +1,90 @@
+using Microsoft.AspNetCore.Authentication;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
+using UniHop.Data;
+using UniHop.Services;
+using Microsoft.AspNetCore.Identity;
+using UniHop.Models;
+
+var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddControllersWithViews();
+builder.Services.AddDbContext<UniHopDb>(options =>
+{
+    var provider = builder.Configuration["DatabaseProvider"] ?? "Sqlite";
+    if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
+        options.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer") ?? throw new InvalidOperationException("Missing SqlServer connection string."));
+    else
+        options.UseSqlite(builder.Configuration.GetConnectionString("UniHop") ?? "Data Source=unihop.db");
+});
+builder.Services.AddScoped<ModuleService>();
+builder.Services.AddScoped<StudentIdImageStore>();
+builder.Services.AddScoped<DriverDocumentStore>();
+builder.Services.AddScoped<DriverApprovalEmailService>();
+builder.Services.AddRateLimiter(options =>
+{
+    options.AddPolicy("driver-status", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 12,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0,
+            AutoReplenishment = true
+        }));
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+});
+builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
+    .AddCookie(options =>
+    {
+        options.LoginPath = "/Account/Login";
+        options.AccessDeniedPath = "/Home/Denied";
+        options.Cookie.HttpOnly = true;
+        options.Cookie.SameSite = SameSiteMode.Lax;
+        options.ExpireTimeSpan = TimeSpan.FromHours(8);
+        options.SlidingExpiration = true;
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var idString=context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+            var signedInRole=context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
+            if(!int.TryParse(idString,out var id))
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+                return;
+            }
+            var db=context.HttpContext.RequestServices.GetRequiredService<UniHopDb>();
+            var account=await db.Users.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==id);
+            if(account==null||account.Status!="Active"||account.Role!=signedInRole)
+            {
+                context.RejectPrincipal();
+                await context.HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            }
+        };
+    });
+builder.Services.AddAuthorization();
+
+var app = builder.Build();
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<UniHopDb>();
+    db.Database.EnsureCreated();
+    StudentIdSchemaUpgrade.Apply(db);
+    DriverVerificationSchemaUpgrade.Apply(db);
+    DemoSeeder.Seed(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>());
+}
+if (!app.Environment.IsDevelopment())
+{
+    app.UseExceptionHandler("/Home/Error");
+    app.UseHsts();
+}
+app.UseHttpsRedirection();
+app.UseStaticFiles();
+app.UseRouting();
+app.UseRateLimiter();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
+app.Run();

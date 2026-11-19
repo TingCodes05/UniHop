@@ -1,0 +1,21 @@
+@using UniHop.Models
+@{
+ ViewData["Title"]="Safety & Trip Sharing";
+ var bookings=(List<Booking>)ViewBag.Bookings;var reports=(List<SafetyReport>)ViewBag.SafetyReports;var rides=(List<RideOffer>)ViewBag.Rides;
+ var role=User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value??"Passenger";
+}
+<div class="section-head"><div><div class="eyebrow blue">RIHANNA · UNIQUE FEATURE</div><h1>Safety & Trip Sharing</h1><p>A safe, transparent campus travel experience.</p></div><span class="pill warning">ACADEMIC DEMO</span></div>
+<div class="alert warning"><b>Not an emergency service.</b> The SOS button only saves a demonstration record. It does not notify campus security, emergency contacts or public emergency services. In a real emergency, call local emergency services.</div>
+@if(role=="Passenger")
+{
+<div class="dual-grid"><section class="panel form-panel"><div class="panel-head"><div><h3>Emergency SOS (demo)</h3><p>Record a simulated safety event for one of your bookings.</p></div></div>
+<form method="post" action="/Features/Sos">@Html.AntiForgeryToken()<div class="form-group"><label>Your booking</label><select name="bookingId" required>@foreach(var booking in bookings){<option value="@booking.Id">B-@booking.Id · @booking.Status</option>}</select></div><button class="btn danger-btn" type="submit" disabled="@(bookings.Count==0)">Record Demo SOS</button><div class="input-help">@ViewBag.AlertCount demo alert(s) recorded in your account.</div></form></section>
+<section class="panel form-panel"><div class="panel-head"><div><h3>Share trip details</h3><p>View a read-only itinerary summary to share manually.</p></div></div><div class="form-group"><label>Your booking</label><select id="shareBooking">@foreach(var booking in bookings){<option value="@booking.Id">B-@booking.Id · @booking.Status</option>}</select></div><button class="btn primary" type="button" onclick="goShare()" disabled="@(bookings.Count==0)">Show trip summary</button><div class="input-help">Trip summary is only available to the signed-in booking owner. No live GPS tracking is included.</div></section></div>
+}
+<div class="panel form-panel top-gap"><div class="panel-head"><div><h3>Report a safety concern</h3><p>Store a concern for administrator review.</p></div></div><form method="post" action="/Features/ReportSafety">@Html.AntiForgeryToken()<div class="form-row"><div class="form-group"><label>Ride</label><select name="rideOfferId" required>@foreach(var ride in rides){<option value="@ride.Id">R-@ride.Id · @ride.Origin → @ride.Destination</option>}</select></div><div class="form-group"><label>Concern</label><textarea name="concern" maxlength="600" rows="3" placeholder="Describe your safety concern in factual terms" required></textarea></div></div><button type="submit" class="btn primary">Submit Safety Report</button></form></div>
+<div class="panel padded-table top-gap"><div class="panel-head"><h3>Recent safety reports</h3></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Report</th><th>Ride</th><th>Concern</th><th>Status</th>@if(role=="Admin"){<th>Actions</th>}</tr></thead><tbody>@foreach(var report in reports){<tr><td>S-@report.Id</td><td>R-@report.RideOfferId</td><td>@report.Concern</td><td><span class="pill">@report.Status</span></td>@if(role=="Admin"){<td>
+@if(report.Status=="Open"||report.Status=="Reviewed")
+{<form method="post" action="/Features/UpdateSafetyStatus">@Html.AntiForgeryToken()<input type="hidden" name="reportId" value="@report.Id" /><input type="hidden" name="nextStatus" value="@(report.Status=="Open"?"Reviewed":"Resolved")"/><button class="link-action button-link" type="submit">@(report.Status=="Open"?"Mark Reviewed":"Resolve")</button></form>}
+else{<span class="pill">Closed</span>}
+</td>}</tr>}</tbody></table></div></div>
+@section Scripts {<script>function goShare(){const v=document.getElementById('shareBooking').value;if(v)window.location.href='/Features/ShareTrip?bookingId='+encodeURIComponent(v);}</script>}

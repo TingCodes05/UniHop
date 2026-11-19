@@ -1,0 +1,40 @@
+using System.Security.Claims;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using UniHop.Data;
+using UniHop.Models;
+
+namespace UniHop.Controllers;
+public class HomeController(UniHopDb db):Controller
+{
+    private int Id=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var x)?x:0;
+    [Authorize] public IActionResult Index()
+    {
+        var role=User.FindFirstValue(ClaimTypes.Role)??"Passenger";
+        var uid=Id;
+        ViewBag.Role=role;
+        ViewBag.Rides=db.RideOffers.Count(x=>x.Status=="Scheduled");
+        ViewBag.Bookings=role=="Admin"?db.Bookings.Count():db.Bookings.Count(x=>x.PassengerId==uid);
+        ViewBag.Vehicles=role=="Admin"?db.Vehicles.Count():db.Vehicles.Count(x=>x.OwnerId==uid);
+        ViewBag.OpenReports=db.LostFound.Count(x=>x.Status=="Open");
+        ViewBag.Alerts=db.Vehicles.Where(x=>(role=="Admin"||x.OwnerId==uid)&&(x.InsuranceExpiry<=DateTime.Today.AddDays(30)||x.RoadTaxExpiry<=DateTime.Today.AddDays(30))).Count();
+        ViewBag.Points=db.Users.Find(uid)?.Points??0;
+        ViewBag.PendingDrivers=role=="Admin"?db.Users.Count(x=>x.Role=="Driver"&&x.Status=="Pending"):0;
+        ViewBag.TotalPassengers=role=="Admin"?db.Users.Count(x=>x.Role=="Passenger"):0;
+        var rides=db.RideOffers.Where(x=>x.Status=="Scheduled"&&x.Departure>DateTime.Now).OrderBy(x=>x.Departure).Take(5).ToList();
+        return View(rides);
+    }
+    [Authorize] public IActionResult Explore(string? origin,string? destination,DateTime? date)
+    {
+        var query=db.RideOffers.Where(x=>x.Status=="Scheduled"&&x.Departure>DateTime.Now);
+        if(!string.IsNullOrWhiteSpace(origin))query=query.Where(x=>x.Origin.Contains(origin));
+        if(!string.IsNullOrWhiteSpace(destination))query=query.Where(x=>x.Destination.Contains(destination));
+        if(date.HasValue)query=query.Where(x=>x.Departure.Date==date.Value.Date);
+        var rides=query.OrderBy(x=>x.Departure).ToList();
+        ViewBag.Used=db.Bookings.Where(x=>x.Status!="Cancelled").ToList().GroupBy(x=>x.RideOfferId).ToDictionary(x=>x.Key,x=>x.Sum(y=>y.Seats));
+        ViewBag.Drivers=db.Users.ToDictionary(x=>x.Id,x=>x.FullName);
+        return View(rides);
+    }
+    [AllowAnonymous] public IActionResult Denied()=>View();
+    [AllowAnonymous] public IActionResult Error()=>View();
+}

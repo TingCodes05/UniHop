@@ -1,0 +1,40 @@
+UniHop Campus Carpooling - Driver Status + Email Notification v5
+==============================================================
+主要新功能：
+1. Driver 注册后，转到 /Account/DriverApplicationStatus 查询页。
+2. Driver 输入注册 Email 和密码查询申请状态：Pending / Approved / Rejected。
+3. 未批准的 Driver 不会获得登录 Cookie，也不能进入 Driver Dashboard。
+4. Admin 在 Driver Approvals 按 Approve/Reject 后，状态立刻保存数据库。
+5. 如果已正确设置 SMTP，会尝试发送真实邮件到 Driver 注册的邮箱。
+6. 如果 SMTP 未设置或发送失败，管理员会看到 Email not sent，审批不受影响；可以稍后按 Resend Email。
+7. Passenger 注册后立即使用系统，原逻辑不变。
+8. 无须删旧数据库 unihop.db。没有新数据库表。
+
+如何操作：
+1. 先备份旧版。解压 ZIP，打开 UniHop.slnx；Rebuild Solution 再 F5。
+2. 注册新 Driver，选择 Student ID picture，完成后到 Status 页面。
+3. 在 Status 输入 Email / Password 应显示 Pending Approval。
+4. 管理员登录 → Driver Approvals → Approve。
+5. 再查 Status 应显示 Approved；Driver 现在可以 Sign In。
+6. Admin 可在 Driver Account History → Resend Email。
+
+【重要：启用真实邮件发送】
+程序内没有也不会附带 SMTP 密码。没有正确设置 SMTP 时只提供 Application Status 查询。
+推荐在 Visual Studio 的项目上使用 Manage User Secrets（本地开发）并填入：
+{
+  "Smtp": {
+    "Host": "YOUR_SMTP_HOST",
+    "Port": 587,
+    "EnableSsl": true,
+    "FromEmail": "YOUR_SENDER_EMAIL",
+    "FromName": "UniHop Campus Carpooling",
+    "Username": "YOUR_SMTP_USERNAME",
+    "Password": "YOUR_SMTP_APP_PASSWORD"
+  }
+}
+也可通过环境变量 Smtp__Host, Smtp__Port, Smtp__EnableSsl, Smtp__FromEmail,
+Smtp__FromName, Smtp__Username, Smtp__Password 配置。不要把密码上传到 GitHub 或 ZIP。
+SMTP 返回成功仅代表服务器接受邮件，不保证收件人的 Inbox 一定收到。
+
+安全：查询状态必须验证 Driver 的原有密码；匿名访客不能只用 Email 查询。
+查询有每 IP 每分钟 12 次的访问限制；状态不会授予 Driver 功能权限。

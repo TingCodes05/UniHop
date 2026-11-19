@@ -1,0 +1,13 @@
+@model List<UniHop.Models.RideOffer>
+@{
+ ViewData["Title"]="Find a Ride";
+ var used=(Dictionary<int,int>)ViewBag.Used;var drivers=(Dictionary<int,string>)ViewBag.Drivers;
+ var role=User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value??"Passenger";
+}
+<div class="section-head"><div><div class="eyebrow blue">TRAVEL BETTER TOGETHER</div><h1>Find a Ride</h1><p>Search verified campus ride offers and reserve your seat.</p></div><a class="btn subtle" href="/m/rides">All ride offers</a></div>
+<form method="get" class="search-box"><div class="form-group"><label>From</label><input type="text" name="origin" placeholder="e.g. Main Campus" value="@Context.Request.Query["origin"]" /></div><div class="form-group"><label>To</label><input type="text" name="destination" placeholder="e.g. Central Station" value="@Context.Request.Query["destination"]" /></div><div class="form-group"><label>Date</label><input type="date" name="date" value="@Context.Request.Query["date"]" /></div><button class="btn primary" type="submit">Search rides</button><a class="btn subtle" href="/Home/Explore">Clear</a></form>
+<div class="section-head slim"><h2>Available journeys <span class="count-dot">@Model.Count</span></h2></div>
+<div class="browse-list">
+ @foreach(var ride in Model){int remain=ride.SeatsOffered-used.GetValueOrDefault(ride.Id);<div class="browse-card"><div class="browse-when"><strong>@ride.Departure.ToString("hh:mm")</strong><small>@ride.Departure.ToString("ddd, dd MMM")</small></div><div class="browse-route"><b>@ride.Origin <span class="arrow">→</span> @ride.Destination</b><small>Driver: @drivers.GetValueOrDefault(ride.DriverId,"Campus driver") · @remain available seats</small></div><div class="browse-fare"><strong>RM @ride.FarePerSeat.ToString("0.00")</strong><small>per seat</small></div>@if(role=="Passenger"&&remain>0){<a class="btn primary small" href="/m/bookings/create?rideId=@ride.Id">Book Seat</a>}else if(remain<=0){<span class="pill warning">Fully Booked</span>}else{<a class="btn subtle small" href="/m/rides/view/@ride.Id">View Ride</a>}</div>}
+ @if(!Model.Any()){<div class="panel empty-state">No rides match the search. Change the route or date to see more journeys.</div>}
+</div>
