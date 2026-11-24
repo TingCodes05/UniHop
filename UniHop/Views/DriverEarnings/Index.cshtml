@@ -1,0 +1,45 @@
+@model UniHop.Models.DriverEarningsVm
+@{
+    ViewData["Title"] = "Driver Earnings Report";
+}
+<div class="section-head">
+  <div>
+    <div class="eyebrow blue">CHIN · UNIQUE FEATURE</div>
+    <h1>Driver Earnings Report</h1>
+    <p>Income recorded for your own completed trips with Paid payment status.</p>
+  </div>
+</div>
+<div class="alert warning">Academic prototype: payment status is recorded manually. This report uses the payment record date, not the actual bank transfer or payment confirmation date.</div>
+<div class="panel form-panel">
+  <form method="get" action="/DriverEarnings/Index" class="form-row">
+    <div class="form-group"><label>Year</label><input type="number" name="year" min="2020" max="2100" value="@Model.Year" required /></div>
+    <div class="form-group"><label>Month</label><select name="month">
+      @for (int i = 1; i <= 12; i++)
+      {
+        if (i == Model.Month) { <option value="@i" selected="selected">@System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(i)</option> }
+        else { <option value="@i">@System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.GetMonthName(i)</option> }
+      }
+    </select></div>
+    <div class="form-group"><label>&nbsp;</label><button type="submit" class="btn primary">Filter</button></div>
+  </form>
+</div>
+<div class="stat-grid top-gap">
+  <div class="stat-card"><div><span>Total recorded earnings</span><strong>RM @Model.TotalEarnings.ToString("0.00")</strong></div></div>
+  <div class="stat-card"><div><span>Selected month</span><strong>RM @Model.MonthlyEarnings.ToString("0.00")</strong></div></div>
+  <div class="stat-card"><div><span>Paid completed bookings (all time)</span><strong>@Model.CompletedPaidBookings</strong></div></div>
+</div>
+<div class="panel padded-table top-gap">
+ <div class="panel-head"><h3>Monthly earnings history</h3>
+ <a class="btn subtle" href="/DriverEarnings/Export?year=@Model.Year&amp;month=@Model.Month">Export CSV</a></div>
+ <div class="table-scroll"><table class="data-table">
+   <thead><tr><th>Payment</th><th>Booking</th><th>Ride</th><th>Route</th><th>Amount</th><th>Recorded date</th></tr></thead>
+   <tbody>
+     @foreach (var row in Model.Rows)
+     {
+       <tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>R-@row.RideId</td>
+       <td>@row.Route</td><td>RM @row.Amount.ToString("0.00")</td><td>@row.RecordedAt.ToString("dd MMM yyyy")</td></tr>
+     }
+   </tbody>
+ </table></div>
+ @if (!Model.Rows.Any()) { <div class="empty-state">No paid and completed bookings were recorded in this month.</div> }
+</div>
