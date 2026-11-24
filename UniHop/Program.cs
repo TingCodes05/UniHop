@@ -9,7 +9,12 @@ using Microsoft.AspNetCore.Identity;
 using UniHop.Models;
 
 var builder = WebApplication.CreateBuilder(args);
-builder.Services.AddControllersWithViews();
+
+builder.Services.AddControllersWithViews(options =>
+{
+    options.Filters.Add<PointsExpiryFilter>();
+});
+
 builder.Services.AddDbContext<UniHopDb>(options =>
 {
     var provider = builder.Configuration["DatabaseProvider"] ?? "Sqlite";
@@ -19,6 +24,11 @@ builder.Services.AddDbContext<UniHopDb>(options =>
         options.UseSqlite(builder.Configuration.GetConnectionString("UniHop") ?? "Data Source=unihop.db");
 });
 builder.Services.AddScoped<ModuleService>();
+
+
+builder.Services.AddScoped<PointsExpiryService>();
+builder.Services.AddScoped<PointsExpiryFilter>();
+
 builder.Services.AddScoped<StudentIdImageStore>();
 builder.Services.AddScoped<DriverDocumentStore>();
 builder.Services.AddScoped<DriverApprovalEmailService>();
@@ -71,6 +81,7 @@ using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<UniHopDb>();
     db.Database.EnsureCreated();
+    PointsExpirySchemaUpgrade.Apply(db);
     StudentIdSchemaUpgrade.Apply(db);
     DriverVerificationSchemaUpgrade.Apply(db);
     DemoSeeder.Seed(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>());

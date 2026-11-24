@@ -171,4 +171,8 @@ public class PointsEntry
     public int Delta { get; set; }
     public string Reason { get; set; } = "";
     public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+
+    public DateTime? ExpiresAt { get; set; }
+    public int RemainingPoints { get; set; }
+
 }

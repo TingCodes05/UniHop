@@ -29,6 +29,12 @@
       @if(role!="Driver") {<a class="@(path.StartsWith("/m/payments")?"active":"")" href="/m/payments"><span>◈</span> Payments</a>}
       <a class="@(path.StartsWith("/m/reviews")?"active":"")" href="/m/reviews"><span>☆</span> Reviews</a>
       <a class="@(path.StartsWith("/m/rewards")?"active":"")" href="/m/rewards"><span>✧</span> Rewards</a>
+
+                @if (role == "Passenger" || role == "Driver")
+                {
+                    <a class="@(path.StartsWith("/PointsExpiry") ? "active" : "")" href="/PointsExpiry"><span>◷</span> Points Expiry</a>
+                }
+
       <a class="@(path.StartsWith("/m/lostfound")?"active":"")" href="/m/lostfound"><span>▥</span> Lost & Found</a>
       <a class="@(path.StartsWith("/Account/Profile")?"active":"")" href="/Account/Profile"><span>♧</span> My Profile</a>
       <div class="sidebar-label nested">UNIQUE FEATURES</div>

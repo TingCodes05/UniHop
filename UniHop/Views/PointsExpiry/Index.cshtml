@@ -1,0 +1,66 @@
+@model UniHop.Models.PointsExpiryVm
+@{
+    ViewData["Title"] = "Rewards Points Expiry Alerts";
+}
+<div class="section-head">
+  <div>
+    <div class="eyebrow blue">LO PUI YI · UNIQUE FEATURE</div>
+    <h1>Rewards Points Expiry Alerts</h1>
+    <p>Check when earned points expire and redeem them before the deadline.</p>
+  </div>
+  <a href="/m/rewards" class="btn primary">View Rewards →</a>
+</div>
+
+<div class="stat-grid three">
+  <div class="stat-card">
+    <div class="stat-icon">✧</div>
+    <div><span>Available points</span><strong>@Model.AvailablePoints</strong><small>Spendable loyalty points</small></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon">◷</div>
+    <div><span>Expiring in 7 days</span><strong>@Model.ExpiringIn7Days</strong><small>Priority redemption reminder</small></div>
+  </div>
+  <div class="stat-card">
+    <div class="stat-icon">▤</div>
+    <div><span>Expiring in 30 days</span><strong>@Model.ExpiringIn30Days</strong><small>Includes the next 7 days</small></div>
+  </div>
+</div>
+
+@if (Model.ExpiringIn30Days > 0)
+{
+  <div class="highlight-bar">
+    <div><strong>Your points will expire soon.</strong><span>Use the View Rewards button to redeem eligible items before expiry.</span></div>
+    <a href="/m/rewards" class="btn primary">View Rewards →</a>
+  </div>
+}
+else
+{
+  <div class="demo-note">No points are due to expire within the next 30 days. Positive point batches use a one-year validity period.</div>
+}
+
+<section class="panel padded-table">
+  <div class="panel-head"><h3>My points expiry schedule</h3></div>
+  <div class="table-scroll">
+    <table class="data-table">
+      <thead><tr><th>Activity</th><th>Date earned</th><th>Expiry date</th><th>Days left</th><th>Remaining points</th><th>Action</th></tr></thead>
+      <tbody>
+      @foreach (var row in Model.Rows)
+      {
+        <tr>
+          <td>@row.Reason</td>
+          <td>@row.EarnedAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+          <td>@row.ExpiresAt.ToLocalTime().ToString("dd MMM yyyy")</td>
+          <td><span class="pill">@row.DaysLeft days</span></td>
+          <td><b>@row.RemainingPoints pts</b></td>
+          <td><a class="link-action" href="/m/rewards">View Rewards</a></td>
+        </tr>
+      }
+      </tbody>
+    </table>
+  </div>
+  @if (Model.Rows.Count == 0)
+  {
+    <div class="empty-state">No active earned-points batches to show.</div>
+  }
+</section>
+<div class="demo-note">Points expire one year after their recorded earning date. Redemptions use earlier-expiring points first. Expiration is applied when an authenticated user accesses the website; no SMS or email reminder is sent.</div>
