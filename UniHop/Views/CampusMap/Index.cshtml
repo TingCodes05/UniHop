@@ -1,0 +1,78 @@
+@{
+    ViewData["Title"] = "Live Campus Map";
+}
+<style>
+  .uh-map-shell{display:grid;grid-template-columns:minmax(250px,320px) minmax(0,1fr);gap:18px;align-items:stretch;margin-top:20px}
+  .uh-map-side,.uh-map-card{background:#fff;border:1px solid #e0e9f4;border-radius:18px;box-shadow:0 10px 24px rgba(24,54,90,.04)}
+  .uh-map-side{padding:24px;display:flex;flex-direction:column;gap:16px}
+  .uh-map-side h3{font-size:17px;color:#1b3655;margin:0}
+  .uh-map-side label{font-weight:700;color:#516d88;font-size:13px;display:block;margin:0 0 7px}
+  .uh-map-side input{width:100%;padding:11px 12px;border:1px solid #d5e2f1;border-radius:10px;background:#f8fbff;color:#274563;box-sizing:border-box}
+  .uh-map-side input:focus{outline:2px solid #86bafa}
+  .uh-map-search-wrap{position:relative}
+  .uh-map-search-results{position:absolute;z-index:50;top:calc(100% + 3px);left:0;right:0;background:white;border:1px solid #c4d7ee;border-radius:11px;box-shadow:0 12px 32px rgba(24,54,90,.16);max-height:230px;overflow-y:auto;overflow-x:hidden}
+  .uh-map-search-results[hidden]{display:none}
+  .uh-map-search-results button{width:100%;padding:11px 12px;display:block;text-align:left;background:white;border:0;border-bottom:1px solid #eef2f7;cursor:pointer;color:#244a6e;font-size:13px;line-height:1.35}
+  .uh-map-search-results button:hover,.uh-map-search-results button:focus{background:#eaf4ff;outline:0}
+  .uh-map-search-results .uh-map-hint{padding:9px 12px;font-size:12px;color:#617e9c}
+  .uh-map-search-tip{font-size:12px;line-height:1.55;color:#69849d;margin-top:6px}
+  .uh-map-side .uh-mode{display:flex;gap:8px;flex-wrap:wrap}
+  .uh-map-side .uh-mode button{flex:1;border:1px solid #bfd7f0;border-radius:10px;padding:10px;background:#fff;color:#175a9a;cursor:pointer;font-weight:700}
+  .uh-map-side .uh-mode button[aria-pressed="true"]{background:#e7f2ff;border-color:#2a70c9;color:#1a5eac}
+  .uh-map-side .uh-map-primary{border:0;border-radius:11px;background:#266cc2;color:#fff;padding:12px 14px;font-weight:700;cursor:pointer;width:100%}
+  .uh-map-side .uh-map-secondary{display:block;text-align:center;border:1px solid #cadeef;border-radius:11px;background:#f5faff;color:#215a96;padding:11px 14px;font-weight:700;text-decoration:none;cursor:pointer}
+  .uh-map-card{padding:14px;min-width:0}
+  #uh-google-map{height:510px;min-height:320px;width:100%;border-radius:13px;background:linear-gradient(145deg,#e5eff9,#f7fbff)}
+  .uh-map-note{margin-top:10px;border-radius:10px;background:#eaf4ff;padding:12px 14px;color:#426587;font-size:13px;line-height:1.55}
+  #uh-map-status{font-size:13px;color:#426587;min-height:22px;line-height:1.5}
+  .uh-map-example{font-size:12px;color:#6d8197;line-height:1.55}
+  @@media (max-width:950px){.uh-map-shell{grid-template-columns:1fr}#uh-google-map{height:380px}}
+</style>
+<div id="uh-map-app">
+  <div class="section-head">
+    <div>
+      <div class="eyebrow blue">UNIHOP · GOOGLE MAPS</div>
+      <h1>Live Campus Map</h1>
+      <p>Find your current position and choose a pickup or destination point.</p>
+    </div>
+    <a class="btn subtle" href="/Home/Explore">Find a Ride</a>
+  </div>
+
+  <div class="uh-map-shell">
+    <section class="uh-map-side" aria-label="Location controls">
+      <h3>Plan your pickup</h3>
+      <button type="button" class="uh-map-primary" id="uh-current-location">Use My Current Location</button>
+      <div id="uh-map-status" role="status" aria-live="polite">Press the button and allow location access in your browser.</div>
+      <div>
+        <label for="uh-pickup">Pickup location</label>
+        <div class="uh-map-search-wrap">
+          <input id="uh-pickup" type="text" autocomplete="off" maxlength="110" aria-autocomplete="list" aria-controls="uh-pickup-suggestions" placeholder="Type a place, e.g. TAR UMT Sabah" />
+          <div id="uh-pickup-suggestions" class="uh-map-search-results" role="listbox" hidden></div>
+        </div>
+      </div>
+      <div>
+        <label for="uh-destination">Destination</label>
+        <div class="uh-map-search-wrap">
+          <input id="uh-destination" type="text" autocomplete="off" maxlength="110" aria-autocomplete="list" aria-controls="uh-destination-suggestions" placeholder="Type a destination, e.g. Imago KK" />
+          <div id="uh-destination-suggestions" class="uh-map-search-results" role="listbox" hidden></div>
+        </div>
+        <div class="uh-map-search-tip">Type a location directly. Suggestions appear when Google Places is configured. Otherwise use Open Google Maps to search by name.</div>
+      </div>
+      <div>
+        <label>Select a point by clicking the map</label>
+        <div class="uh-mode">
+          <button id="uh-pickup-mode" type="button" aria-pressed="true">Pickup</button>
+          <button id="uh-destination-mode" type="button" aria-pressed="false">Destination</button>
+        </div>
+      </div>
+      <button type="button" class="uh-map-secondary" id="uh-apply-to-form" hidden>Use selected location in my form</button>
+      <a class="uh-map-secondary" id="uh-open-google" href="https://www.google.com/maps" target="_blank" rel="noopener noreferrer">Open / Search on Google Maps</a>
+      <a class="uh-map-secondary" id="uh-search-rides" href="/Home/Explore">Search rides with this pickup</a>
+      <p class="uh-map-example">Location requires your permission. This is a current-position picker, not continuous real-time driver tracking.</p>
+    </section>
+    <section class="uh-map-card">
+      <div id="uh-google-map" role="region" aria-label="Google Map showing selected locations"></div>
+      <div class="uh-map-note" id="uh-map-setup" hidden>Google Maps is not configured yet. Use Current Location to obtain coordinates and open them in Google Maps, or follow the ZIP setup guide to enable an embedded Google Map.</div>
+    </section>
+  </div>
+</div>

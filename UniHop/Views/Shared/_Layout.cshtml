@@ -21,6 +21,7 @@
     <nav class="nav-links">
       <a class="@(path=="/"||path=="/Home/Index"?"active":"")" href="/"><span>▦</span> Overview</a>
       <a class="@(path.StartsWith("/Home/Explore")?"active":"")" href="/Home/Explore"><span>⌕</span> Find a Ride</a>
+                <a class="@(path.StartsWith("/CampusMap") ? "active" : "")" href="/CampusMap"><span>⌖</span> Live Map</a>
       @if(role=="Admin") {<a class="@(path.StartsWith("/m/users")?"active":"")" href="/m/users"><span>♙</span> Users</a>}
       @if(role=="Admin") {<a class="@(path.StartsWith("/Account/DriverApprovals")?"active":"")" href="/Account/DriverApprovals"><span>✓</span> Driver Approvals</a>}
       @if(role=="Driver"||role=="Admin") {<a class="@(path.StartsWith("/m/vehicles")?"active":"")" href="/m/vehicles"><span>▣</span> Vehicles</a>}
@@ -65,6 +66,7 @@ else
   <main class="auth-wrap">@RenderBody()</main>
 }
 <script src="~/js/site.js" asp-append-version="true"></script>
+    <script src="~/js/unihop-maps.js" asp-append-version="true"></script>
 @await RenderSectionAsync("Scripts",required:false)
 </body>
 </html>
