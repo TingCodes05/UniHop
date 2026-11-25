@@ -13,19 +13,26 @@ public class HomeController(UniHopDb db):Controller
         var role=User.FindFirstValue(ClaimTypes.Role)??"Passenger";
         var uid=Id;
         ViewBag.Role=role;
-        ViewBag.Rides=db.RideOffers.Count(x=>x.Status=="Scheduled");
-        ViewBag.Bookings=role=="Admin"?db.Bookings.Count():db.Bookings.Count(x=>x.PassengerId==uid);
+        ViewBag.Rides=role=="Driver" ? db.RideOffers.Count(x=>x.DriverId==uid && x.Status=="Scheduled")
+            : db.RideOffers.Count(x=>x.Status=="Scheduled");
+        ViewBag.Bookings=role=="Admin" ? db.Bookings.Count()
+            : role=="Driver" ? db.Bookings.Count(x=>db.RideOffers.Any(r=>r.Id==x.RideOfferId && r.DriverId==uid))
+            : db.Bookings.Count(x=>x.PassengerId==uid);
         ViewBag.Vehicles=role=="Admin"?db.Vehicles.Count():db.Vehicles.Count(x=>x.OwnerId==uid);
         ViewBag.OpenReports=db.LostFound.Count(x=>x.Status=="Open");
         ViewBag.Alerts=db.Vehicles.Where(x=>(role=="Admin"||x.OwnerId==uid)&&(x.InsuranceExpiry<=DateTime.Today.AddDays(30)||x.RoadTaxExpiry<=DateTime.Today.AddDays(30))).Count();
         ViewBag.Points=db.Users.Find(uid)?.Points??0;
         ViewBag.PendingDrivers=role=="Admin"?db.Users.Count(x=>x.Role=="Driver"&&x.Status=="Pending"):0;
         ViewBag.TotalPassengers=role=="Admin"?db.Users.Count(x=>x.Role=="Passenger"):0;
-        var rides=db.RideOffers.Where(x=>x.Status=="Scheduled"&&x.Departure>DateTime.Now).OrderBy(x=>x.Departure).Take(5).ToList();
+        var rides=db.RideOffers.Where(x=>x.Status=="Scheduled" && x.Departure>DateTime.Now &&
+                (role!="Driver" || x.DriverId==uid))
+            .OrderBy(x=>x.Departure).Take(5).ToList();
         return View(rides);
     }
     [Authorize] public IActionResult Explore(string? origin,string? destination,DateTime? date)
     {
+        // A Driver account offers rides, while a Passenger account searches for rides.
+        if(!User.IsInRole("Passenger"))return RedirectToAction(nameof(Denied));
         // Hide inactive drivers and expired vehicle paperwork from passenger search.
         var query=db.RideOffers.Where(x=>x.Status=="Scheduled"&&x.Departure>DateTime.Now &&
             db.Users.Any(u=>u.Id==x.DriverId&&u.Role=="Driver"&&u.Status=="Active") &&

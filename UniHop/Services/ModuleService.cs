@@ -29,8 +29,14 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
         "rewards" => "Reward catalogue, loyalty points and redemptions.",
         "lostfound" => "Report and manage lost or found items from campus trips.", _ => ""
     };
-    public static bool CanSee(string mod, string role) => Names.Contains(mod) &&
-        (mod != "users" || role == "Admin") && (mod != "payments" || role != "Driver");
+    // Menu visibility is not security. Keep the same role checks on every module route.
+    public static bool CanSee(string mod, string role) => Names.Contains(mod) && role switch
+    {
+        "Admin" => true,
+        "Driver" => mod is "vehicles" or "rides" or "bookings" or "reviews" or "lostfound",
+        "Passenger" => mod is "bookings" or "payments" or "reviews" or "rewards" or "lostfound",
+        _ => false
+    };
     public static bool CanEdit(string mod,string role) => role=="Admin" || mod switch
     {
         "vehicles" or "rides" => role=="Driver",
@@ -46,17 +52,29 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
     public ModuleVm List(string mod,int uid,string role)
     {
         var m=new ModuleVm{Slug=mod,
-            Title=mod=="bookings" && role=="Passenger" ? "My Bookings" :
-                  mod=="payments" && role=="Passenger" ? "My Payment History" :
-                  mod=="rewards" && role=="Passenger" ? "My Rewards & Redemptions" : Title(mod),
-            Subtitle=mod=="bookings" && role=="Passenger" ?
-                "See upcoming rides, review your driver and vehicle, and manage your reservations." :
-                mod=="payments" && role=="Passenger" ?
-                "Check the amount, method and status of payment records linked to your bookings." :
-                mod=="rewards" && role=="Passenger" ?
-                "Browse available rewards, spend earned points and review your redemptions." : Subtitle(mod),
+             Title=mod=="bookings" && role=="Passenger" ? "My Bookings" :
+                   mod=="bookings" && role=="Driver" ? "Passenger Bookings" :
+                   mod=="rides" && role=="Driver" ? "My Ride Offers" :
+                   mod=="vehicles" && role=="Driver" ? "My Vehicles" :
+                   mod=="reviews" && role=="Driver" ? "My Trip Reviews" :
+                   mod=="payments" && role=="Passenger" ? "My Payment History" :
+                   mod=="rewards" && role=="Passenger" ? "My Rewards & Redemptions" : Title(mod),
+             Subtitle=mod=="bookings" && role=="Passenger" ?
+                 "See upcoming rides, review your driver and vehicle, and manage your reservations." :
+                 mod=="bookings" && role=="Driver" ?
+                 "See passengers booked on your own carpool rides." :
+                 mod=="rides" && role=="Driver" ?
+                 "Publish and manage the campus rides you offer." :
+                 mod=="vehicles" && role=="Driver" ?
+                 "Maintain your vehicles and document expiry dates." :
+                 mod=="reviews" && role=="Driver" ?
+                 "Read reviews left on your completed rides." :
+                 mod=="payments" && role=="Passenger" ?
+                 "Check the amount, method and status of payment records linked to your bookings." :
+                 mod=="rewards" && role=="Passenger" ?
+                 "Browse available rewards, spend earned points and review your redemptions." : Subtitle(mod),
             // Passenger bookings must start by selecting a specific ride from Find a Ride.
-            CanCreate=CanEdit(mod,role) && mod!="bookings",
+            CanCreate=CanEdit(mod,role) && (mod!="bookings" || role=="Admin"),
             CanManage=CanEdit(mod,role)};
         switch(mod)
         {
@@ -107,7 +125,10 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
             case "reviews":
                 m.Headers=["Trip","Reviewer","Rating","Comment","Date"];
                 var users=db.Users.ToDictionary(x=>x.Id);
-                m.Rows=db.Reviews.OrderByDescending(x=>x.Id).ToList().Select(x=>{var row=R(x.Id,"B-"+x.BookingId,users.TryGetValue(x.ReviewerId,out var u)?u.FullName:"Passenger",new string('★',x.Rating),x.Comment,Date(x.CreatedAt));row.AllowEdit=role=="Admin"||x.ReviewerId==uid;return row;}).ToList();break;
+                var reviewQuery=db.Reviews.AsQueryable();
+                if(role=="Driver")
+                    reviewQuery=reviewQuery.Where(review=>db.Bookings.Any(b=>b.Id==review.BookingId && db.RideOffers.Any(r=>r.Id==b.RideOfferId && r.DriverId==uid)));
+                m.Rows=reviewQuery.OrderByDescending(x=>x.Id).ToList().Select(x=>{var row=R(x.Id,"B-"+x.BookingId,users.TryGetValue(x.ReviewerId,out var u)?u.FullName:"Passenger",new string('★',x.Rating),x.Comment,Date(x.CreatedAt));row.AllowEdit=role=="Admin"||x.ReviewerId==uid;return row;}).ToList();break;
             case "rewards":
                 m.Headers=["Reward","Points needed","Quantity","Valid until","Status"];
                 var userPoints=db.Users.Find(uid)?.Points??0;
@@ -216,11 +237,23 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                 var booking=id.HasValue?db.Bookings.Find(id.Value):new Booking();if(booking==null)break;
                 int rideChoice=id.HasValue?booking.RideOfferId:(selectedRideId??0);
                 m.BookingRide=rideChoice>0?RideSummary(rideChoice,id):null;
-                m.Title=readOnly?"Booking Details":id.HasValue?"Change My Booking":"Confirm Your Seat";
-                m.Fields=[Options("RideOfferId","Selected ride",rideChoice>0?rideChoice.ToString():"",RideOptionsForBooking(rideChoice>0?rideChoice:null)),
+                m.Title=readOnly?"Booking Details":id.HasValue?(role=="Admin"?"Edit Booking":"Change My Booking"):(role=="Admin"?"Create Booking":"Confirm Your Seat");
+                var bookingRideChoices=role=="Admin" && !id.HasValue
+                    ? db.RideOffers.Where(x=>x.Status=="Scheduled"&&x.Departure>DateTime.Now)
+                        .OrderBy(x=>x.Departure).ToList().Where(x=>CanBookRide(x.Id))
+                        .Select(x=>new SelectChoice(x.Id.ToString(),"R-"+x.Id+" · "+x.Origin+" → "+x.Destination+" · "+DateTimeText(x.Departure))).ToList()
+                    : RideOptionsForBooking(rideChoice>0?rideChoice:null);
+                m.Fields=[Options("RideOfferId","Selected ride",rideChoice>0?rideChoice.ToString():"",bookingRideChoices),
                     F("Seats","Number of seats",booking.Seats,"number"),
                     F("PickupPoint","Meeting point / pickup instructions",booking.PickupPoint,req:true,
                         help:"Use a clear, public campus pickup location. Confirm the exact meeting point with your driver.")];
+                if(role=="Admin"&&!id.HasValue)
+                {
+                    var passengers=db.Users.Where(x=>x.Role=="Passenger"&&x.Status=="Active")
+                        .OrderBy(x=>x.FullName).ToList()
+                        .Select(x=>new SelectChoice(x.Id.ToString(),x.FullName+" ("+x.StudentId+")")).ToList();
+                    m.Fields.Insert(0,Options("PassengerId","Student passenger","",passengers));
+                }
                 break;
             case "payments":
                 var pay=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();if(pay==null)break;
@@ -253,10 +286,11 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
         {
             "users" => false,
             "vehicles" => db.Vehicles.Any(x=>x.Id==id && x.OwnerId==uid),
-            "rides" => editing ? db.RideOffers.Any(x=>x.Id==id&&x.DriverId==uid) : true,
+            "rides" => db.RideOffers.Any(x=>x.Id==id && x.DriverId==uid),
             "bookings" => role=="Passenger" ? db.Bookings.Any(x=>x.Id==id && x.PassengerId==uid) : !editing && db.Bookings.Any(x=>x.Id==id&&db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==uid)),
             "payments" => db.Payments.Any(x=>x.Id==id&&db.Bookings.Any(b=>b.Id==x.BookingId&&b.PassengerId==uid)),
-            "reviews" => editing ? db.Reviews.Any(x=>x.Id==id&&x.ReviewerId==uid) : true,
+            "reviews" => role=="Driver" ? !editing && db.Reviews.Any(x=>x.Id==id && db.Bookings.Any(b=>b.Id==x.BookingId && db.RideOffers.Any(r=>r.Id==b.RideOfferId && r.DriverId==uid))) :
+                         editing ? db.Reviews.Any(x=>x.Id==id&&x.ReviewerId==uid) : true,
             "rewards" => !editing,
             "lostfound" => editing ? db.LostFound.Any(x=>x.Id==id&&x.ReporterId==uid) : true,
             _=>false
@@ -354,7 +388,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                 case "bookings":
                 {
                     var b=id.HasValue?db.Bookings.Find(id.Value):new Booking();Check(b!=null,"Booking not found.");
-                    Check(role=="Passenger" || (role=="Admin" && id.HasValue),"Passengers create bookings; administrators may update existing records.");
+                    Check(role is "Passenger" or "Admin","Only a passenger or administrator may record bookings.");
                     if(id.HasValue)Check(b!.Status=="Confirmed","Only confirmed bookings can be edited.");
                     int rideId=Int(f,"RideOfferId");if(id.HasValue&&rideId==0)rideId=b!.RideOfferId;
                     var ride=db.RideOffers.Find(rideId);Check(ride!=null,"Select an available ride.");
@@ -373,7 +407,14 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                     int count=Int(f,"Seats");Check(count>=1&&count<=ride.SeatsOffered,"Enter a valid seat count.");
                     int already=db.Bookings.Where(x=>x.RideOfferId==rideId&&x.Status!="Cancelled"&&x.Id!=b!.Id).Sum(x=>(int?)x.Seats)??0;
                     Check(count+already<=ride.SeatsOffered,"Not enough seats remain on this ride.");
-                    if(!id.HasValue){b!.PassengerId=uid;db.Bookings.Add(b);}
+                    if(!id.HasValue)
+                    {
+                        var passengerId=role=="Admin"?Int(f,"PassengerId"):uid;
+                        Check(db.Users.Any(x=>x.Id==passengerId&&x.Role=="Passenger"&&x.Status=="Active"),
+                            "Choose an active student passenger account.");
+                        b!.PassengerId=passengerId;
+                        db.Bookings.Add(b);
+                    }
                     b!.RideOfferId=rideId;b.Seats=count;b.PickupPoint=Get(f,"PickupPoint");
                     Need(b.PickupPoint,"A public meeting / pickup point");
                     b.TotalFare=ride.FarePerSeat*count;

@@ -24,6 +24,7 @@ public class FeaturesController(UniHopDb db):Controller
     }
     public IActionResult FareCalculator(int? rideId)
     {
+        if(Role is not ("Driver" or "Admin"))return RedirectToAction("Denied","Home");
         var rides=db.RideOffers.Where(x=>x.Status=="Scheduled").OrderBy(x=>x.Departure).ToList();
         ViewBag.Rides=rides;ViewBag.Selected=rideId.HasValue?rides.FirstOrDefault(x=>x.Id==rideId):rides.FirstOrDefault();
         return View();
@@ -77,6 +78,7 @@ public class FeaturesController(UniHopDb db):Controller
     }
     public IActionResult Referrals()
     {
+        if(Role is not ("Passenger" or "Admin"))return RedirectToAction("Denied","Home");
         var user=db.Users.Find(Uid);if(user==null)return RedirectToAction("Login","Account");
         ViewBag.UserInfo=user;
         var referrals=db.Referrals.Where(x=>Role=="Admin"||x.ReferrerId==Uid).OrderByDescending(x=>x.Id).ToList();
@@ -117,7 +119,6 @@ public class FeaturesController(UniHopDb db):Controller
     [HttpPost][ValidateAntiForgeryToken]
     public async Task<IActionResult> Redeem(int rewardId)
     {
-        // Only passengers can redeem points. Checking in the controller blocks forged POST requests.
         if(Role!="Passenger")return RedirectToAction("Denied","Home");
         var reward=db.Rewards.Find(rewardId);var user=db.Users.Find(Uid);
         if(user==null||reward==null||!reward.Active||reward.Quantity<=0||reward.ValidUntil.Date<DateTime.Today||user.Points<reward.PointsRequired)

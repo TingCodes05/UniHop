@@ -8,7 +8,7 @@ using UniHop.Services;
 
 namespace UniHop.Controllers;
 
-[Authorize(Roles = "Passenger,Driver")]
+[Authorize(Roles = "Passenger")]
 public class PointsExpiryController(UniHopDb db, PointsExpiryService expiry) : Controller
 {
     private int CurrentUserId => int.TryParse(

@@ -32,7 +32,7 @@ public class ModulesController(ModuleService service):Controller
     [HttpGet("create")]
     public IActionResult Create(string module)
     {
-        if(!ModuleService.CanEdit(module,Role) || (module=="bookings"&&Role=="Admin"))return Denied();
+        if(!ModuleService.CanEdit(module,Role))return Denied();
         // Passenger must select an actual eligible ride first, as in a ride-booking flow.
         int? selectedRideId=null;
         if(module=="bookings" && Role=="Passenger")
@@ -56,7 +56,7 @@ public class ModulesController(ModuleService service):Controller
     [HttpPost("create")][ValidateAntiForgeryToken]
     public async Task<IActionResult> CreatePost(string module)
     {
-        if(!ModuleService.CanEdit(module,Role) || (module=="bookings"&&Role=="Admin"))return Denied();
+        if(!ModuleService.CanEdit(module,Role))return Denied();
         var saved=await service.Save(module,null,Request.Form,Uid,Role);
         if(saved.ok){TempData["Toast"]=saved.message;return Redirect("/m/"+module);}
         var model=service.Form(module,null,Uid,Role,
