@@ -1,15 +1,31 @@
 @model UniHop.Models.ModuleVm
 @{ViewData["Title"]=Model.Title;var role=User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value??"Passenger";}
 <div class="section-head"><div><div class="eyebrow blue">CAMPUS CARPOOLING · MODULE</div><h1>@Model.Title</h1><p>@Model.Subtitle</p></div>
-<div class="table-tools">@if(Model.CanCreate){<a class="btn primary" href="/m/@Model.Slug/create">+ Add new record</a>}<a href="/m/@Model.Slug/export" class="btn subtle">Export CSV ↓</a></div></div>
-@if(Model.Slug=="rewards")
-{<div class="highlight-bar"><div><strong>Rewards and loyalty</strong><span>Redeem points earned from completed trips and approved referrals.</span></div><a href="/Features/Referrals" class="btn subtle">My points & referrals</a></div>}
+<div class="table-tools">@if(Model.CanCreate){<a class="btn primary" href="/m/@Model.Slug/create">+ Add new record</a>}@if(Model.Slug=="bookings"&&role=="Passenger"){<a class="btn primary" href="/Home/Explore">+ Find a Ride</a>}<a href="/m/@Model.Slug/export" class="btn subtle">Export CSV ↓</a></div></div>
+@if(Model.Slug=="payments" && role=="Passenger")
+{<div class="highlight-bar"><div><strong>Your payment history</strong><span>Only payment records for your own bookings are shown. An administrator records and confirms payment status.</span></div><a href="/m/bookings" class="btn subtle">My Bookings</a></div>}
+@if(Model.Slug=="payments" && role=="Admin")
+{<div class="highlight-bar"><div><strong>Manage payment records</strong><span>Create records from bookings, review payment methods and confirm pending payments. No real banking gateway is connected.</span></div><a href="/m/bookings" class="btn subtle">View Bookings</a></div>}
+@if(Model.Slug=="rewards" && role=="Passenger")
+{
+ <div class="stat-grid three">
+   <div class="stat-card"><div class="stat-icon">✧</div><div><span>My available points</span><strong>@Model.AvailablePoints</strong><small>Points available to redeem</small></div></div>
+   <div class="stat-card"><div class="stat-icon">▤</div><div><span>Rewards in catalogue</span><strong>@Model.Rows.Count</strong><small>Browse and redeem below</small></div></div>
+   <div class="stat-card"><div class="stat-icon">✓</div><div><span>My redemptions</span><strong>@Model.RedemptionHistory.Count</strong><small>View your redemption history</small></div></div>
+ </div>
+ <div class="highlight-bar"><div><strong>Use your points</strong><span>Select Redeem on an available reward. Redemptions are recorded in your account.</span></div><a href="/PointsExpiry" class="btn subtle">Points Expiry</a></div>
+}
+@if(Model.Slug=="rewards" && role=="Admin")
+{<div class="highlight-bar"><div><strong>Rewards catalogue management</strong><span>Only administrators can add, edit, deactivate or remove rewards and change available stock.</span></div></div>}
+@if(Model.Slug=="rewards" && role=="Driver")
+{<div class="highlight-bar"><div><strong>Reward catalogue</strong><span>Browse the campus reward catalogue. Redemption is available to passenger accounts.</span></div></div>}
 @if(Model.Slug=="rides")
 {<div class="highlight-bar"><div><strong>Need a ride?</strong><span>Compare departure times and fare per seat.</span></div><a class="btn subtle" href="/Home/Explore">Explore journeys</a></div>}
 @if(Model.Slug=="bookings"&&role=="Passenger")
-{<div class="highlight-bar"><div><strong>Ready to travel?</strong><span>Choose an upcoming ride before making a booking.</span></div><a class="btn subtle" href="/Home/Explore">Find available seats</a></div>}
+{<div class="booking-progress" aria-label="Ride booking steps"><span>1 · Find a Ride</span><span>2 · Review details</span><span class="current">3 · My Bookings</span></div>
+ <div class="highlight-bar"><div><strong>Your booked campus trips</strong><span>Only your own bookings appear here. Check the driver and plate before boarding; you can cancel a confirmed trip or review its payment history.</span></div><a class="btn subtle" href="/Home/Explore">Find available seats</a></div>}
 <div class="panel padded-table">
- <div class="panel-head"><div><h3>All records <span class="count-dot">@Model.Rows.Count</span></h3><p>Search, filter and sort your @(Model.Slug=="rewards"?"reward catalogue":"module records")</p></div>
+ <div class="panel-head"><div><h3>@(Model.Slug=="bookings" && role=="Passenger" ? "My booked trips" : Model.Slug=="payments" && role=="Passenger" ? "My payment records" : Model.Slug=="rewards" && role=="Passenger" ? "Rewards available to redeem" : "All records") <span class="count-dot">@Model.Rows.Count</span></h3><p>Search, filter and sort your @(Model.Slug=="rewards"?"reward catalogue":"module records")</p></div>
  <div class="table-tools"><input id="tableSearch" type="search" placeholder="Search records..." class="table-search" aria-label="Search records" />
  <select id="tableStatus" aria-label="Filter by last-column status" class="table-filter"><option value="">All records</option></select>
  <select id="tablePageSize" class="table-page-size" aria-label="Rows per page"><option value="5">5 per page</option><option value="10" selected>10 per page</option><option value="25">25 per page</option><option value="100">100 per page</option></select>
@@ -21,21 +37,34 @@
  {<tr data-row-id="@row.Id" data-status="@(Model.Headers.Count>0?row.Cells.LastOrDefault():"")">
  @foreach(var cell in row.Cells){<td><span class="cell-text">@cell</span></td>}
  <td><div class="row-actions">
- <a class="link-action" href="/m/@Model.Slug/view/@row.Id">View</a>
- @if(row.AllowEdit && Model.CanManage){<a class="link-action" href="/m/@Model.Slug/edit/@row.Id">Edit</a>}
- @if(row.AllowDelete && Model.CanManage){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void / Delete":"Delete")</a>}
- @if(Model.Slug=="bookings"&&row.CanRecordPayment){<a class="link-action" href="/m/payments/create?bookingId=@row.Id">Record Payment</a>}
+ <a class="link-action" href="/m/@Model.Slug/view/@row.Id">@(Model.Slug=="bookings"?"Trip Details":"View")</a>
+ @if(row.AllowEdit && Model.CanManage){<a class="link-action" href="/m/@Model.Slug/edit/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Change Seats":"Edit")</a>}
+ @if(row.AllowDelete && Model.CanManage){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void / Delete":"Delete")</a>}
+ @if(Model.Slug=="bookings"&&role=="Passenger") {<a class="link-action" href="/m/payments">Payment History</a>}
  @if(Model.Slug=="payments"&&row.CanMarkPaid){<form method="post" action="/m/payments/paid/@row.Id" class="inline-post">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Mark this payment as paid in the local UniHop record? No real money transfer occurs.')">Mark Paid</button></form>}
  @if(Model.Slug=="rides"&&row.CanComplete){<form method="post" action="/m/rides/complete/@row.Id" class="inline-post">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Complete this trip and award points to confirmed passengers?')">Complete Trip</button></form>}
- @if(Model.Slug=="rewards"&&role!="Admin")
+ @if(Model.Slug=="rewards"&&role=="Passenger")
  {if(row.CanRedeem){<form method="post" action="/Features/Redeem" class="inline-post">@Html.AntiForgeryToken()<input type="hidden" name="rewardId" value="@row.Id"/><button type="submit" class="link-action button-link" onclick="return confirm('Redeem this reward using your loyalty points?')">Redeem</button></form>}
  else{<span class="pill" title="@row.ActionHint">@row.ActionHint</span>}}
  </div></td></tr>}
  </tbody></table></div>
  <div class="table-pager" id="tablePager"><span id="tableSummary">@Model.Rows.Count total record(s)</span><div class="pager-actions"><button id="pagePrevious" type="button">Previous</button><span id="pageIndicator">Page 1</span><button id="pageNext" type="button">Next</button></div></div>
- @if(!Model.Rows.Any()){<div class="empty-state">No records yet. @(Model.CanCreate?"Create the first record to get started.":"Check again later.")</div>}
+ @if(!Model.Rows.Any()){<div class="empty-state">@if(Model.Slug=="bookings"&&role=="Passenger"){<span>You have no bookings yet. <a class="text-link" href="/Home/Explore">Find a Ride</a> to book your first seat.</span>}else{<span>No records yet. @(Model.CanCreate?"Create the first record to get started.":"Check again later.")</span>}</div>}
  <div id="filterEmpty" class="empty-state" hidden>No matching records. Try another search or clear the filters.</div>
  </div>
 @if(Model.Slug=="payments"){<div class="demo-note"><b>Payment record notice:</b> payment statuses are recorded locally; no live banking gateway or real money transfer is connected.</div>}
+@if(Model.Slug=="rewards" && role=="Passenger")
+{
+ <section class="panel padded-table" style="margin-top:24px">
+  <div class="panel-head"><div><h3>My Redemption History <span class="count-dot">@Model.RedemptionHistory.Count</span></h3><p>Rewards you have redeemed using your loyalty points.</p></div></div>
+  @if(Model.RedemptionHistory.Count==0)
+  {<div class="empty-state">You have not redeemed a reward yet. Select Redeem from the rewards catalogue above when you have enough points.</div>}
+  else
+  {<div class="table-scroll"><table class="data-table"><thead><tr><th>Reward</th><th>Points used</th><th>Date redeemed</th></tr></thead><tbody>
+   @foreach(var redemption in Model.RedemptionHistory)
+   {<tr><td>@redemption.RewardName</td><td>@redemption.PointsSpent pts</td><td>@redemption.RedeemedAt.ToLocalTime().ToString("dd MMM yyyy · hh:mm tt")</td></tr>}
+  </tbody></table></div>}
+ </section>
+}
 @if(Model.Slug=="reviews"){<div class="highlight-bar"><div><strong>Safety matters</strong><span>Report a concern or open the trip-sharing demonstration.</span></div><a href="/Features/Safety" class="btn subtle">Safety Center</a></div>}
 @section Scripts{<script src="~/js/records.js" asp-append-version="true"></script>}

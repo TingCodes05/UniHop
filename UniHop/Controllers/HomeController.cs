@@ -26,13 +26,23 @@ public class HomeController(UniHopDb db):Controller
     }
     [Authorize] public IActionResult Explore(string? origin,string? destination,DateTime? date)
     {
-        var query=db.RideOffers.Where(x=>x.Status=="Scheduled"&&x.Departure>DateTime.Now);
+        // Hide inactive drivers and expired vehicle paperwork from passenger search.
+        var query=db.RideOffers.Where(x=>x.Status=="Scheduled"&&x.Departure>DateTime.Now &&
+            db.Users.Any(u=>u.Id==x.DriverId&&u.Role=="Driver"&&u.Status=="Active") &&
+            db.Vehicles.Any(v=>v.Id==x.VehicleId&&v.OwnerId==x.DriverId&&
+                v.InsuranceExpiry>=DateTime.Today&&v.RoadTaxExpiry>=DateTime.Today) &&
+            !db.DriverApplications.Any(a=>a.DriverId==x.DriverId &&
+                (a.VehicleId!=x.VehicleId || a.LicenceExpiry<DateTime.Today)));
         if(!string.IsNullOrWhiteSpace(origin))query=query.Where(x=>x.Origin.Contains(origin));
         if(!string.IsNullOrWhiteSpace(destination))query=query.Where(x=>x.Destination.Contains(destination));
         if(date.HasValue)query=query.Where(x=>x.Departure.Date==date.Value.Date);
         var rides=query.OrderBy(x=>x.Departure).ToList();
         ViewBag.Used=db.Bookings.Where(x=>x.Status!="Cancelled").ToList().GroupBy(x=>x.RideOfferId).ToDictionary(x=>x.Key,x=>x.Sum(y=>y.Seats));
         ViewBag.Drivers=db.Users.ToDictionary(x=>x.Id,x=>x.FullName);
+        ViewBag.Vehicles=db.Vehicles.ToDictionary(x=>x.Id);
+        ViewBag.ApprovedDrivers=db.DriverApplications
+            .Where(a=>a.LicenceExpiry>=DateTime.Today)
+            .Select(a=>a.DriverId).ToHashSet();
         return View(rides);
     }
     [AllowAnonymous] public IActionResult Denied()=>View();

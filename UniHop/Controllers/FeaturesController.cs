@@ -117,12 +117,14 @@ public class FeaturesController(UniHopDb db):Controller
     [HttpPost][ValidateAntiForgeryToken]
     public async Task<IActionResult> Redeem(int rewardId)
     {
+        // Only passengers can redeem points. Checking in the controller blocks forged POST requests.
+        if(Role!="Passenger")return RedirectToAction("Denied","Home");
         var reward=db.Rewards.Find(rewardId);var user=db.Users.Find(Uid);
         if(user==null||reward==null||!reward.Active||reward.Quantity<=0||reward.ValidUntil.Date<DateTime.Today||user.Points<reward.PointsRequired)
         {TempData["Error"]="Reward not available or not enough points.";return Redirect("/m/rewards");}
         user.Points-=reward.PointsRequired;reward.Quantity--;
         db.Redemptions.Add(new RewardRedemption{UserId=user.Id,RewardId=reward.Id,PointsSpent=reward.PointsRequired});
         db.PointsLedger.Add(new PointsEntry{UserId=user.Id,Delta=-reward.PointsRequired,Reason="Redeemed: "+reward.Title});
-        await db.SaveChangesAsync();TempData["Toast"]="Reward redeemed successfully.";return RedirectToAction(nameof(Referrals));
+        await db.SaveChangesAsync();TempData["Toast"]="Reward redeemed successfully. Your redemption is listed below.";return Redirect("/m/rewards");
     }
 }

@@ -34,7 +34,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
     public static bool CanEdit(string mod,string role) => role=="Admin" || mod switch
     {
         "vehicles" or "rides" => role=="Driver",
-        "bookings" or "payments" or "reviews" => role=="Passenger",
+        "bookings" or "reviews" => role=="Passenger",
         "lostfound" => role is "Passenger" or "Driver",
         _=>false
     };
@@ -45,8 +45,19 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
 
     public ModuleVm List(string mod,int uid,string role)
     {
-        var m=new ModuleVm{Slug=mod,Title=Title(mod),Subtitle=Subtitle(mod),
-            CanCreate=CanEdit(mod,role) && !(mod=="bookings" && role=="Admin"),CanManage=CanEdit(mod,role)};
+        var m=new ModuleVm{Slug=mod,
+            Title=mod=="bookings" && role=="Passenger" ? "My Bookings" :
+                  mod=="payments" && role=="Passenger" ? "My Payment History" :
+                  mod=="rewards" && role=="Passenger" ? "My Rewards & Redemptions" : Title(mod),
+            Subtitle=mod=="bookings" && role=="Passenger" ?
+                "See upcoming rides, review your driver and vehicle, and manage your reservations." :
+                mod=="payments" && role=="Passenger" ?
+                "Check the amount, method and status of payment records linked to your bookings." :
+                mod=="rewards" && role=="Passenger" ?
+                "Browse available rewards, spend earned points and review your redemptions." : Subtitle(mod),
+            // Passenger bookings must start by selecting a specific ride from Find a Ride.
+            CanCreate=CanEdit(mod,role) && mod!="bookings",
+            CanManage=CanEdit(mod,role)};
         switch(mod)
         {
             case "users":
@@ -75,9 +86,11 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                 m.Rows=bq.OrderByDescending(x=>x.Id).ToList().Select(x=>{
                     var row=R(x.Id,"B-"+x.Id,(rides.TryGetValue(x.RideOfferId,out var ride)?ride.Origin+" → "+ride.Destination:"Unknown ride"),x.Seats,Money(x.TotalFare),x.Status);
                     row.AllowEdit=(role=="Admin"||x.PassengerId==uid)&&x.Status=="Confirmed"&&!db.Payments.Any(p=>p.BookingId==x.Id&&p.Status=="Paid");
-                    row.AllowDelete=(role=="Admin"||x.PassengerId==uid)&&x.Status!="Completed";
-                    row.CanRecordPayment=role=="Passenger"&&x.PassengerId==uid&&x.Status=="Confirmed"&&
-                        !db.Payments.Any(p=>p.BookingId==x.Id&&p.Status!="Void");
+                    // Passengers may cancel a confirmed booking, not delete their history.
+                    row.AllowDelete=(role=="Admin" ? x.Status!="Completed" : x.PassengerId==uid && x.Status=="Confirmed")
+                        && !db.Payments.Any(p=>p.BookingId==x.Id && p.Status=="Paid");
+                    // Payment records are created and managed by administrators, not passengers.
+                    row.CanRecordPayment=false;
                     return row;
                 }).ToList();break;
             case "payments":
@@ -85,9 +98,10 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                 var owns=db.Bookings.ToDictionary(x=>x.Id);
                 m.Rows=db.Payments.OrderByDescending(x=>x.Id).ToList().Where(x=>role=="Admin" || owns.TryGetValue(x.BookingId,out var owned)&&owned.PassengerId==uid).Select(x=>{
                     var row=R(x.Id,"P-"+x.Id,"B-"+x.BookingId,Money(x.Amount),x.Method,x.Status);
-                    row.AllowEdit=x.Status=="Pending";
-                    row.AllowDelete=x.Status!="Paid";
-                    row.CanMarkPaid=x.Status=="Pending" && owns.TryGetValue(x.BookingId,out var booking) && booking.Status!="Cancelled";
+                    row.AllowEdit=role=="Admin" && x.Status=="Pending";
+                    row.AllowDelete=role=="Admin" && x.Status!="Paid";
+                    row.CanMarkPaid=role=="Admin" && x.Status=="Pending" &&
+                        owns.TryGetValue(x.BookingId,out var booking) && booking.Status!="Cancelled";
                     return row;
                 }).ToList();break;
             case "reviews":
@@ -97,9 +111,23 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
             case "rewards":
                 m.Headers=["Reward","Points needed","Quantity","Valid until","Status"];
                 var userPoints=db.Users.Find(uid)?.Points??0;
-                m.Rows=db.Rewards.OrderBy(x=>x.PointsRequired).ToList().Select(x=>{
+                if(role=="Passenger")
+                {
+                    m.AvailablePoints=userPoints;
+                    var rewardNames=db.Rewards.AsNoTracking().ToDictionary(x=>x.Id,x=>x.Title);
+                    m.RedemptionHistory=db.Redemptions.AsNoTracking().Where(x=>x.UserId==uid)
+                        .OrderByDescending(x=>x.RedeemedAt).ThenByDescending(x=>x.Id).ToList()
+                        .Select(x=>new RedemptionHistoryVm
+                        {
+                            RewardName=rewardNames.GetValueOrDefault(x.RewardId,"Reward #"+x.RewardId),
+                            PointsSpent=x.PointsSpent,
+                            RedeemedAt=x.RedeemedAt
+                        }).ToList();
+                }
+                m.Rows=db.Rewards.Where(x=>role=="Admin" || x.Active)
+                    .OrderBy(x=>x.PointsRequired).ToList().Select(x=>{
                     var row=R(x.Id,x.Title,x.PointsRequired+" pts",x.Quantity,Date(x.ValidUntil),x.Active?"Active":"Inactive");
-                    row.CanRedeem=role!="Admin"&&x.Active&&x.Quantity>0&&x.ValidUntil.Date>=DateTime.Today&&userPoints>=x.PointsRequired;
+                    row.CanRedeem=role=="Passenger"&&x.Active&&x.Quantity>0&&x.ValidUntil.Date>=DateTime.Today&&userPoints>=x.PointsRequired;
                     row.ActionHint=!x.Active?"Inactive":x.Quantity==0?"Out of stock":x.ValidUntil.Date<DateTime.Today?"Expired":userPoints<x.PointsRequired?"Need more points":"";
                     return row;
                 }).ToList();break;
@@ -119,16 +147,56 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
     private static string DateTimeInput(DateTime d)=>d.ToString("yyyy-MM-ddTHH:mm");
     private List<SelectChoice> Drivers()=>db.Users.Where(x=>x.Role=="Driver"&&x.Status=="Active").ToList().Select(x=>new SelectChoice(x.Id.ToString(),x.FullName)).ToList();
     private List<SelectChoice> VehicleOptions(int uid,string role)=>db.Vehicles.Where(x=>role=="Admin"||x.OwnerId==uid).ToList().Select(x=>new SelectChoice(x.Id.ToString(),x.PlateNumber+" · "+x.Make+" "+x.Model)).ToList();
-    private List<SelectChoice> RideOptions(bool upcomingOnly=false)=>db.RideOffers
-        .Where(x=>!upcomingOnly || (x.Status=="Scheduled"&&x.Departure>DateTime.Now))
-        .OrderByDescending(x=>x.Departure).ToList()
-        .Select(x=>new SelectChoice(x.Id.ToString(),"R-"+x.Id+" · "+x.Origin+" → "+x.Destination+" · "+DateTimeText(x.Departure))).ToList();
+    // Only the ride selected on Find a Ride is displayed on the passenger booking form.
+    private List<SelectChoice> RideOptionsForBooking(int? rideId)
+        => rideId.HasValue ? db.RideOffers.Where(x=>x.Id==rideId.Value).ToList()
+            .Select(x=>new SelectChoice(x.Id.ToString(),"R-"+x.Id+" · "+x.Origin+" → "+x.Destination+" · "+DateTimeText(x.Departure))).ToList() : [];
+
+    public bool CanBookRide(int rideId)
+    {
+        var ride=db.RideOffers.FirstOrDefault(x=>x.Id==rideId);
+        if(ride==null || ride.Status!="Scheduled" || ride.Departure<=DateTime.Now)return false;
+        var driver=db.Users.FirstOrDefault(x=>x.Id==ride.DriverId);
+        var vehicle=db.Vehicles.FirstOrDefault(x=>x.Id==ride.VehicleId);
+        if(driver==null || driver.Role!="Driver" || driver.Status!="Active" ||
+           vehicle==null || vehicle.OwnerId!=driver.Id ||
+           vehicle.InsuranceExpiry.Date<DateTime.Today || vehicle.RoadTaxExpiry.Date<DateTime.Today)return false;
+        var application=db.DriverApplications.FirstOrDefault(x=>x.DriverId==driver.Id);
+        if(application!=null && (application.VehicleId!=vehicle.Id || application.LicenceExpiry.Date<DateTime.Today))return false;
+        int used=db.Bookings.Where(x=>x.RideOfferId==rideId && x.Status!="Cancelled").Sum(x=>(int?)x.Seats)??0;
+        return used<ride.SeatsOffered;
+    }
+
+    private BookingRideVm? RideSummary(int rideId,int? bookingId=null)
+    {
+        var ride=db.RideOffers.Find(rideId);
+        if(ride==null)return null;
+        var driver=db.Users.Find(ride.DriverId);
+        var vehicle=db.Vehicles.Find(ride.VehicleId);
+        var application=db.DriverApplications.FirstOrDefault(x=>x.DriverId==ride.DriverId);
+        int reserved=db.Bookings.Where(x=>x.RideOfferId==rideId && x.Status!="Cancelled" && (!bookingId.HasValue || x.Id!=bookingId.Value))
+            .Sum(x=>(int?)x.Seats)??0;
+        return new BookingRideVm
+        {
+            RideId=ride.Id,Origin=ride.Origin,Destination=ride.Destination,
+            Departure=ride.Departure,FarePerSeat=ride.FarePerSeat,
+            DriverName=driver?.FullName??"Campus driver",VehicleName=vehicle==null?"Not available":vehicle.Make+" "+vehicle.Model,
+            PlateNumber=vehicle?.PlateNumber??"Not available",VehicleColour=vehicle?.Colour??"Not specified",
+            SeatsAvailable=Math.Max(0,ride.SeatsOffered-reserved),
+            HasApplication=application!=null,
+            VerifiedByAdmin=application!=null && driver?.Role=="Driver" && driver.Status=="Active" &&
+                application.VehicleId==vehicle?.Id && application.LicenceExpiry.Date>=DateTime.Today,
+            InsuranceValid=vehicle!=null && vehicle.InsuranceExpiry.Date>=DateTime.Today,
+            RoadTaxValid=vehicle!=null && vehicle.RoadTaxExpiry.Date>=DateTime.Today,
+            Status=bookingId.HasValue?db.Bookings.Find(bookingId.Value)?.Status??"Unknown":ride.Status
+        };
+    }
     private List<SelectChoice> BookingOptions(int uid,string role,bool completedOnly=false,bool paymentEligibleOnly=false)=>db.Bookings
         .Where(x=>(role=="Admin"||x.PassengerId==uid)&&(!completedOnly||x.Status=="Completed")&&
             (!paymentEligibleOnly||(x.Status!="Cancelled"&&!db.Payments.Any(p=>p.BookingId==x.Id&&p.Status!="Void"))))
         .ToList().Select(x=>new SelectChoice(x.Id.ToString(),"B-"+x.Id+" · "+Money(x.TotalFare)+" · "+x.Status)).ToList();
 
-    public ModuleFormVm Form(string mod,int? id,int uid,string role,bool readOnly=false)
+    public ModuleFormVm Form(string mod,int? id,int uid,string role,bool readOnly=false,int? selectedRideId=null)
     {
         var m=new ModuleFormVm{Slug=mod,Id=id,Title=(readOnly?"View ":id.HasValue?"Edit ":"Create ")+Title(mod),Readonly=readOnly};
         switch(mod)
@@ -146,11 +214,23 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                 m.Fields=[Options("VehicleId","Vehicle",ride.VehicleId>0?ride.VehicleId.ToString():"",VehicleOptions(uid,role)),F("Origin","Pickup / origin",ride.Origin),F("Destination","Destination",ride.Destination),F("Departure","Departure date and time",DateTimeInput(ride.Departure),"datetime-local"),F("SeatsOffered","Seats offered",ride.SeatsOffered,"number"),F("EstimatedTripCost","Estimated trip cost (RM)",ride.EstimatedTripCost,"number",true,"Automatically divided by offered seats."),Choose("Status","Ride status",ride.Status,"Scheduled","Completed","Cancelled"),F("Notes","Driver notes",ride.Notes,"textarea",false)];break;
             case "bookings":
                 var booking=id.HasValue?db.Bookings.Find(id.Value):new Booking();if(booking==null)break;
-                m.Fields=[Options("RideOfferId","Available ride",booking.RideOfferId>0?booking.RideOfferId.ToString():"",RideOptions(!id.HasValue)),F("Seats","Seats to reserve",booking.Seats,"number"),F("PickupPoint","Pickup point",booking.PickupPoint,req:false)];
+                int rideChoice=id.HasValue?booking.RideOfferId:(selectedRideId??0);
+                m.BookingRide=rideChoice>0?RideSummary(rideChoice,id):null;
+                m.Title=readOnly?"Booking Details":id.HasValue?"Change My Booking":"Confirm Your Seat";
+                m.Fields=[Options("RideOfferId","Selected ride",rideChoice>0?rideChoice.ToString():"",RideOptionsForBooking(rideChoice>0?rideChoice:null)),
+                    F("Seats","Number of seats",booking.Seats,"number"),
+                    F("PickupPoint","Meeting point / pickup instructions",booking.PickupPoint,req:true,
+                        help:"Use a clear, public campus pickup location. Confirm the exact meeting point with your driver.")];
                 break;
             case "payments":
                 var pay=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();if(pay==null)break;
                 m.Fields=[Options("BookingId","Booking",pay.BookingId>0?pay.BookingId.ToString():"",BookingOptions(uid,role,paymentEligibleOnly:!id.HasValue)),Choose("Method","Payment method",pay.Method,"Cash","Bank Transfer","DuitNow (record only)"),F("Reference","Payment reference",pay.Reference, "text", false, "Recorded payment reference only. No real funds are collected.")];
+                if(readOnly && id.HasValue)
+                {
+                    m.Fields.Insert(0,F("PaymentId","Payment ID","P-"+pay.Id,req:false));
+                    m.Fields.Add(F("Amount","Amount (calculated from booking)",Money(pay.Amount),req:false));
+                    m.Fields.Add(F("RecordedAt","Recorded at",DateTimeText(pay.RecordedAt),req:false));
+                }
                 if(id.HasValue)m.Fields.Add(Choose("Status","Record status",pay.Status,"Pending","Paid","Void"));break;
             case "reviews":
                 var rev=id.HasValue?db.Reviews.Find(id.Value):new TripReview();if(rev==null)break;
@@ -279,12 +359,24 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                     int rideId=Int(f,"RideOfferId");if(id.HasValue&&rideId==0)rideId=b!.RideOfferId;
                     var ride=db.RideOffers.Find(rideId);Check(ride!=null,"Select an available ride.");
                     Check(ride!.Status=="Scheduled"&&ride.Departure>DateTime.Now,"Ride is no longer open for booking.");
+                    // Server-side eligibility check, not only a hidden-button restriction.
+                    var driver=db.Users.Find(ride.DriverId);
+                    var vehicle=db.Vehicles.Find(ride.VehicleId);
+                    Check(driver!=null && driver.Role=="Driver" && driver.Status=="Active", "This driver is not currently available for booking.");
+                    Check(vehicle!=null && vehicle.OwnerId==ride.DriverId &&
+                        vehicle.InsuranceExpiry.Date>=DateTime.Today && vehicle.RoadTaxExpiry.Date>=DateTime.Today,
+                        "This vehicle has missing or expired road tax / insurance records.");
+                    var driverApplication=db.DriverApplications.FirstOrDefault(x=>x.DriverId==ride.DriverId);
+                    Check(driverApplication==null || (driverApplication.VehicleId==vehicle!.Id && driverApplication.LicenceExpiry.Date>=DateTime.Today),
+                        "Driver document verification is not currently valid.");
                     Check(!id.HasValue||rideId==b!.RideOfferId,"Change of ride is not allowed. Cancel and book another ride.");
                     int count=Int(f,"Seats");Check(count>=1&&count<=ride.SeatsOffered,"Enter a valid seat count.");
                     int already=db.Bookings.Where(x=>x.RideOfferId==rideId&&x.Status!="Cancelled"&&x.Id!=b!.Id).Sum(x=>(int?)x.Seats)??0;
                     Check(count+already<=ride.SeatsOffered,"Not enough seats remain on this ride.");
                     if(!id.HasValue){b!.PassengerId=uid;db.Bookings.Add(b);}
-                    b!.RideOfferId=rideId;b.Seats=count;b.PickupPoint=Get(f,"PickupPoint");b.TotalFare=ride.FarePerSeat*count;
+                    b!.RideOfferId=rideId;b.Seats=count;b.PickupPoint=Get(f,"PickupPoint");
+                    Need(b.PickupPoint,"A public meeting / pickup point");
+                    b.TotalFare=ride.FarePerSeat*count;
                     if(id.HasValue)
                     {
                         Check(!db.Payments.Any(x=>x.BookingId==b.Id&&x.Status=="Paid"),"Paid bookings cannot be modified.");
@@ -295,6 +387,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                 case "payments":
                 {
                     var p=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();Check(p!=null,"Payment record not found.");
+                    Check(!id.HasValue || p!.Status!="Paid","Paid payment records are kept for audit and cannot be edited.");
                     if(id.HasValue)Check(p!.Status=="Pending","Only pending payment records can be edited.");
                     int bookingId=Int(f,"BookingId");if(id.HasValue&&bookingId==0)bookingId=p!.BookingId;
                     if(id.HasValue)Check(bookingId==p!.BookingId,"Existing payments cannot be moved to another booking.");
@@ -354,6 +447,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
     // A local manual status update only; no real payment gateway is used.
     public async Task<(bool ok,string message)> MarkPaymentPaid(int paymentId,int uid,string role)
     {
+        if(role!="Admin")return(false,"Only administrators can confirm payments.");
         var payment=await db.Payments.FindAsync(paymentId);
         if(payment==null || payment.Status!="Pending")return(false,"Only pending payments can be marked paid.");
         if(!CanAccess("payments",paymentId,uid,role,true))return(false,"Not permitted to manage this payment.");
@@ -412,8 +506,16 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                     else db.RideOffers.Remove(r!);break;
                 case "bookings":
                     var b=db.Bookings.Find(id);Check(b!=null,"Booking not found.");
-                    Check(b!.Status is "Confirmed" or "Cancelled","Only confirmed or already cancelled bookings can be cancelled/deleted.");
-                    if(b.Status=="Confirmed"){b.Status="Cancelled";}else
+                    if(role=="Passenger")Check(b!.Status=="Confirmed","Only your confirmed bookings can be cancelled.");
+                    else Check(b!.Status is "Confirmed" or "Cancelled","Only confirmed or already cancelled bookings can be cancelled/deleted.");
+                    if(b.Status=="Confirmed")
+                    {
+                        Check(!db.Payments.Any(p=>p.BookingId==id&&p.Status=="Paid"),
+                            "This booking has a paid record. Contact the administrator; refund processing is not available in this demo.");
+                        b.Status="Cancelled";
+                        foreach(var payment in db.Payments.Where(p=>p.BookingId==id&&p.Status=="Pending"))payment.Status="Void";
+                    }
+                    else
                     {
                         Check(!db.Payments.Any(x=>x.BookingId==id)&&!db.Reviews.Any(x=>x.BookingId==id)&&!db.PointsLedger.Any(x=>x.BookingId==id),"Linked records exist; cancellation is retained for audit.");
                         db.Bookings.Remove(b);

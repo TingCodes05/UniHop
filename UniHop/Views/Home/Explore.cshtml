@@ -1,13 +1,41 @@
 @model List<UniHop.Models.RideOffer>
 @{
  ViewData["Title"]="Find a Ride";
- var used=(Dictionary<int,int>)ViewBag.Used;var drivers=(Dictionary<int,string>)ViewBag.Drivers;
+ var used=(Dictionary<int,int>)ViewBag.Used;
+ var drivers=(Dictionary<int,string>)ViewBag.Drivers;
+ var vehicles=(Dictionary<int,UniHop.Models.Vehicle>)ViewBag.Vehicles;
+ var approved=(HashSet<int>)ViewBag.ApprovedDrivers;
  var role=User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value??"Passenger";
 }
-<div class="section-head"><div><div class="eyebrow blue">TRAVEL BETTER TOGETHER</div><h1>Find a Ride</h1><p>Search verified campus ride offers and reserve your seat.</p></div><a class="btn subtle" href="/m/rides">All ride offers</a></div>
-<form method="get" class="search-box"><div class="form-group"><label>From</label><input type="text" name="origin" placeholder="e.g. Main Campus" value="@Context.Request.Query["origin"]" /></div><div class="form-group"><label>To</label><input type="text" name="destination" placeholder="e.g. Central Station" value="@Context.Request.Query["destination"]" /></div><div class="form-group"><label>Date</label><input type="date" name="date" value="@Context.Request.Query["date"]" /></div><button class="btn primary" type="submit">Search rides</button><a class="btn subtle" href="/Home/Explore">Clear</a></form>
+<div class="section-head"><div><div class="eyebrow blue">UNIHOP · CAMPUS CARPOOLING</div><h1>Find a Ride</h1><p>Compare campus journeys, check the vehicle, then choose a seat.</p></div>
+@if(role=="Passenger"){<a class="btn subtle" href="/m/bookings">My Bookings</a>}
+</div>
+<div class="booking-progress" aria-label="Ride booking steps"><span class="current">1 · Find a Ride</span><span>2 · Review details</span><span>3 · My Bookings</span></div>
+<form method="get" class="search-box"><div class="form-group"><label for="filterOrigin">From</label><input id="filterOrigin" type="text" name="origin" placeholder="e.g. Main Gate TARUMT" value="@Context.Request.Query["origin"]" /></div><div class="form-group"><label for="filterDestination">To</label><input id="filterDestination" type="text" name="destination" placeholder="e.g. Alam Mesra" value="@Context.Request.Query["destination"]" /></div><div class="form-group"><label for="filterDate">Date</label><input id="filterDate" type="date" name="date" value="@Context.Request.Query["date"]" /></div><button class="btn primary" type="submit">Search rides</button><a class="btn subtle" href="/Home/Explore">Clear</a></form>
+<div class="highlight-bar"><div><strong>Campus travel safety</strong><span>Check the driver's name and vehicle plate before boarding. Use a public pickup point, and share trip details with someone you trust. SOS is a demo feature and does not contact emergency services.</span></div><a class="btn subtle" href="/Features/Safety">Safety Center</a></div>
 <div class="section-head slim"><h2>Available journeys <span class="count-dot">@Model.Count</span></h2></div>
-<div class="browse-list">
- @foreach(var ride in Model){int remain=ride.SeatsOffered-used.GetValueOrDefault(ride.Id);<div class="browse-card"><div class="browse-when"><strong>@ride.Departure.ToString("hh:mm")</strong><small>@ride.Departure.ToString("ddd, dd MMM")</small></div><div class="browse-route"><b>@ride.Origin <span class="arrow">→</span> @ride.Destination</b><small>Driver: @drivers.GetValueOrDefault(ride.DriverId,"Campus driver") · @remain available seats</small></div><div class="browse-fare"><strong>RM @ride.FarePerSeat.ToString("0.00")</strong><small>per seat</small></div>@if(role=="Passenger"&&remain>0){<a class="btn primary small" href="/m/bookings/create?rideId=@ride.Id">Book Seat</a>}else if(remain<=0){<span class="pill warning">Fully Booked</span>}else{<a class="btn subtle small" href="/m/rides/view/@ride.Id">View Ride</a>}</div>}
- @if(!Model.Any()){<div class="panel empty-state">No rides match the search. Change the route or date to see more journeys.</div>}
+<div class="campus-ride-list">
+ @foreach(var ride in Model)
+ {
+  int remain=ride.SeatsOffered-used.GetValueOrDefault(ride.Id);
+  vehicles.TryGetValue(ride.VehicleId,out var vehicle);
+  <article class="campus-ride-card">
+    <div class="campus-ride-main">
+      <div class="campus-ride-date"><b>@ride.Departure.ToString("hh:mm tt")</b><span>@ride.Departure.ToString("ddd, dd MMM yyyy")</span></div>
+      <div class="campus-ride-route"><div><span class="route-marker origin"></span><strong>@ride.Origin</strong></div><div class="route-divider"></div><div><span class="route-marker dest"></span><strong>@ride.Destination</strong></div></div>
+      <div class="campus-ride-price"><strong>RM @ride.FarePerSeat.ToString("0.00")</strong><small>per seat</small></div>
+    </div>
+    <div class="campus-ride-meta">
+      <span>Driver: <b>@drivers.GetValueOrDefault(ride.DriverId,"Campus driver")</b></span>
+      <span>@(vehicle!=null?vehicle.Make+" "+vehicle.Model+" · "+vehicle.PlateNumber:"Vehicle unavailable")</span>
+      @if(approved.Contains(ride.DriverId)) {<span class="booking-tag verified">Driver application on file</span>}
+      else {<span class="booking-tag neutral">Active account · approval not on file</span>}
+      <span class="booking-tag seats">@remain seat(s) left</span>
+      @if(role=="Passenger"&&remain>0){<a class="btn primary small" href="/m/bookings/create?rideId=@ride.Id">Review &amp; Book</a>}
+      else if(remain<=0){<span class="pill warning">Fully Booked</span>}
+      else{<a class="btn subtle small" href="/m/rides/view/@ride.Id">View Ride</a>}
+    </div>
+  </article>
+ }
+ @if(!Model.Any()){<div class="panel empty-state">No available rides match your filters. Try a different location or date.</div>}
 </div>

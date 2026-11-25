@@ -105,3 +105,19 @@ button:disabled,.btn:disabled{opacity:.5;cursor:not-allowed}
 .driver-document-card strong{color:#234d71}
 @media(max-width:900px){.driver-document-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:590px){.driver-document-grid,.driver-review-grid{grid-template-columns:1fr}}
+
+/* UniHop campus booking journey: consistent with existing colour system. */
+.booking-progress{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 22px}
+.booking-progress span{display:inline-flex;align-items:center;padding:10px 15px;border:1px solid #dce7f1;background:#fff;color:#70859a;border-radius:999px;font-size:12px;font-weight:800}
+.booking-progress .current{background:#e5f1fd;color:#1866ae;border-color:#b7d8f6}
+.campus-ride-list{display:flex;flex-direction:column;gap:16px}
+.campus-ride-card{background:#fff;border:1px solid #e1eaf3;border-radius:18px;padding:22px 26px;box-shadow:0 7px 22px #193e5b09}
+.campus-ride-main{display:grid;grid-template-columns:minmax(115px,1fr) minmax(210px,3fr) minmax(100px,1fr);align-items:center;gap:24px}
+.campus-ride-date b,.campus-ride-date span{display:block}.campus-ride-date b{font-size:18px;color:#1d3b5d}.campus-ride-date span{font-size:12px;color:#788aa0;margin-top:5px}
+.campus-ride-route{display:flex;flex-direction:column;gap:0}.campus-ride-route>div{display:flex;gap:10px;align-items:center;min-height:25px}.campus-ride-route strong{font-weight:800;color:#223d5c}.route-marker{width:10px;height:10px;border:2px solid #2677c3;border-radius:100%;flex:none}.route-marker.dest{background:#2677c3}.route-divider{height:17px;border-left:2px dashed #aac3dc;margin-left:4px}
+.campus-ride-price{text-align:right}.campus-ride-price strong{display:block;color:#1269bb;font-size:22px;white-space:nowrap}.campus-ride-price small{display:block;margin-top:2px}
+.campus-ride-meta{display:flex;align-items:center;gap:11px 16px;flex-wrap:wrap;border-top:1px solid #edf1f6;padding-top:15px;margin-top:16px;font-size:12px;color:#536e87}.campus-ride-meta b{color:#27496b}.campus-ride-meta .btn{margin-left:auto}
+.booking-tag{border-radius:100px;padding:6px 10px;font-size:11px;font-weight:800;white-space:normal}.booking-tag.verified{background:#e6f5ed;color:#207448}.booking-tag.neutral{background:#edf3f9;color:#57728b}.booking-tag.warning{background:#fff1de;color:#916527}.booking-tag.seats{background:#e6f1fd;color:#2066a8}
+.booking-trip-summary{background:#fff;border:1px solid #d9e7f2;border-radius:16px;padding:24px 28px;margin:0 0 22px}.booking-trip-heading{display:flex;justify-content:space-between;gap:15px;align-items:start}.booking-trip-heading h2{margin:10px 0 4px}.booking-trip-heading p{margin:0}.booking-trip-meta{display:grid;grid-template-columns:repeat(4,1fr);gap:13px;margin:20px 0;padding:18px 0;border-top:1px solid #eef2f7;border-bottom:1px solid #eef2f7}.booking-trip-meta>div{display:flex;flex-direction:column;gap:4px}.booking-trip-meta small{color:#8293a6}.booking-trip-meta strong{font-size:13px;color:#244562}.booking-safe-tags{display:flex;gap:8px;flex-wrap:wrap}.booking-safety-note{font-size:12px;color:#697e94;margin:16px 0 0}.fixed-ride-label{padding:12px 13px;border-radius:9px;background:#eef5fd;color:#256ba8;font-size:13px;font-weight:700;border:1px solid #d7e7f5}
+@media(max-width:840px){.campus-ride-main{grid-template-columns:1fr 2fr}.campus-ride-price{grid-column:1/-1;text-align:left}.campus-ride-meta .btn{margin-left:0}.booking-trip-meta{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:520px){.campus-ride-main{grid-template-columns:1fr}.campus-ride-price{grid-column:auto}.booking-trip-heading{flex-direction:column}.booking-trip-meta{grid-template-columns:1fr 1fr}.booking-trip-summary{padding:19px}}

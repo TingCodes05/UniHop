@@ -33,12 +33,18 @@ public class ModulesController(ModuleService service):Controller
     public IActionResult Create(string module)
     {
         if(!ModuleService.CanEdit(module,Role) || (module=="bookings"&&Role=="Admin"))return Denied();
-        var model=service.Form(module,null,Uid,Role);
-        if(module=="bookings" && int.TryParse(Request.Query["rideId"].ToString(),out var rideId))
+        // Passenger must select an actual eligible ride first, as in a ride-booking flow.
+        int? selectedRideId=null;
+        if(module=="bookings" && Role=="Passenger")
         {
-            var f=model.Fields.FirstOrDefault(x=>x.Name=="RideOfferId");
-            if(f!=null)f.Value=rideId.ToString();
+            if(!int.TryParse(Request.Query["rideId"].ToString(),out var rideId) || !service.CanBookRide(rideId))
+            {
+                TempData["Error"]="Choose an available ride from Find a Ride before booking.";
+                return Redirect("/Home/Explore");
+            }
+            selectedRideId=rideId;
         }
+        var model=service.Form(module,null,Uid,Role,selectedRideId:selectedRideId);
         if(module=="payments" && int.TryParse(Request.Query["bookingId"].ToString(),out var bookingId))
         {
             if(!service.CanAccess("bookings",bookingId,Uid,Role))return Denied();
@@ -53,7 +59,9 @@ public class ModulesController(ModuleService service):Controller
         if(!ModuleService.CanEdit(module,Role) || (module=="bookings"&&Role=="Admin"))return Denied();
         var saved=await service.Save(module,null,Request.Form,Uid,Role);
         if(saved.ok){TempData["Toast"]=saved.message;return Redirect("/m/"+module);}
-        var model=service.Form(module,null,Uid,Role);model.Error=saved.message;
+        var model=service.Form(module,null,Uid,Role,
+            selectedRideId:module=="bookings"&&int.TryParse(Request.Form["RideOfferId"].ToString(),out var failedRideId)?failedRideId:null);
+        model.Error=saved.message;
         foreach(var field in model.Fields)if(Request.Form.ContainsKey(field.Name))field.Value=Request.Form[field.Name].ToString();
         return View("~/Views/Modules/Form.cshtml",model);
     }
@@ -83,6 +91,7 @@ public class ModulesController(ModuleService service):Controller
     public async Task<IActionResult> MarkPaid(string module,int id)
     {
         if(module!="payments")return NotFound();
+        if(Role!="Admin")return Denied();
         var result=await service.MarkPaymentPaid(id,Uid,Role);
         TempData[result.ok?"Toast":"Error"]=result.message;
         return Redirect("/m/payments");

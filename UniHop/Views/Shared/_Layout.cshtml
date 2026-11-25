@@ -26,10 +26,10 @@
       @if(role=="Admin") {<a class="@(path.StartsWith("/Account/DriverApprovals")?"active":"")" href="/Account/DriverApprovals"><span>✓</span> Driver Approvals</a>}
       @if(role=="Driver"||role=="Admin") {<a class="@(path.StartsWith("/m/vehicles")?"active":"")" href="/m/vehicles"><span>▣</span> Vehicles</a>}
       <a class="@(path.StartsWith("/m/rides")?"active":"")" href="/m/rides"><span>⌁</span> Ride Offers</a>
-      <a class="@(path.StartsWith("/m/bookings")?"active":"")" href="/m/bookings"><span>▤</span> Bookings</a>
-      @if(role!="Driver") {<a class="@(path.StartsWith("/m/payments")?"active":"")" href="/m/payments"><span>◈</span> Payments</a>}
+      <a class="@(path.StartsWith("/m/bookings")?"active":"")" href="/m/bookings"><span>▤</span> @(role=="Passenger"?"My Bookings":"Bookings")</a>
+      @if(role!="Driver") {<a class="@(path.StartsWith("/m/payments")?"active":"")" href="/m/payments"><span>◈</span> @(role=="Admin"?"Payment Management":"My Payments")</a>}
       <a class="@(path.StartsWith("/m/reviews")?"active":"")" href="/m/reviews"><span>☆</span> Reviews</a>
-      <a class="@(path.StartsWith("/m/rewards")?"active":"")" href="/m/rewards"><span>✧</span> Rewards</a>
+      <a class="@(path.StartsWith("/m/rewards")?"active":"")" href="/m/rewards"><span>✧</span> @(role=="Admin"?"Rewards Management":role=="Passenger"?"My Rewards":"Rewards")</a>
 
                 @if (role == "Passenger" || role == "Driver")
                 {

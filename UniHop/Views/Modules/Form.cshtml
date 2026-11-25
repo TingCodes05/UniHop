@@ -1,10 +1,22 @@
 @model UniHop.Models.ModuleFormVm
 @{
  ViewData["Title"]=Model.Title;
+ bool isPassengerBooking=Model.Slug=="bookings" && User.IsInRole("Passenger");
  bool missingOptions=!Model.Readonly && Model.Fields.Any(f=>f.Type=="select"&&f.Required&&f.Options.Count==0);
  string prerequisiteUrl=Model.Slug switch {"rides"=>"/m/vehicles","bookings"=>"/Home/Explore","payments"=>"/m/bookings","reviews"=>"/m/bookings","vehicles"=>"/m/users",_=>"/"};
 }
-<div class="section-head"><div><div class="eyebrow blue">@Model.Slug.ToUpperInvariant() · @(Model.Readonly?"RECORD DETAILS":Model.Id.HasValue?"EDIT RECORD":"CREATE RECORD")</div><h1>@Model.Title</h1><p>@(Model.Readonly?"Details of this saved record.":"Complete the details below. Required fields are marked *.")</p></div><a class="btn subtle" href="/m/@Model.Slug">← Back to list</a></div>
+<div class="section-head"><div><div class="eyebrow blue">@(isPassengerBooking?"UNIHOP · CAMPUS RIDE":Model.Slug.ToUpperInvariant()+" · "+(Model.Readonly?"RECORD DETAILS":Model.Id.HasValue?"EDIT RECORD":"CREATE RECORD"))</div><h1>@Model.Title</h1><p>@(isPassengerBooking?(Model.Readonly?"Review your trip and vehicle details.":"Confirm your seat and agree on a safe public pickup point."):(Model.Readonly?"Details of this saved record.":"Complete the details below. Required fields are marked *."))</p></div><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">← @(isPassengerBooking&&!Model.Id.HasValue?"Find a Ride":"Back to list")</a></div>
+@if(isPassengerBooking && !Model.Id.HasValue){<div class="booking-progress"><span>1 · Find a Ride</span><span class="current">2 · Review details</span><span>3 · My Bookings</span></div>}
+@if(isPassengerBooking && Model.BookingRide is { } br)
+{
+ <section class="booking-trip-summary" aria-label="Selected trip and safety details">
+  <div class="booking-trip-heading"><div><span class="eyebrow blue">SELECTED CAMPUS JOURNEY · R-@br.RideId</span><h2>@br.Origin → @br.Destination</h2><p>@br.Departure.ToString("ddd, dd MMM yyyy · hh:mm tt")</p></div><div class="campus-ride-price"><strong>RM @br.FarePerSeat.ToString("0.00")</strong><small>per seat</small></div></div>
+  <div class="booking-trip-meta"><div><small>Driver</small><strong>@br.DriverName</strong></div><div><small>Vehicle</small><strong>@br.VehicleName</strong></div><div><small>Plate number</small><strong>@br.PlateNumber</strong></div><div><small>Colour</small><strong>@br.VehicleColour</strong></div></div>
+  <div class="booking-safe-tags"><span class="booking-tag @(br.VerifiedByAdmin?"verified":"neutral")">@(br.VerifiedByAdmin?"Admin driver approval on file":"Approval not confirmed in records")</span><span class="booking-tag @(br.InsuranceValid&&br.RoadTaxValid?"verified":"warning")">@(br.InsuranceValid&&br.RoadTaxValid?"Insurance / road tax dates valid":"Check vehicle paperwork")</span><span class="booking-tag seats">@br.SeatsAvailable seat(s) available</span></div>
+  <p class="booking-safety-note">Check the plate and driver when you meet. Choose a public, well-lit pickup spot. Documents listed here are based on UniHop records, not live government verification.</p>
+ </section>
+}
+
 <div class="panel form-panel">
 @if(!string.IsNullOrWhiteSpace(Model.Error)){<div class="alert error">@Model.Error</div>}
 @if(missingOptions){<div class="alert warning">No eligible records are currently available for a required selection. <a href="@prerequisiteUrl">Open the related module</a> and create the required record first.</div>}
@@ -12,12 +24,18 @@
 <div class="form-grid">
  @foreach(var f in Model.Fields)
  {<div class="form-group @(f.Type=="textarea"?"wide-field":"")"><label for="field_@f.Name">@f.Label @if(f.Required&&!Model.Readonly){<span class="req">*</span>}</label>
- @if(f.Type=="select") {<select id="field_@f.Name" name="@f.Name" disabled="@Model.Readonly" required="@(f.Required&&!Model.Readonly)"><option value="">-- Select --</option>@foreach(var choice in f.Options){<option value="@choice.Value" selected="@(choice.Value==f.Value)">@choice.Label</option>}</select>}
+ @if(isPassengerBooking && f.Name=="RideOfferId") {<input type="hidden" name="RideOfferId" value="@f.Value" /><div class="fixed-ride-label">Ride R-@f.Value · selected from Find a Ride</div>}
+ else if(f.Type=="select") {<select id="field_@f.Name" name="@f.Name" disabled="@Model.Readonly" required="@(f.Required&&!Model.Readonly)"><option value="">-- Select --</option>@foreach(var choice in f.Options){<option value="@choice.Value" selected="@(choice.Value==f.Value)">@choice.Label</option>}</select>}
  else if(f.Type=="textarea"){<textarea id="field_@f.Name" name="@f.Name" rows="4" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)">@f.Value</textarea>}
  else {<input id="field_@f.Name" name="@f.Name" type="@f.Type" value="@f.Value" step="@(f.Type=="number"?"any":null)" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)" />}
  @if(f.Help!=""){<small class="input-help">@f.Help</small>}
  </div>}
 </div>
-@if(!Model.Readonly){<div class="form-actions"><button type="submit" class="btn primary" disabled="@missingOptions">@(Model.Id.HasValue?"Save Changes":"Create Record")</button><a class="btn subtle" href="/m/@Model.Slug">Cancel</a></div>}
+@if(!Model.Readonly){<div class="form-actions"><button type="submit" class="btn primary" disabled="@missingOptions">@(isPassengerBooking?(Model.Id.HasValue?"Save Booking Changes":"Confirm Booking"):(Model.Id.HasValue?"Save Changes":"Create Record"))</button><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">Back</a></div>}
 </form>
 </div>
+
+@if(isPassengerBooking)
+{
+ <div class="highlight-bar" style="margin-top:20px"><div><strong>Safety &amp; trip sharing</strong><span>Share the trip details with a trusted person and report safety concerns. The SOS feature is demonstration-only; it cannot contact emergency services.</span></div><div class="table-tools">@if(Model.Id.HasValue){<a class="btn subtle" href="/Features/ShareTrip?bookingId=@Model.Id">Share Trip</a>}<a class="btn subtle" href="/Features/Safety">Safety Center</a></div></div>
+}
