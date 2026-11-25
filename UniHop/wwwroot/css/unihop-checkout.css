@@ -1,0 +1,12 @@
+/* UniHop booking checkout-only additions; original site.css is untouched. */
+.checkout-price-panel{margin:20px 0;padding:25px 28px;border:1px solid #d9e5f1;border-radius:20px;background:#fff;box-shadow:0 12px 35px rgba(25,57,89,.045);color:#183653}
+.checkout-price-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
+.checkout-price-head h2{margin:7px 0;font-size:24px}.checkout-price-head p{margin:0;color:#6f829d;font-size:14px}
+.checkout-chip{padding:8px 12px;border-radius:999px;background:#eaf3ff;color:#236ab8;font-size:12px;font-weight:750;white-space:nowrap}
+.checkout-price-line{display:flex;justify-content:space-between;gap:16px;padding:12px 0;color:#647992;border-bottom:1px solid #edf1f6}
+.checkout-price-line strong{color:#17395b}.checkout-total{font-size:18px;color:#17395b;font-weight:700}.checkout-total strong{font-size:25px}
+.checkout-price-split{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.checkout-price-split div{border:1px solid #e2ebf6;background:#f5f9ff;border-radius:13px;padding:13px;display:flex;flex-direction:column;gap:6px}
+.checkout-price-split span{font-size:12px;color:#647992}.checkout-price-split strong{font-size:18px;color:#183653}
+.checkout-disclosure{margin:0;font-size:12px;line-height:1.7;color:#6f829d}
+@media(max-width:650px){.checkout-price-panel{padding:18px}.checkout-price-head{flex-direction:column}.checkout-price-split{grid-template-columns:1fr}}

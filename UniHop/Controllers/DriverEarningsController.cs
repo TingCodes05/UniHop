@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using UniHop.Data;
 using UniHop.Models;
+using UniHop.Services;
 
 namespace UniHop.Controllers;
 
@@ -14,8 +15,8 @@ public class DriverEarningsController(UniHopDb db) : Controller
     private int CurrentDriverId => int.TryParse(
         User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 
-    // This starter uses PaymentRecord.RecordedAt, since the uploaded code has
-    // no PaidAt column yet. Implement PaidAt before claiming true paid-date reporting.
+    // Calculated 90% share from locally marked Paid/Completed records;
+    // not a bank payout and not a gateway-confirmed settlement.
     private List<DriverEarningsRowVm> PaidCompletedRecords()
     {
         int driverId = CurrentDriverId;
@@ -34,7 +35,7 @@ public class DriverEarningsController(UniHopDb db) : Controller
                     BookingId = booking.Id,
                     RideId = ride.Id,
                     Route = ride.Origin + " → " + ride.Destination,
-                    Amount = payment.Amount,
+                    Amount = CommissionCalculator.DriverShare(payment.Amount),
                     RecordedAt = payment.RecordedAt
                 }).OrderByDescending(x => x.RecordedAt).ToList();
     }
@@ -71,7 +72,7 @@ public class DriverEarningsController(UniHopDb db) : Controller
         var rows = PaidCompletedRecords()
             .Where(x => x.RecordedAt.Year == period.year && x.RecordedAt.Month == period.month);
         static string Csv(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
-        var lines = new List<string> { "PaymentId,BookingId,RideId,Route,AmountRM,PaymentRecordedDate" };
+        var lines = new List<string> { "PaymentId,BookingId,RideId,Route,DriverShareRM_90Percent,PaymentRecordedDate" };
         foreach (var r in rows)
         {
             lines.Add(string.Join(",", r.PaymentId, r.BookingId, r.RideId,

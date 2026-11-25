@@ -2,6 +2,8 @@
 @{ViewData["Title"]=Model.Title;var role=User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value??"Passenger";}
 <div class="section-head"><div><div class="eyebrow blue">CAMPUS CARPOOLING · MODULE</div><h1>@Model.Title</h1><p>@Model.Subtitle</p></div>
 <div class="table-tools">@if(Model.CanCreate){<a class="btn primary" href="/m/@Model.Slug/create">+ Add new record</a>}@if(Model.Slug=="bookings"&&role=="Passenger"){<a class="btn primary" href="/Home/Explore">+ Find a Ride</a>}<a href="/m/@Model.Slug/export" class="btn subtle">Export CSV ↓</a></div></div>
+@if(Model.Slug=="payments")
+{<div class="highlight-bar"><div><strong>UniHop Payment Center</strong><span>Track demo payment records, view receipts and see the current status of your bookings.</span></div><a href="/PaymentCenter" class="btn primary">Open Payment Center →</a></div>}
 @if(Model.Slug=="payments" && role=="Passenger")
 {<div class="highlight-bar"><div><strong>Your payment history</strong><span>Only payment records for your own bookings are shown. An administrator records and confirms payment status.</span></div><a href="/m/bookings" class="btn subtle">My Bookings</a></div>}
 @if(Model.Slug=="payments" && role=="Admin")

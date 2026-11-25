@@ -1,0 +1,23 @@
+@model UniHop.Controllers.PaymentCenterVm
+<link rel="stylesheet" href="~/css/payment-center.css" asp-append-version="true" />
+<div class="pc-shell">
+  <header class="pc-heading"><div><div class="pc-eyebrow">UNIHOP · COST SHARING</div><h1>Payment Center</h1><p class="pc-muted">Track local payment records for your campus journeys.</p></div><a href="/m/payments" class="pc-primary">Manage payment records</a></header>
+  <div class="pc-notice"><strong>Demo payment system:</strong> This page displays database records only. No money is collected, held, or transferred by UniHop.</div>
+  @{
+      var paid = Model.Records.Where(x=>x.Status=="Paid").ToList();
+      var pending = Model.Records.Where(x=>x.Status=="Pending").ToList();
+      var voided = Model.Records.Where(x=>x.Status=="Void").ToList();
+  }
+  <div class="pc-metrics">
+    <div class="pc-metric"><span>Total records</span><strong>@Model.Records.Count</strong></div>
+    <div class="pc-metric"><span>Recorded as paid</span><strong>RM @paid.Sum(x=>x.Amount).ToString("N2")</strong></div>
+    <div class="pc-metric"><span>Pending</span><strong>@pending.Count</strong></div>
+    <div class="pc-metric"><span>Voided</span><strong>@voided.Count</strong></div>
+  </div>
+  <section class="pc-panel"><div class="pc-heading"><div><h2>Transaction history</h2><p class="pc-muted">@(Model.IsAdmin?"All passenger payments":"Payments linked to your own bookings")</p></div></div>
+   <div class="pc-table-wrap"><table class="pc-table"><thead><tr><th>Payment</th><th>Journey</th>@if(Model.IsAdmin){<th>Passenger</th>}<th>Amount</th><th>Method</th><th>Status</th><th>Details</th></tr></thead><tbody>
+   @foreach(var r in Model.Records){<tr><td><strong>P-@r.Id</strong><div class="pc-muted">Booking B-@r.BookingId</div></td><td>@r.Route</td>@if(Model.IsAdmin){<td>@r.Passenger</td>}<td><strong>RM @r.Amount.ToString("N2")</strong></td><td>@r.Method</td><td><span class="pc-status @r.Status.ToLowerInvariant()">@r.Status</span></td><td><a class="pc-link" href="/PaymentCenter/Receipt/@r.Id">View record</a></td></tr>}
+   @if(Model.Records.Count==0){<tr><td colspan="7" class="pc-muted">No payment records are available yet.</td></tr>}
+   </tbody></table></div>
+  </section>
+</div>

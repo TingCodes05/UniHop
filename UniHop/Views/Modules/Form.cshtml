@@ -17,6 +17,19 @@
  </section>
 }
 
+
+@if(isPassengerBooking && !Model.Id.HasValue && Model.BookingRide is { } checkoutRide)
+{
+ <section class="checkout-price-panel" data-unit-price="@checkoutRide.FarePerSeat.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" data-max-seats="@checkoutRide.SeatsAvailable" aria-label="Booking price breakdown">
+  <div class="checkout-price-head"><div><span class="eyebrow blue">BOOKING CHECKOUT</span><h2>Fare breakdown</h2><p>Review the price before confirming your reservation.</p></div><span class="checkout-chip">10% platform commission</span></div>
+  <div class="checkout-price-line"><span>Fare per seat</span><strong>RM @checkoutRide.FarePerSeat.ToString("0.00")</strong></div>
+  <div class="checkout-price-line"><span>Selected seats</span><strong id="checkoutSeats">1</strong></div>
+  <div class="checkout-price-line checkout-total"><span>Passenger total</span><strong id="checkoutTotal">RM @checkoutRide.FarePerSeat.ToString("0.00")</strong></div>
+  <div class="checkout-price-split"><div><span>Driver share (90%)</span><strong id="checkoutDriver">—</strong></div><div><span>UniHop commission (10%)</span><strong id="checkoutCommission">—</strong></div></div>
+  <p class="checkout-disclosure">The platform commission is included in the displayed fare, not added to the passenger's total. Confirming a booking does not charge your bank account. A verified live payment gateway must be connected before online payments can be collected.</p>
+ </section>
+}
+
 <div class="panel form-panel">
 @if(!string.IsNullOrWhiteSpace(Model.Error)){<div class="alert error">@Model.Error</div>}
 @if(missingOptions){<div class="alert warning">No eligible records are currently available for a required selection. <a href="@prerequisiteUrl">Open the related module</a> and create the required record first.</div>}
@@ -31,11 +44,39 @@
  @if(f.Help!=""){<small class="input-help">@f.Help</small>}
  </div>}
 </div>
-@if(!Model.Readonly){<div class="form-actions"><button type="submit" class="btn primary" disabled="@missingOptions">@(isPassengerBooking?(Model.Id.HasValue?"Save Booking Changes":"Confirm Booking"):(Model.Id.HasValue?"Save Changes":"Create Record"))</button><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">Back</a></div>}
+@if(!Model.Readonly){<div class="form-actions"><button type="submit" class="btn primary" disabled="@missingOptions">@(isPassengerBooking?(Model.Id.HasValue?"Save Booking Changes":"Confirm Seat Reservation"):(Model.Id.HasValue?"Save Changes":"Create Record"))</button><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">Back</a></div>}
 </form>
 </div>
 
 @if(isPassengerBooking)
 {
  <div class="highlight-bar" style="margin-top:20px"><div><strong>Safety &amp; trip sharing</strong><span>Share the trip details with a trusted person and report safety concerns. The SOS feature is demonstration-only; it cannot contact emergency services.</span></div><div class="table-tools">@if(Model.Id.HasValue){<a class="btn subtle" href="/Features/ShareTrip?bookingId=@Model.Id">Share Trip</a>}<a class="btn subtle" href="/Features/Safety">Safety Center</a></div></div>
+}
+
+@if(isPassengerBooking && !Model.Id.HasValue && Model.BookingRide != null)
+{
+ <link rel="stylesheet" href="~/css/unihop-checkout.css" asp-append-version="true" />
+ <script>
+ (function () {
+   const panel = document.querySelector('.checkout-price-panel');
+   const seatsInput = document.querySelector('input[name="Seats"]');
+   if (!panel || !seatsInput) return;
+   const unitCents = Math.round(Number(panel.dataset.unitPrice) * 100);
+   const maxSeats = Number(panel.dataset.maxSeats);
+   const money = cents => 'RM ' + (cents / 100).toFixed(2);
+   function refresh() {
+     const seats = Number(seatsInput.value);
+     const valid = Number.isInteger(seats) && seats > 0 && seats <= maxSeats;
+     const gross = valid ? seats * unitCents : 0;
+     const platform = Math.round(gross * 0.10);
+     document.getElementById('checkoutSeats').textContent = valid ? String(seats) : 'Invalid';
+     document.getElementById('checkoutTotal').textContent = valid ? money(gross) : '—';
+     document.getElementById('checkoutCommission').textContent = valid ? money(platform) : '—';
+     document.getElementById('checkoutDriver').textContent = valid ? money(gross - platform) : '—';
+   }
+   seatsInput.addEventListener('input', refresh);
+   seatsInput.max = String(maxSeats);
+   refresh();
+ })();
+ </script>
 }

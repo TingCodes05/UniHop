@@ -1,0 +1,14 @@
+@model UniHop.Controllers.CommissionReportVm
+@{ ViewData["Title"] = "UniHop Commission Report"; }
+<div class="section-head"><div><div class="eyebrow blue">ADMIN · REVENUE REPORT</div>
+<h1>Commission Report</h1><p>UniHop takes 10% of each qualifying paid and completed booking.</p></div></div>
+<div class="alert warning">This report calculates the contractual split from locally recorded Paid/Completed statuses. It is not proof of actual payment or bank settlement. Gateway fees, refunds and reversals are not included.</div>
+<div class="stat-grid top-gap">
+<div class="stat-card"><div><span>Gross fares</span><strong>RM @Model.TotalGross.ToString("0.00")</strong></div></div>
+<div class="stat-card"><div><span>UniHop commission (10%)</span><strong>RM @Model.TotalCommission.ToString("0.00")</strong></div></div>
+<div class="stat-card"><div><span>Drivers' share (90%)</span><strong>RM @Model.TotalDriverShare.ToString("0.00")</strong></div></div>
+</div>
+<div class="panel padded-table top-gap"><div class="panel-head"><h3>Commission breakdown</h3></div>
+<div class="table-scroll"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th><th>Driver</th><th>Route</th><th>Gross</th><th>UniHop 10%</th><th>Driver 90%</th></tr></thead><tbody>
+@foreach (var x in Model.Rows) { <tr><td>P-@x.PaymentId</td><td>B-@x.BookingId</td><td>@x.Driver</td><td>@x.Route</td><td>RM @x.Gross.ToString("0.00")</td><td>RM @x.Commission.ToString("0.00")</td><td>RM @x.DriverShare.ToString("0.00")</td></tr> }
+</tbody></table></div>@if (!Model.Rows.Any()) { <div class="empty-state">No qualifying paid/completed trips yet.</div> }</div>

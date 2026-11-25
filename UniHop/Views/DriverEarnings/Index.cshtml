@@ -6,10 +6,10 @@
   <div>
     <div class="eyebrow blue">CHIN · UNIQUE FEATURE</div>
     <h1>Driver Earnings Report</h1>
-    <p>Income recorded for your own completed trips with Paid payment status.</p>
+    <p>Your calculated 90% share after UniHop’s 10% commission for completed trips marked Paid.</p>
   </div>
 </div>
-<div class="alert warning">Academic prototype: payment status is recorded manually. This report uses the payment record date, not the actual bank transfer or payment confirmation date.</div>
+<div class="alert warning">Amounts are calculated from local records, not verified bank payouts. UniHop retains 10%; driver share is 90%, before gateway fees/refunds. Dates are record dates, not bank settlement dates.</div>
 <div class="panel form-panel">
   <form method="get" action="/DriverEarnings/Index" class="form-row">
     <div class="form-group"><label>Year</label><input type="number" name="year" min="2020" max="2100" value="@Model.Year" required /></div>
@@ -24,15 +24,15 @@
   </form>
 </div>
 <div class="stat-grid top-gap">
-  <div class="stat-card"><div><span>Total recorded earnings</span><strong>RM @Model.TotalEarnings.ToString("0.00")</strong></div></div>
+  <div class="stat-card"><div><span>Total calculated driver share</span><strong>RM @Model.TotalEarnings.ToString("0.00")</strong></div></div>
   <div class="stat-card"><div><span>Selected month</span><strong>RM @Model.MonthlyEarnings.ToString("0.00")</strong></div></div>
   <div class="stat-card"><div><span>Paid completed bookings (all time)</span><strong>@Model.CompletedPaidBookings</strong></div></div>
 </div>
 <div class="panel padded-table top-gap">
- <div class="panel-head"><h3>Monthly earnings history</h3>
+ <div class="panel-head"><h3>Monthly calculated share</h3>
  <a class="btn subtle" href="/DriverEarnings/Export?year=@Model.Year&amp;month=@Model.Month">Export CSV</a></div>
  <div class="table-scroll"><table class="data-table">
-   <thead><tr><th>Payment</th><th>Booking</th><th>Ride</th><th>Route</th><th>Amount</th><th>Recorded date</th></tr></thead>
+   <thead><tr><th>Payment</th><th>Booking</th><th>Ride</th><th>Route</th><th>Driver share (90%)</th><th>Recorded date</th></tr></thead>
    <tbody>
      @foreach (var row in Model.Rows)
      {
