@@ -69,18 +69,20 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                  mod=="vehicles" && role=="Driver" ?
                  "Maintain your vehicles and document expiry dates." :
                  mod=="reviews" && role=="Driver" ?
-                 "Read reviews left on your completed rides." :
+                 "Reviews written by you or your passengers for rides you drove." :
+                 mod=="reviews" && role=="Passenger" ?
+                 "Reviews written by you or by drivers for your bookings." :
                  mod=="payments" && role=="Passenger" ?
                  "Check the amount, method and status of payment records linked to your bookings." :
                  mod=="rewards" && role=="Passenger" ?
                  "Browse available rewards, spend earned points and review your redemptions." : Subtitle(mod),
             // Passenger bookings must start by selecting a specific ride from Find a Ride.
-            CanCreate = CanEdit(mod, role 
-            && (mod != "bookings" || role == "Admin")
-            && (mod != "reviews" || (role is "Passenger" or "Driver")),
+            CanCreate = CanEdit(mod, role)
+                && (mod != "bookings" || role == "Admin")
+                && (mod != "reviews" || (role is "Passenger" or "Driver")),
 
             CanManage = CanEdit(mod, role)
-        )};
+        };
         switch(mod)
         {
             case "users":
@@ -129,69 +131,46 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                 }).ToList();break;
             case "reviews":
                 {
-                    m.Headers = [
-                        "Trip","Driver","Passenger", "Reviewer","Rating", "Comment","Date"
-                    ];
+                    // Passenger is intentionally omitted from the displayed table.
+                    m.Headers = ["Trip", "Driver", "Reviewer", "Rating", "Comment", "Date"];
 
-                    var users = db.Users.ToDictionary(x => x.Id);
-                    var bookings = db.Bookings.ToDictionary(x => x.Id);
-                    var rides = db.RideOffers.ToDictionary(x => x.Id);
+                    var users = db.Users.AsNoTracking().ToDictionary(x => x.Id);
+                    var bookings = db.Bookings.AsNoTracking().ToDictionary(x => x.Id);
+                    var reviewRides = db.RideOffers.AsNoTracking().ToDictionary(x => x.Id);
 
-                    m.Rows = db.Reviews
-                        .OrderByDescending(x => x.Id)
-                        .ToList()
+                    // Apply the ownership rule on the SERVER before producing table rows.
+                    // Each role sees both directions of feedback for its own bookings.
+                    var reviewsQuery = db.Reviews.AsNoTracking().AsQueryable();
+                    if (role == "Passenger")
+                        reviewsQuery = reviewsQuery.Where(x => db.Bookings.Any(b =>
+                            b.Id == x.BookingId && b.PassengerId == uid));
+                    else if (role == "Driver")
+                        reviewsQuery = reviewsQuery.Where(x => db.Bookings.Any(b =>
+                            b.Id == x.BookingId && db.RideOffers.Any(r =>
+                                r.Id == b.RideOfferId && r.DriverId == uid)));
+                    else if (role != "Admin")
+                        reviewsQuery = reviewsQuery.Where(x => false);
+
+                    m.Rows = reviewsQuery.OrderByDescending(x => x.Id).ToList()
                         .Select(x =>
                         {
                             bookings.TryGetValue(x.BookingId, out var booking);
-
                             AppUser? driver = null;
-                            AppUser? passenger = null;
-                            AppUser? reviewer = null;
+                            if (booking != null && reviewRides.TryGetValue(booking.RideOfferId, out var ride))
+                                users.TryGetValue(ride.DriverId, out driver);
+                            users.TryGetValue(x.ReviewerId, out var reviewer);
 
-                            if (booking != null)
-                            {
-                                users.TryGetValue(
-                                    booking.PassengerId,
-                                    out passenger
-                                );
-
-                                if (rides.TryGetValue(
-                                    booking.RideOfferId,
-                                    out var ride))
-                                {
-                                    users.TryGetValue(
-                                        ride.DriverId,
-                                        out driver
-                                    );
-                                }
-                            }
-
-                            users.TryGetValue(
-                                x.ReviewerId,
-                                out reviewer
-                            );
-
-                            var row = R(
-                                x.Id,
+                            var row = R(x.Id,
                                 "B-" + x.BookingId,
                                 driver?.FullName ?? "Unknown Driver",
-                                passenger?.FullName ?? "Unknown Passenger",
                                 reviewer?.FullName ?? "Unknown User",
                                 new string('★', x.Rating),
                                 x.Comment,
-                                Date(x.CreatedAt)
-                            );
-
-                            // Only the person who submitted the review can edit it.
-                            row.AllowEdit = x.ReviewerId == uid;
-
-                            // Only Admin can delete reviews.
+                                Date(x.CreatedAt));
+                            row.AllowEdit = x.ReviewerId == uid && (role is "Passenger" or "Driver");
                             row.AllowDelete = role == "Admin";
-
                             return row;
-                        })
-                        .ToList();
-
+                        }).ToList();
                     break;
                 }
             case "rewards":
@@ -378,7 +357,12 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
             "rides" => db.RideOffers.Any(x=>x.Id==id && x.DriverId==uid),
             "bookings" => role=="Passenger" ? db.Bookings.Any(x=>x.Id==id && x.PassengerId==uid) : !editing && db.Bookings.Any(x=>x.Id==id&&db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==uid)),
             "payments" => db.Payments.Any(x=>x.Id==id&&db.Bookings.Any(b=>b.Id==x.BookingId&&b.PassengerId==uid)),
-            "reviews" => editing ? db.Reviews.Any(x => x.Id == id && x.ReviewerId == uid): true,
+            "reviews" => db.Reviews.Any(x => x.Id == id &&
+                (editing ? x.ReviewerId == uid :
+                    db.Bookings.Any(b => b.Id == x.BookingId &&
+                        ((role == "Passenger" && b.PassengerId == uid) ||
+                         (role == "Driver" && db.RideOffers.Any(r =>
+                             r.Id == b.RideOfferId && r.DriverId == uid)))))),
             "rewards" => !editing,
             "lostfound" => editing ? db.LostFound.Any(x=>x.Id==id&&x.ReporterId==uid) : true,
             _=>false
@@ -500,6 +484,10 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                         var passengerId=role=="Admin"?Int(f,"PassengerId"):uid;
                         Check(db.Users.Any(x=>x.Id==passengerId&&x.Role=="Passenger"&&x.Status=="Active"),
                             "Choose an active student passenger account.");
+                        // Avoid duplicate active bookings for the same passenger and ride.
+                        // The server must enforce this even when a booking is posted directly.
+                        Check(!db.Bookings.Any(x=>x.PassengerId==passengerId && x.RideOfferId==rideId && x.Status!="Cancelled"),
+                            "You already have an active booking for this ride. Open My Bookings to manage it.");
                         b!.PassengerId=passengerId;
                         db.Bookings.Add(b);
                     }

@@ -32,12 +32,12 @@
  <div class="panel-head"><h3>Monthly calculated share</h3>
  <a class="btn subtle" href="/DriverEarnings/Export?year=@Model.Year&amp;month=@Model.Month">Export CSV</a></div>
  <div class="table-scroll"><table class="data-table">
-   <thead><tr><th>Payment</th><th>Booking</th><th>Ride</th><th>Route</th><th>Driver share (90%)</th><th>Recorded date</th></tr></thead>
+   <thead><tr><th>Payment</th><th>Booking</th><th>Ride</th><th>Route</th><th>Gross fare</th><th>UniHop (10%)</th><th>Driver share (90%)</th><th>Recorded date</th></tr></thead>
    <tbody>
      @foreach (var row in Model.Rows)
      {
        <tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>R-@row.RideId</td>
-       <td>@row.Route</td><td>RM @row.Amount.ToString("0.00")</td><td>@row.RecordedAt.ToString("dd MMM yyyy")</td></tr>
+       <td>@row.Route</td><td>RM @row.GrossFare.ToString("0.00")</td><td>RM @row.PlatformCommission.ToString("0.00")</td><td>RM @row.Amount.ToString("0.00")</td><td>@row.RecordedAt.ToString("dd MMM yyyy")</td></tr>
      }
    </tbody>
  </table></div>

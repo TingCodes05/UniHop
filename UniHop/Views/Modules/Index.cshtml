@@ -20,7 +20,9 @@
              <a href="/m/@Model.Slug/export" class="btn subtle">
                 Export CSV ↓
             </a>
-        }<div></div>
+        }
+    </div>
+</div>
             @if(Model.Slug=="payments")
 {<div class="highlight-bar"><div><strong>UniHop Payment Center</strong><span>Track demo payment records, view receipts and see the current status of your bookings.</span></div><a href="/PaymentCenter" class="btn primary">Open Payment Center →</a></div>}
 @if(Model.Slug=="payments" && role=="Passenger")
@@ -62,17 +64,7 @@
         }
      </select>
 
-     <select id="filterPassenger" class="table-filter">
-        <option value="">All Passengers</option>
 
-        @foreach (var name in Model.Rows
-            .Select(x => x.Cells[2])
-            .Distinct()
-            .OrderBy(x => x))
-        {
-             <option value="@name">@name</option>
-        }
-     </select>
     }
  <select id="tableStatus" aria-label="Filter by last-column status" class="table-filter"><option value="">All records</option></select>
  <select id="tablePageSize" class="table-page-size" aria-label="Rows per page"><option value="5">5 per page</option><option value="10" selected>10 per page</option><option value="25">25 per page</option><option value="100">100 per page</option></select>
@@ -81,10 +73,11 @@
  @for(int col=0;col<Model.Headers.Count;col++){<th><button type="button" class="sort-header" data-sort-col="@col" aria-label="Sort by @Model.Headers[col]">@Model.Headers[col] <span aria-hidden="true">↕</span></button></th>}
  <th>Actions</th></tr></thead><tbody>
  @foreach(var row in Model.Rows)
+ {
  <tr data-row-id="@row.Id"
     data-status="@(Model.Headers.Count>0?row.Cells.LastOrDefault():"")"
     data-driver="@(Model.Slug == "reviews" ? row.Cells[1] : "")"
-    data-passenger="@(Model.Slug == "reviews" ? row.Cells[2] : "")">
+>
  @foreach(var cell in row.Cells){<td><span class="cell-text">@cell</span></td>}
  <td><div class="row-actions">
  <a class="link-action" href="/m/@Model.Slug/view/@row.Id">@(Model.Slug=="bookings"?"Trip Details":"View")</a>
@@ -96,7 +89,8 @@
  @if(Model.Slug=="rewards"&&role=="Passenger")
  {if(row.CanRedeem){<form method="post" action="/Features/Redeem" class="inline-post">@Html.AntiForgeryToken()<input type="hidden" name="rewardId" value="@row.Id"/><button type="submit" class="link-action button-link" onclick="return confirm('Redeem this reward using your loyalty points?')">Redeem</button></form>}
  else{<span class="pill" title="@row.ActionHint">@row.ActionHint</span>}}
- </div></td></tr>}
+ </div></td></tr>
+ }
  </tbody></table></div>
  <div class="table-pager" id="tablePager"><span id="tableSummary">@Model.Rows.Count total record(s)</span><div class="pager-actions"><button id="pagePrevious" type="button">Previous</button><span id="pageIndicator">Page 1</span><button id="pageNext" type="button">Next</button></div></div>
  @if(!Model.Rows.Any()){<div class="empty-state">@if(Model.Slug=="bookings"&&role=="Passenger"){<span>You have no bookings yet. <a class="text-link" href="/Home/Explore">Find a Ride</a> to book your first seat.</span>}else{<span>No records yet. @(Model.CanCreate?"Create the first record to get started.":"Check again later.")</span>}</div>}

@@ -35,6 +35,8 @@ public class DriverEarningsController(UniHopDb db) : Controller
                     BookingId = booking.Id,
                     RideId = ride.Id,
                     Route = ride.Origin + " → " + ride.Destination,
+                    GrossFare = payment.Amount,
+                    PlatformCommission = CommissionCalculator.Commission(payment.Amount),
                     Amount = CommissionCalculator.DriverShare(payment.Amount),
                     RecordedAt = payment.RecordedAt
                 }).OrderByDescending(x => x.RecordedAt).ToList();
@@ -72,11 +74,14 @@ public class DriverEarningsController(UniHopDb db) : Controller
         var rows = PaidCompletedRecords()
             .Where(x => x.RecordedAt.Year == period.year && x.RecordedAt.Month == period.month);
         static string Csv(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
-        var lines = new List<string> { "PaymentId,BookingId,RideId,Route,DriverShareRM_90Percent,PaymentRecordedDate" };
+        var lines = new List<string> { "PaymentId,BookingId,RideId,Route,GrossFareRM,UniHopCommissionRM_10Percent,DriverShareRM_90Percent,PaymentRecordedDate" };
         foreach (var r in rows)
         {
             lines.Add(string.Join(",", r.PaymentId, r.BookingId, r.RideId,
-                Csv(r.Route), r.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                Csv(r.Route),
+                r.GrossFare.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                r.PlatformCommission.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
+                r.Amount.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture),
                 Csv(r.RecordedAt.ToString("yyyy-MM-dd HH:mm:ss"))));
         }
         return File(new UTF8Encoding(true).GetBytes(string.Join("\r\n", lines)),
