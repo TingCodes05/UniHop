@@ -21,13 +21,37 @@ public class ModulesController(ModuleService service):Controller
     [HttpGet("export")]
     public IActionResult Export(string module)
     {
-        if(!ModuleService.CanSee(module,Role))return Denied();
-        var data=service.List(module,Uid,Role);
-        string Escape(string value)=>"\""+(value??"").Replace("\"","\"\"")+"\"";
-        var csv=new StringBuilder();
-        csv.AppendLine(string.Join(",",data.Headers.Select(Escape)));
-        foreach(var row in data.Rows)csv.AppendLine(string.Join(",",row.Cells.Select(Escape)));
-        return File(new UTF8Encoding(true).GetBytes(csv.ToString()),"text/csv",module+"-records.csv");
+        // Only Admin can export Rating and Review records.
+        if (module == "reviews" && Role != "Admin")
+        {
+            return Denied();
+        }
+
+        // Check whether the user has permission to access the module.
+        if (!ModuleService.CanSee(module, Role))
+        {
+            return Denied();
+        }
+
+        var data = service.List(module, Uid, Role);
+
+        string Escape(string value) =>
+            "\"" + (value ?? "").Replace("\"", "\"\"") + "\"";
+
+        var csv = new StringBuilder();
+
+        csv.AppendLine(string.Join(",", data.Headers.Select(Escape)));
+
+        foreach (var row in data.Rows)
+        {
+            csv.AppendLine(string.Join(",", row.Cells.Select(Escape)));
+        }
+
+        return File(
+            new UTF8Encoding(true).GetBytes(csv.ToString()),
+            "text/csv",
+            module + "-records.csv"
+        );
     }
     [HttpGet("create")]
     public IActionResult Create(string module)
@@ -105,16 +129,31 @@ public class ModulesController(ModuleService service):Controller
         return Redirect("/m/rides");
     }
     [HttpGet("delete/{id:int}")]
-    public IActionResult Delete(string module,int id)
+    public IActionResult Delete(string module, int id)
     {
-        if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
-        return View("~/Views/Modules/Delete.cshtml",service.Form(module,id,Uid,Role,true));
+        if (module == "reviews" && Role != "Admin")
+            return Denied();
+
+        if (!service.CanAccess(module, id, Uid, Role, true))
+            return Denied();
+
+        return View("~/Views/Modules/Delete.cshtml",
+            service.Form(module, id, Uid, Role, true));
     }
-    [HttpPost("delete/{id:int}")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> DeletePost(string module,int id)
+    [HttpPost("delete/{id:int}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeletePost(string module, int id)
     {
-        if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
-        var result=await service.Delete(module,id,Uid,Role);
-        TempData[result.ok?"Toast":"Error"]=result.message;return Redirect("/m/"+module);
+        if (module == "reviews" && Role != "Admin")
+            return Denied();
+
+        if (!service.CanAccess(module, id, Uid, Role, true))
+            return Denied();
+
+        var result = await service.Delete(module, id, Uid, Role);
+
+        TempData[result.ok ? "Toast" : "Error"] = result.message;
+
+        return Redirect("/m/" + module);
     }
 }

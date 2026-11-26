@@ -37,12 +37,13 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
         "Passenger" => mod is "bookings" or "payments" or "reviews" or "rewards" or "lostfound",
         _ => false
     };
-    public static bool CanEdit(string mod,string role) => role=="Admin" || mod switch
+    public static bool CanEdit(string mod, string role) => role == "Admin" || mod switch
     {
-        "vehicles" or "rides" => role=="Driver",
-        "bookings" or "reviews" => role=="Passenger",
+        "vehicles" or "rides" => role == "Driver",
+        "bookings" => role == "Passenger",
+        "reviews" => role is "Passenger" or "Driver",
         "lostfound" => role is "Passenger" or "Driver",
-        _=>false
+        _ => false
     };
     private static string Money(decimal d)=>"RM "+d.ToString("0.00",CultureInfo.InvariantCulture);
     private static string Date(DateTime d)=>d.ToString("dd MMM yyyy");
@@ -74,8 +75,12 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                  mod=="rewards" && role=="Passenger" ?
                  "Browse available rewards, spend earned points and review your redemptions." : Subtitle(mod),
             // Passenger bookings must start by selecting a specific ride from Find a Ride.
-            CanCreate=CanEdit(mod,role) && (mod!="bookings" || role=="Admin"),
-            CanManage=CanEdit(mod,role)};
+            CanCreate = CanEdit(mod, role 
+            && (mod != "bookings" || role == "Admin")
+            && (mod != "reviews" || (role is "Passenger" or "Driver")),
+
+            CanManage = CanEdit(mod, role)
+        )};
         switch(mod)
         {
             case "users":
@@ -123,12 +128,72 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                     return row;
                 }).ToList();break;
             case "reviews":
-                m.Headers=["Trip","Reviewer","Rating","Comment","Date"];
-                var users=db.Users.ToDictionary(x=>x.Id);
-                var reviewQuery=db.Reviews.AsQueryable();
-                if(role=="Driver")
-                    reviewQuery=reviewQuery.Where(review=>db.Bookings.Any(b=>b.Id==review.BookingId && db.RideOffers.Any(r=>r.Id==b.RideOfferId && r.DriverId==uid)));
-                m.Rows=reviewQuery.OrderByDescending(x=>x.Id).ToList().Select(x=>{var row=R(x.Id,"B-"+x.BookingId,users.TryGetValue(x.ReviewerId,out var u)?u.FullName:"Passenger",new string('★',x.Rating),x.Comment,Date(x.CreatedAt));row.AllowEdit=role=="Admin"||x.ReviewerId==uid;return row;}).ToList();break;
+                {
+                    m.Headers = [
+                        "Trip","Driver","Passenger", "Reviewer","Rating", "Comment","Date"
+                    ];
+
+                    var users = db.Users.ToDictionary(x => x.Id);
+                    var bookings = db.Bookings.ToDictionary(x => x.Id);
+                    var rides = db.RideOffers.ToDictionary(x => x.Id);
+
+                    m.Rows = db.Reviews
+                        .OrderByDescending(x => x.Id)
+                        .ToList()
+                        .Select(x =>
+                        {
+                            bookings.TryGetValue(x.BookingId, out var booking);
+
+                            AppUser? driver = null;
+                            AppUser? passenger = null;
+                            AppUser? reviewer = null;
+
+                            if (booking != null)
+                            {
+                                users.TryGetValue(
+                                    booking.PassengerId,
+                                    out passenger
+                                );
+
+                                if (rides.TryGetValue(
+                                    booking.RideOfferId,
+                                    out var ride))
+                                {
+                                    users.TryGetValue(
+                                        ride.DriverId,
+                                        out driver
+                                    );
+                                }
+                            }
+
+                            users.TryGetValue(
+                                x.ReviewerId,
+                                out reviewer
+                            );
+
+                            var row = R(
+                                x.Id,
+                                "B-" + x.BookingId,
+                                driver?.FullName ?? "Unknown Driver",
+                                passenger?.FullName ?? "Unknown Passenger",
+                                reviewer?.FullName ?? "Unknown User",
+                                new string('★', x.Rating),
+                                x.Comment,
+                                Date(x.CreatedAt)
+                            );
+
+                            // Only the person who submitted the review can edit it.
+                            row.AllowEdit = x.ReviewerId == uid;
+
+                            // Only Admin can delete reviews.
+                            row.AllowDelete = role == "Admin";
+
+                            return row;
+                        })
+                        .ToList();
+
+                    break;
+                }
             case "rewards":
                 m.Headers=["Reward","Points needed","Quantity","Valid until","Status"];
                 var userPoints=db.Users.Find(uid)?.Points??0;
@@ -212,11 +277,35 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
             Status=bookingId.HasValue?db.Bookings.Find(bookingId.Value)?.Status??"Unknown":ride.Status
         };
     }
-    private List<SelectChoice> BookingOptions(int uid,string role,bool completedOnly=false,bool paymentEligibleOnly=false)=>db.Bookings
-        .Where(x=>(role=="Admin"||x.PassengerId==uid)&&(!completedOnly||x.Status=="Completed")&&
-            (!paymentEligibleOnly||(x.Status!="Cancelled"&&!db.Payments.Any(p=>p.BookingId==x.Id&&p.Status!="Void"))))
-        .ToList().Select(x=>new SelectChoice(x.Id.ToString(),"B-"+x.Id+" · "+Money(x.TotalFare)+" · "+x.Status)).ToList();
-
+    private List<SelectChoice> BookingOptions(
+    int uid,
+    string role,
+    bool completedOnly = false,
+    bool paymentEligibleOnly = false
+)
+=> db.Bookings
+    .Where(x =>
+        (
+            role == "Admin" ||
+            x.PassengerId == uid ||
+            (role == "Driver" &&
+             db.RideOffers.Any(r =>
+                 r.Id == x.RideOfferId &&
+                 r.DriverId == uid))
+        )
+        && (!completedOnly || x.Status == "Completed")
+        && (!paymentEligibleOnly ||
+            (x.Status != "Cancelled" &&
+             !db.Payments.Any(p =>
+                 p.BookingId == x.Id &&
+                 p.Status != "Void")))
+    )
+    .ToList()
+    .Select(x => new SelectChoice(
+        x.Id.ToString(),
+        "B-" + x.Id + " · " + Money(x.TotalFare) + " · " + x.Status
+    ))
+    .ToList();
     public ModuleFormVm Form(string mod,int? id,int uid,string role,bool readOnly=false,int? selectedRideId=null)
     {
         var m=new ModuleFormVm{Slug=mod,Id=id,Title=(readOnly?"View ":id.HasValue?"Edit ":"Create ")+Title(mod),Readonly=readOnly};
@@ -289,8 +378,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
             "rides" => db.RideOffers.Any(x=>x.Id==id && x.DriverId==uid),
             "bookings" => role=="Passenger" ? db.Bookings.Any(x=>x.Id==id && x.PassengerId==uid) : !editing && db.Bookings.Any(x=>x.Id==id&&db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==uid)),
             "payments" => db.Payments.Any(x=>x.Id==id&&db.Bookings.Any(b=>b.Id==x.BookingId&&b.PassengerId==uid)),
-            "reviews" => role=="Driver" ? !editing && db.Reviews.Any(x=>x.Id==id && db.Bookings.Any(b=>b.Id==x.BookingId && db.RideOffers.Any(r=>r.Id==b.RideOfferId && r.DriverId==uid))) :
-                         editing ? db.Reviews.Any(x=>x.Id==id&&x.ReviewerId==uid) : true,
+            "reviews" => editing ? db.Reviews.Any(x => x.Id == id && x.ReviewerId == uid): true,
             "rewards" => !editing,
             "lostfound" => editing ? db.LostFound.Any(x=>x.Id==id&&x.ReporterId==uid) : true,
             _=>false
@@ -443,16 +531,72 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                     break;
                 }
                 case "reviews":
-                {
-                    var review=id.HasValue?db.Reviews.Find(id.Value):new TripReview();Check(review!=null,"Review not found.");
-                    int bookingId=Int(f,"BookingId");if(id.HasValue&&bookingId==0)bookingId=review!.BookingId;
-                    var b=db.Bookings.Find(bookingId);Check(b!=null&&b.Status=="Completed","Only a completed ride may be reviewed.");
-                    Check(role=="Admin"||b!.PassengerId==uid,"Only the passenger who completed the trip may review it.");
-                    Check(!db.Reviews.Any(x=>x.BookingId==bookingId&&x.Id!=review!.Id),"Only one review per booking is allowed.");
-                    int stars=Int(f,"Rating");Check(stars>=1&&stars<=5,"Rating must be 1–5 stars.");
-                    review!.BookingId=bookingId;review.ReviewerId=b!.PassengerId;review.Rating=stars;review.Comment=Get(f,"Comment");
-                    Check(review.Comment.Length<=500,"Review comment is too long.");if(!id.HasValue)db.Reviews.Add(review);break;
-                }
+                    {
+                        Check(role is "Passenger" or "Driver",
+                            "Only passengers and drivers can submit reviews.");
+
+                        var review = id.HasValue
+                            ? db.Reviews.Find(id.Value)
+                            : new TripReview();
+
+                        Check(review != null, "Review not found.");
+
+                        int bookingId = Int(f, "BookingId");
+
+                        if (id.HasValue)
+                        {
+                            Check(review!.ReviewerId == uid,
+                                "You can only update your own review.");
+
+                            Check(bookingId == 0 || bookingId == review.BookingId,
+                                "You cannot change the trip linked to your review.");
+
+                            bookingId = review.BookingId;
+                        }
+
+                        var booking = db.Bookings.Find(bookingId);
+
+                        Check(booking != null && booking.Status == "Completed",
+                            "Only a completed ride may be reviewed.");
+
+                        bool isPassenger = booking!.PassengerId == uid;
+
+                        bool isDriver = db.RideOffers.Any(r =>
+                            r.Id == booking.RideOfferId &&
+                            r.DriverId == uid);
+
+                        Check(
+                            (role == "Passenger" && isPassenger) ||
+                            (role == "Driver" && isDriver),
+                            "You must be involved in this trip to submit a review."
+                        );
+
+                        Check(!db.Reviews.Any(x =>
+                            x.BookingId == bookingId &&
+                            x.ReviewerId == uid &&
+                            x.Id != review!.Id),
+                            "You have already submitted a review for this trip.");
+
+                        int stars = Int(f, "Rating");
+
+                        Check(stars >= 1 && stars <= 5,
+                            "Rating must be between 1 and 5 stars.");
+
+                        review!.BookingId = bookingId;
+                        review.ReviewerId = uid;
+                        review.Rating = stars;
+                        review.Comment = Get(f, "Comment");
+
+                        Check(review.Comment.Length <= 500,
+                            "Review comment is too long.");
+
+                        if (!id.HasValue)
+                        {
+                            db.Reviews.Add(review);
+                        }
+
+                        break;
+                    }
                 case "rewards":
                 {
                     var reward=id.HasValue?db.Rewards.Find(id.Value):new Reward();Check(reward!=null,"Reward not found.");
@@ -566,7 +710,18 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher)
                     Check(p!.Status!="Paid","Paid records must remain in the financial audit trail.");
                     if(p.Status=="Pending")db.Payments.Remove(p);else p.Status="Void";break;
                 case "reviews":
-                    var rv=db.Reviews.Find(id);Check(rv!=null,"Review not found.");db.Reviews.Remove(rv!);break;
+                    {
+                        Check(role == "Admin",
+                            "Only administrators can delete rating records.");
+
+                        var rv = db.Reviews.Find(id);
+
+                        Check(rv != null, "Review not found.");
+
+                        db.Reviews.Remove(rv!);
+
+                        break;
+                    }
                 case "rewards":
                     var reward=db.Rewards.Find(id);Check(reward!=null,"Reward not found.");
                     if(db.Redemptions.Any(x=>x.RewardId==id))reward!.Active=false;else db.Rewards.Remove(reward!);break;
