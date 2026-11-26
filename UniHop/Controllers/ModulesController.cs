@@ -120,6 +120,49 @@ public class ModulesController(ModuleService service):Controller
         TempData[result.ok?"Toast":"Error"]=result.message;
         return Redirect("/m/payments");
     }
+    [HttpPost("accept/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcceptBooking(string module,int id)
+        => await BookingTransition(module,id,"accept");
+    [HttpPost("reject/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectBooking(string module,int id)
+        => await BookingTransition(module,id,"reject");
+    [HttpPost("board/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> BoardBooking(string module,int id)
+        => await BookingTransition(module,id,"board");
+    private async Task<IActionResult> BookingTransition(string module,int id,string action)
+    {
+        if(module!="bookings")return NotFound();
+        var result=await service.DriverBookingAction(id,Uid,Role,action);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/bookings");
+    }
+
+    [HttpPost("dropoff/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> CompleteDropoff(string module,int id)
+    {
+        if(module!="bookings")return NotFound();
+        var result=await service.DriverCompleteDropoff(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/bookings");
+    }
+
+    [HttpPost("confirmtransfer/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmTransfer(string module,int id)
+    {
+        if(module!="payments")return NotFound();
+        var result=await service.DriverConfirmTransfer(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/payments");
+    }
+
+    [HttpPost("confirmcash/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmCash(string module,int id)
+    {
+        if(module!="payments")return NotFound();
+        var result=await service.DriverConfirmCash(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/payments");
+    }
     [HttpPost("complete/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> Complete(string module,int id)
     {

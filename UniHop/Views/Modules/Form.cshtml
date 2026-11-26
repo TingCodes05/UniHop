@@ -5,7 +5,7 @@
  bool missingOptions=!Model.Readonly && Model.Fields.Any(f=>f.Type=="select"&&f.Required&&f.Options.Count==0);
  string prerequisiteUrl=Model.Slug switch {"rides"=>"/m/vehicles","bookings"=>"/Home/Explore","payments"=>"/m/bookings","reviews"=>"/m/bookings","vehicles"=>"/m/users",_=>"/"};
 }
-<div class="section-head"><div><div class="eyebrow blue">@(isPassengerBooking?"UNIHOP · CAMPUS RIDE":Model.Slug.ToUpperInvariant()+" · "+(Model.Readonly?"RECORD DETAILS":Model.Id.HasValue?"EDIT RECORD":"CREATE RECORD"))</div><h1>@Model.Title</h1><p>@(isPassengerBooking?(Model.Readonly?"Review your trip and vehicle details.":"Confirm your seat and agree on a safe public pickup point."):(Model.Readonly?"Details of this saved record.":"Complete the details below. Required fields are marked *."))</p></div><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">← @(isPassengerBooking&&!Model.Id.HasValue?"Find a Ride":"Back to list")</a></div>
+<div class="section-head"><div><div class="eyebrow blue">@(isPassengerBooking?"UNIHOP · CAMPUS RIDE":Model.Slug.ToUpperInvariant()+" · "+(Model.Readonly?"RECORD DETAILS":Model.Id.HasValue?"EDIT RECORD":"CREATE RECORD"))</div><h1>@Model.Title</h1><p>@(isPassengerBooking?(Model.Readonly?"Review your trip and vehicle details.":"Confirm your seat at the pickup point specified by the driver."):(Model.Readonly?"Details of this saved record.":"Complete the details below. Required fields are marked *."))</p></div><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">← @(isPassengerBooking&&!Model.Id.HasValue?"Find a Ride":"Back to list")</a></div>
 @if(isPassengerBooking && !Model.Id.HasValue){<div class="booking-progress"><span>1 · Find a Ride</span><span class="current">2 · Review details</span><span>3 · My Bookings</span></div>}
 @if(isPassengerBooking && Model.BookingRide is { } br)
 {
@@ -13,7 +13,7 @@
   <div class="booking-trip-heading"><div><span class="eyebrow blue">SELECTED CAMPUS JOURNEY · R-@br.RideId</span><h2>@br.Origin → @br.Destination</h2><p>@br.Departure.ToString("ddd, dd MMM yyyy · hh:mm tt")</p></div><div class="campus-ride-price"><strong>RM @br.FarePerSeat.ToString("0.00")</strong><small>per seat</small></div></div>
   <div class="booking-trip-meta"><div><small>Driver</small><strong>@br.DriverName</strong></div><div><small>Vehicle</small><strong>@br.VehicleName</strong></div><div><small>Plate number</small><strong>@br.PlateNumber</strong></div><div><small>Colour</small><strong>@br.VehicleColour</strong></div></div>
   <div class="booking-safe-tags"><span class="booking-tag @(br.VerifiedByAdmin?"verified":"neutral")">@(br.VerifiedByAdmin?"Admin driver approval on file":"Approval not confirmed in records")</span><span class="booking-tag @(br.InsuranceValid&&br.RoadTaxValid?"verified":"warning")">@(br.InsuranceValid&&br.RoadTaxValid?"Insurance / road tax dates valid":"Check vehicle paperwork")</span><span class="booking-tag seats">@br.SeatsAvailable seat(s) available</span></div>
-  <p class="booking-safety-note">Check the plate and driver when you meet. Choose a public, well-lit pickup spot. Documents listed here are based on UniHop records, not live government verification.</p>
+  <p class="booking-safety-note">Check the plate and driver when you meet. Meet at the driver's published pickup location. Documents listed here are based on UniHop records, not live government verification.</p>
  </section>
 }
 
@@ -21,12 +21,12 @@
 @if(isPassengerBooking && !Model.Id.HasValue && Model.BookingRide is { } checkoutRide)
 {
  <section class="checkout-price-panel" data-unit-price="@checkoutRide.FarePerSeat.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)" data-max-seats="@checkoutRide.SeatsAvailable" aria-label="Booking price breakdown">
-  <div class="checkout-price-head"><div><span class="eyebrow blue">BOOKING CHECKOUT</span><h2>Fare breakdown</h2><p>Review the price before confirming your reservation.</p></div><span class="checkout-chip">10% platform commission</span></div>
+  <div class="checkout-price-head"><div><span class="eyebrow blue">BOOKING CHECKOUT</span><h2>Fare breakdown</h2><p>Review the price before confirming your reservation.</p></div></div>
   <div class="checkout-price-line"><span>Fare per seat</span><strong>RM @checkoutRide.FarePerSeat.ToString("0.00")</strong></div>
   <div class="checkout-price-line"><span>Selected seats</span><strong id="checkoutSeats">1</strong></div>
   <div class="checkout-price-line checkout-total"><span>Passenger total</span><strong id="checkoutTotal">RM @checkoutRide.FarePerSeat.ToString("0.00")</strong></div>
-  <div class="checkout-price-split"><div><span>Driver share (90%)</span><strong id="checkoutDriver">—</strong></div><div><span>UniHop commission (10%)</span><strong id="checkoutCommission">—</strong></div></div>
-  <p class="checkout-disclosure">The platform commission is included in the displayed fare, not added to the passenger's total. Confirming a booking does not charge your bank account. A verified live payment gateway must be connected before online payments can be collected.</p>
+
+  <p class="checkout-disclosure">This is your total booking fare. Booking requests require driver acceptance. Payment takes place after boarding; no funds are charged when sending this request.</p>
  </section>
 }
 
@@ -34,17 +34,20 @@
 @if(!string.IsNullOrWhiteSpace(Model.Error)){<div class="alert error">@Model.Error</div>}
 @if(missingOptions){<div class="alert warning">No eligible records are currently available for a required selection. <a href="@prerequisiteUrl">Open the related module</a> and create the required record first.</div>}
 <form method="post" action="@(Model.Id.HasValue?$"/m/{Model.Slug}/edit/{Model.Id}":$"/m/{Model.Slug}/create")" autocomplete="off">@Html.AntiForgeryToken()
+@if(Model.Slug=="rides" && !Model.Readonly)
+{<div class="highlight-bar" style="margin-bottom:16px"><div><strong>Google Maps route estimate</strong><span>Calculated from driving distance and traffic-aware travel time, when Google Routes API is configured. Quoted fare is divided by seats offered.</span><p id="fareQuoteResult" class="input-help"></p></div><button class="btn subtle" type="button" id="calculateRouteFare">Calculate Fare</button></div>}
 <div class="form-grid">
  @foreach(var f in Model.Fields)
  {<div class="form-group @(f.Type=="textarea"?"wide-field":"")"><label for="field_@f.Name">@f.Label @if(f.Required&&!Model.Readonly){<span class="req">*</span>}</label>
- @if(isPassengerBooking && f.Name=="RideOfferId") {<input type="hidden" name="RideOfferId" value="@f.Value" /><div class="fixed-ride-label">Ride R-@f.Value · selected from Find a Ride</div>}
+ @if(isPassengerBooking && f.Name=="PickupPoint") {<input type="hidden" name="PickupPoint" value="@f.Value" /><div class="fixed-ride-label" id="field_PickupPoint">@f.Value</div>}
+ else if(isPassengerBooking && f.Name=="RideOfferId") {<input type="hidden" name="RideOfferId" value="@f.Value" /><div class="fixed-ride-label">Ride R-@f.Value · selected from Find a Ride</div>}
  else if(f.Type=="select") {<select id="field_@f.Name" name="@f.Name" disabled="@Model.Readonly" required="@(f.Required&&!Model.Readonly)"><option value="">-- Select --</option>@foreach(var choice in f.Options){<option value="@choice.Value" selected="@(choice.Value==f.Value)">@choice.Label</option>}</select>}
  else if(f.Type=="textarea"){<textarea id="field_@f.Name" name="@f.Name" rows="4" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)">@f.Value</textarea>}
  else {<input id="field_@f.Name" name="@f.Name" type="@f.Type" value="@f.Value" step="@(f.Type=="number"?"any":null)" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)" />}
  @if(f.Help!=""){<small class="input-help">@f.Help</small>}
  </div>}
 </div>
-@if(!Model.Readonly){<div class="form-actions"><button type="submit" class="btn primary" disabled="@missingOptions">@(isPassengerBooking?(Model.Id.HasValue?"Save Booking Changes":"Confirm Seat Reservation"):(Model.Id.HasValue?"Save Changes":"Create Record"))</button><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">Back</a></div>}
+@if(!Model.Readonly){<div class="form-actions"><button type="submit" class="btn primary" disabled="@missingOptions">@(isPassengerBooking?(Model.Id.HasValue?"Save Booking Changes":"Request Booking"):(Model.Id.HasValue?"Save Changes":"Create Record"))</button><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">Back</a></div>}
 </form>
 </div>
 
@@ -68,11 +71,9 @@
      const seats = Number(seatsInput.value);
      const valid = Number.isInteger(seats) && seats > 0 && seats <= maxSeats;
      const gross = valid ? seats * unitCents : 0;
-     const platform = Math.round(gross * 0.10);
-     document.getElementById('checkoutSeats').textContent = valid ? String(seats) : 'Invalid';
+       document.getElementById('checkoutSeats').textContent = valid ? String(seats) : 'Invalid';
      document.getElementById('checkoutTotal').textContent = valid ? money(gross) : '—';
-     document.getElementById('checkoutCommission').textContent = valid ? money(platform) : '—';
-     document.getElementById('checkoutDriver').textContent = valid ? money(gross - platform) : '—';
+
    }
    seatsInput.addEventListener('input', refresh);
    seatsInput.max = String(maxSeats);
@@ -80,3 +81,28 @@
  })();
  </script>
 }
+
+@if(Model.Slug=="rides" && !Model.Readonly)
+{<script>
+(function(){
+ const btn=document.getElementById('calculateRouteFare');
+ const result=document.getElementById('fareQuoteResult');
+ if(!btn||!result)return;
+ btn.addEventListener('click',async()=>{
+   const form=btn.closest('.panel')?.querySelector('form')||document.querySelector('form[action^="/m/rides"]');
+   const data=new FormData();
+   for(const k of ['Origin','Destination'])data.set(k.toLowerCase(),form?.querySelector(`[name="${k}"]`)?.value||'');
+   data.set('payers',form?.querySelector('[name="SeatsOffered"]')?.value||'0');
+   data.set('__RequestVerificationToken',form?.querySelector('[name="__RequestVerificationToken"]')?.value||'');
+   result.textContent='Requesting Google Maps route…';btn.disabled=true;
+   try{
+     const response=await fetch('/FareQuote',{method:'POST',body:data,credentials:'same-origin'});
+     const q=await response.json();
+     if(!response.ok)throw new Error(q.error||'Could not calculate a fare');
+     result.textContent=`${q.kilometres} km · ${q.minutes} min (traffic delay ${q.congestionMinutes} min) · RM ${Number(q.totalFare).toFixed(2)} total · RM ${Number(q.farePerSeat).toFixed(2)} per seat`;
+     const amount=form?.querySelector('[name="EstimatedTripCost"]');if(amount)amount.value=Number(q.totalFare).toFixed(2);
+   }catch(err){result.textContent=err.message||'Route estimate unavailable.';}
+   finally{btn.disabled=false;}
+ });
+})();
+</script>}

@@ -23,7 +23,10 @@ builder.Services.AddDbContext<UniHopDb>(options =>
     else
         options.UseSqlite(builder.Configuration.GetConnectionString("UniHop") ?? "Data Source=unihop.db");
 });
+builder.Services.AddHttpClient<GoogleRouteFareService>();
 builder.Services.AddScoped<ModuleService>();
+builder.Services.AddSingleton<PrivatePaymentFiles>();
+builder.Services.AddScoped<WalletWithdrawalService>();
 
 
 builder.Services.AddScoped<PointsExpiryService>();

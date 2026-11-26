@@ -1,0 +1,29 @@
+@using UniHop.Models
+@using UniHop.Services
+@{
+    ViewData["Title"]="Pay for Ride";
+    var booking=(Booking)ViewBag.Booking;
+    var route=(string)ViewBag.Route;
+    var existing=(PaymentRecord?)ViewBag.Existing;
+    var payout=(DriverPayoutInfo)ViewBag.Payout;
+    int driverId=(int)ViewBag.DriverId;
+}
+<div class="section-head"><div><div class="eyebrow blue">UNIHOP · PAYMENT</div><h1>Pay for Ride</h1><p>Payment can be arranged after boarding or drop-off.</p></div><a class="btn subtle" href="/m/bookings">Back to My Bookings</a></div>
+<div class="panel form-panel">
+<h2>Booking B-@booking.Id</h2><p>@route</p><h2>RM @booking.TotalFare.ToString("0.00")</h2>
+@if(existing!=null)
+{
+ <div class="alert warning">Payment status: <b>@existing.Status</b>. @if(existing.Status=="Pending"){<span>Awaiting confirmation from the receiving driver.</span>} <a href="/m/payments">Payment History</a></div>
+ @if(!string.IsNullOrWhiteSpace(existing.Reference)){<a class="btn subtle" target="_blank" href="/TripPayment/Proof/@existing.Id">View uploaded receipt</a>}
+}
+else
+{
+ <form method="post" action="/TripPayment/Checkout/@booking.Id" enctype="multipart/form-data">@Html.AntiForgeryToken()
+  <div class="form-group"><label for="method">Payment method</label>
+   <select id="method" name="method" required><option value="Cash">Cash — pay the driver</option><option value="Bank Transfer" disabled>Pay to UniHop Wallet (Bank Transfer — gateway required)</option><option value="DuitNow QR" disabled>Pay to UniHop Wallet (DuitNow QR — gateway required)</option></select></div>
+  <div class="alert warning"><b>Online payment is not available yet.</b> A driver UniHop wallet is an internal ledger until a licensed marketplace payment provider issues real payment requests and verifies settlement. Passenger transfers to a driver's personal bank/QR are intentionally disabled; they cannot automatically credit the UniHop wallet or split commission. Cash to the driver is available, subject to driver's actual receipt confirmation.</div>
+  <div class="form-actions"><button class="btn primary" type="submit">Submit Payment</button></div>
+ </form>
+
+}
+</div>

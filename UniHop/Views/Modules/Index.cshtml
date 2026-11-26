@@ -24,9 +24,9 @@
     </div>
 </div>
             @if(Model.Slug=="payments")
-{<div class="highlight-bar"><div><strong>UniHop Payment Center</strong><span>Track demo payment records, view receipts and see the current status of your bookings.</span></div><a href="/PaymentCenter" class="btn primary">Open Payment Center →</a></div>}
+{<div class="highlight-bar"><div><strong>UniHop Payment Center</strong><span>Track your payment records, uploaded receipts and payment verification status.</span></div><a href="/PaymentCenter" class="btn primary">Open Payment Center →</a></div>}
 @if(Model.Slug=="payments" && role=="Passenger")
-{<div class="highlight-bar"><div><strong>Your payment history</strong><span>Only payment records for your own bookings are shown. An administrator records and confirms payment status.</span></div><a href="/m/bookings" class="btn subtle">My Bookings</a></div>}
+{<div class="highlight-bar"><div><strong>Your payment history</strong><span>Only payment records for your own bookings are shown. Cash payments are confirmed by the driver; transfer receipts must be checked against money actually received.</span></div><a href="/m/bookings" class="btn subtle">My Bookings</a></div>}
 @if(Model.Slug=="payments" && role=="Admin")
 {<div class="highlight-bar"><div><strong>Manage payment records</strong><span>Create records from bookings, review payment methods and confirm pending payments. No real banking gateway is connected.</span></div><a href="/m/bookings" class="btn subtle">View Bookings</a></div>}
 @if(Model.Slug=="rewards" && role=="Passenger")
@@ -44,9 +44,11 @@
 {<div class="highlight-bar"><div><strong>Reward catalogue</strong><span>Browse the campus reward catalogue. Redemption is available to passenger accounts.</span></div></div>}
 @if(Model.Slug=="rides")
 {<div class="highlight-bar"><div><strong>Need a ride?</strong><span>Compare departure times and fare per seat.</span></div><a class="btn subtle" href="/Home/Explore">Explore journeys</a></div>}
+@if(Model.Slug=="bookings"&&role=="Driver")
+{<div class="highlight-bar"><div><strong>Passenger requests and cash payments</strong><span>Accept requests, mark boarding, then confirm cash only after personally receiving it.</span></div><a class="btn subtle" href="/m/payments">View Payment Records</a></div>}
 @if(Model.Slug=="bookings"&&role=="Passenger")
 {<div class="booking-progress" aria-label="Ride booking steps"><span>1 · Find a Ride</span><span>2 · Review details</span><span class="current">3 · My Bookings</span></div>
- <div class="highlight-bar"><div><strong>Your booked campus trips</strong><span>Only your own bookings appear here. Check the driver and plate before boarding; you can cancel a confirmed trip or review its payment history.</span></div><a class="btn subtle" href="/Home/Explore">Find available seats</a></div>}
+ <div class="highlight-bar"><div><strong>Your booked campus trips</strong><span>Only your own bookings appear here. Check the driver and plate before boarding; you can withdraw a pending request or review its payment history.</span></div><a class="btn subtle" href="/Home/Explore">Find available seats</a></div>}
 <div class="panel padded-table">
  <div class="panel-head"><div><h3>@(Model.Slug=="bookings" && role=="Passenger" ? "My booked trips" : Model.Slug=="payments" && role=="Passenger" ? "My payment records" : Model.Slug=="rewards" && role=="Passenger" ? "Rewards available to redeem" : "All records") <span class="count-dot">@Model.Rows.Count</span></h3><p>Search, filter and sort your @(Model.Slug=="rewards"?"reward catalogue":"module records")</p></div>
  <div class="table-tools"><input id="tableSearch" type="search" placeholder="Search records..." class="table-search" aria-label="Search records" />
@@ -83,9 +85,25 @@
  <a class="link-action" href="/m/@Model.Slug/view/@row.Id">@(Model.Slug=="bookings"?"Trip Details":"View")</a>
  @if(row.AllowEdit && Model.CanManage){<a class="link-action" href="/m/@Model.Slug/edit/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Change Seats":"Edit")</a>}
  @if(row.AllowDelete && Model.CanManage){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void / Delete":"Delete")</a>}
- @if(Model.Slug=="bookings"&&role=="Passenger") {<a class="link-action" href="/m/payments">Payment History</a>}
+ @if(Model.Slug=="bookings"&&role=="Passenger"&&row.CanRecordPayment) {<a class="link-action" href="/m/payments">Payment History</a>}
+ @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Requested")
+ {<form class="inline-post" method="post" action="/m/bookings/accept/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit">Accept</button></form>
+  <form class="inline-post" method="post" action="/m/bookings/reject/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link danger" type="submit" onclick="return confirm('Decline this passenger request?')">Decline</button></form>}
+ @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Confirmed")
+ {<form class="inline-post" method="post" action="/m/bookings/board/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit">Mark Boarded</button></form>}
+ @if(Model.Slug=="bookings" && role=="Passenger" && row.Cells.Count>=5 && (row.Cells[4]=="Boarded" || row.Cells[4]=="Completed") && !row.CanRecordPayment)
+ {<a class="link-action" href="/TripPayment/Checkout/@row.Id">Pay for Ride</a>}
+ @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Boarded")
+ {<form class="inline-post" method="post" action="/m/bookings/dropoff/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Confirm this passenger has actually been dropped off? Any unpaid fare will remain unpaid.')">Complete Drop-off</button></form>}
+ @if(Model.Slug=="payments" && role=="Driver" && row.Cells.Count>=5 && row.Cells[3]=="Cash" && row.Cells[4]=="Pending")
+ {<form class="inline-post" method="post" action="/m/payments/confirmcash/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Confirm only after personally receiving the full cash amount.')">Confirm Cash Received</button></form>}
+ @if(Model.Slug=="payments" && role=="Passenger" && row.Cells.Count>=5 && (row.Cells[3]=="Bank Transfer" || row.Cells[3]=="DuitNow QR"))
+ {<a class="link-action" target="_blank" href="/TripPayment/Proof/@row.Id">My Receipt</a>}
+ @if(Model.Slug=="payments" && role=="Driver" && row.Cells.Count>=5 && (row.Cells[3]=="Bank Transfer" || row.Cells[3]=="DuitNow QR") && row.Cells[4]=="Pending")
+ {<a class="link-action" href="/TripPayment/Proof/@row.Id" target="_blank">View Receipt</a>
+  <form class="inline-post" method="post" action="/m/payments/confirmtransfer/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Have you checked your actual bank account and confirmed that the full payment arrived? A screenshot alone is not proof.')">Confirm Funds Received</button></form>}
  @if(Model.Slug=="payments"&&row.CanMarkPaid){<form method="post" action="/m/payments/paid/@row.Id" class="inline-post">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Mark this payment as paid in the local UniHop record? No real money transfer occurs.')">Mark Paid</button></form>}
- @if(Model.Slug=="rides"&&row.CanComplete){<form method="post" action="/m/rides/complete/@row.Id" class="inline-post">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Complete this trip and award points to confirmed passengers?')">Complete Trip</button></form>}
+ @if(Model.Slug=="rides"&&row.CanComplete){<form method="post" action="/m/rides/complete/@row.Id" class="inline-post">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Complete this trip after passengers have boarded and payment is verified?')">Complete Trip</button></form>}
  @if(Model.Slug=="rewards"&&role=="Passenger")
  {if(row.CanRedeem){<form method="post" action="/Features/Redeem" class="inline-post">@Html.AntiForgeryToken()<input type="hidden" name="rewardId" value="@row.Id"/><button type="submit" class="link-action button-link" onclick="return confirm('Redeem this reward using your loyalty points?')">Redeem</button></form>}
  else{<span class="pill" title="@row.ActionHint">@row.ActionHint</span>}}

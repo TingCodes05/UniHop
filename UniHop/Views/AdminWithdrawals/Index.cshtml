@@ -1,0 +1,35 @@
+@model List<UniHop.Models.WalletWithdrawal>
+@{
+    ViewData["Title"] = "Withdrawal Management";
+}
+<div class="section-head"><div><div class="eyebrow blue">ADMIN · FINANCE</div><h1>Withdrawal Management</h1><p>Review drivers' internal withdrawal requests and record manual bank transfers.</p></div></div>
+<div class="alert warning">Project-only manual withdrawal tracking. Approving a request does not transfer any money. Mark Transferred only after an actual external bank transfer has been independently completed.</div>
+<div class="panel form-panel">
+  <h2>Withdrawal requests (@Model.Count)</h2>
+  <div style="overflow-x:auto"><table class="data-table" style="width:100%">
+    <thead><tr><th>ID</th><th>Driver</th><th>Amount</th><th>Bank destination</th><th>Requested</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>
+    @foreach (var w in Model)
+    {
+      <tr>
+        <td>W-@w.Id</td><td>@w.DriverName</td><td>RM @w.Amount.ToString("0.00")</td>
+        <td>@w.BankName · @w.AccountName · ****@w.AccountLast4</td>
+        <td>@w.RequestedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td><td>@w.Status</td>
+        <td>
+          @if(w.Status == "Pending")
+          {
+            <form method="post" asp-controller="AdminWithdrawals" asp-action="Update" style="display:inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@w.Id"/><input type="hidden" name="action" value="Approve"/><button type="submit" class="btn primary">Approve</button></form>
+            <form method="post" asp-controller="AdminWithdrawals" asp-action="Update" style="display:inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@w.Id"/><input type="hidden" name="action" value="Reject"/><button type="submit" class="btn subtle">Reject</button></form>
+          }
+          else if(w.Status == "Approved")
+          {
+            <form method="post" asp-controller="AdminWithdrawals" asp-action="Update">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@w.Id"/><input type="hidden" name="action" value="MarkTransferred"/><input name="note" maxlength="200" required placeholder="Manual bank transfer reference" aria-label="Bank transfer reference"/><button class="btn primary" type="submit">Mark Transferred</button></form>
+          }
+          else { <span>@w.Note</span> }
+        </td>
+      </tr>
+    }
+    @if(Model.Count == 0) { <tr><td colspan="7">No withdrawal requests yet.</td></tr> }
+    </tbody>
+  </table></div>
+</div>
