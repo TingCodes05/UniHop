@@ -25,6 +25,9 @@ public class PointsExpiryController(UniHopDb db) : Controller
 
         var cancellationToken = HttpContext.RequestAborted;
 
+        // The global PointsExpiryFilter synchronizes the user's points
+        // before this action executes.
+
         var user = await db.Users
             .AsNoTracking()
             .FirstOrDefaultAsync(
@@ -39,6 +42,8 @@ public class PointsExpiryController(UniHopDb db) : Controller
         var thirtyDaysLater = utcNow.AddDays(30);
         var today = DateTime.Today;
 
+        // Retrieve the user's positive points batches that still
+        // contain unused points.
         var ledger = await db.PointsLedger
             .AsNoTracking()
             .Where(p =>
@@ -48,20 +53,29 @@ public class PointsExpiryController(UniHopDb db) : Controller
                 p.ExpiresAt.HasValue)
             .ToListAsync(cancellationToken);
 
+        // Keep only points batches that have not expired.
         var activeBatches = ledger
             .Where(p => p.ExpiresAt!.Value > utcNow)
             .OrderBy(p => p.ExpiresAt)
             .ThenBy(p => p.Id)
             .ToList();
 
+        // Calculate the total remaining points expiring
+        // within the next 7 days.
         var expiringIn7Days = activeBatches
             .Where(p => p.ExpiresAt!.Value <= sevenDaysLater)
             .Sum(p => p.RemainingPoints);
 
+        // Calculate the total remaining points expiring
+        // within the next 30 days.
+        // This includes points expiring within the next 7 days.
         var expiringIn30Days = activeBatches
             .Where(p => p.ExpiresAt!.Value <= thirtyDaysLater)
             .Sum(p => p.RemainingPoints);
 
+        // Count rewards that the current passenger can redeem.
+        // A reward must be active, available in stock,
+        // not expired and affordable using the current points balance.
         var eligibleRewardItems = await db.Rewards
             .AsNoTracking()
             .CountAsync(
@@ -72,6 +86,7 @@ public class PointsExpiryController(UniHopDb db) : Controller
                     reward.PointsRequired <= user.Points,
                 cancellationToken);
 
+        // Prepare the detailed points expiry schedule.
         var rows = activeBatches
             .Select(p =>
             {
@@ -94,6 +109,7 @@ public class PointsExpiryController(UniHopDb db) : Controller
             .ThenBy(p => p.LedgerId)
             .ToList();
 
+        // Build the ViewModel for the Points Expiry Alerts page.
         var model = new PointsExpiryVm
         {
             AvailablePoints = user.Points,
