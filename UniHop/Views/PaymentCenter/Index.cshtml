@@ -2,7 +2,7 @@
 <link rel="stylesheet" href="~/css/payment-center.css" asp-append-version="true" />
 <div class="pc-shell">
   <header class="pc-heading"><div><div class="pc-eyebrow">UNIHOP · COST SHARING</div><h1>Payment Center</h1><p class="pc-muted">Track local payment records for your campus journeys.</p></div><a href="/m/payments" class="pc-primary">Manage payment records</a></header>
-  <div class="pc-notice"><strong>Demo payment system:</strong> This page displays database records only. No money is collected, held, or transferred by UniHop.</div>
+  <div class="pc-notice"><strong>Payment records:</strong> This page tracks payment confirmations recorded by UniHop. Online bank collection and automatic payouts are not connected; verify actual transfers separately.</div>
   @{
       var paid = Model.Records.Where(x=>x.Status=="Paid").ToList();
       var pending = Model.Records.Where(x=>x.Status=="Pending").ToList();

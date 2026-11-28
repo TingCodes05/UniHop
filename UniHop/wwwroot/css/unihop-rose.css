@@ -1,0 +1,46 @@
+/* UniHop Rose · non-destructive theme layer (loads after site.css).
+   Maintains current geometry and logo sizing; no changes to backend logic. */
+:root{
+ --navy:#754657;--navy2:#87576b;--blue:#c65e87;--accent:#d57599;
+ --pale:#fff8fb;--paper:#fff;--border:#f1dee5;--muted:#8d7782;
+ --text:#513e48;--cyan:#f9c7d8;--shadow:0 12px 32px rgba(130,67,97,.075)
+}
+body{background:#fff8fb;color:var(--text)}
+h1,h2,h3,h4{color:#573b4b}p,small{color:var(--muted)}
+.sidebar{background:linear-gradient(178deg,#885366 0%,#70465b 56%,#604058 100%);color:#fff1f5;box-shadow:6px 0 26px rgba(76,40,57,.12)}
+.sidebar-label{color:#ebbfce}.nav-links>a{color:#f7e3eb}
+.nav-links>a>span{color:#f7c4d6}.nav-links>a:hover{background:rgba(255,255,255,.14);color:white}
+.nav-links>a.active{background:linear-gradient(100deg,#eea5bd,#d980a0);box-shadow:0 5px 15px rgba(65,32,48,.15);color:#512c42}
+.nav-links>a.active>span{color:#512c42}
+.sidebar-bottom{border-top-color:#a16c82}.sidebar-me b{color:#fff}.logout-btn{color:#fbe3eb}
+.sidebar-avatar,.topbar-avatar{background:linear-gradient(135deg,#e7a3bd,#c9678f);color:#fff}
+.topbar{background:#fffdfd;border-bottom-color:#f1e2e8}
+.crumb{color:#796170}.crumb-divider{color:#e9cbd5}
+.hero{background:linear-gradient(118deg,#85566b 0%,#b56e8b 58%,#e2a2ba 100%);box-shadow:0 17px 36px rgba(135,69,96,.13)}
+.hero h1,.hero h2,.hero h3,.hero p{color:#fff}.hero-art{background:radial-gradient(ellipse at 35% 50%,#edb6cb 0%,transparent 69%)}
+.hero .eyebrow,.auth-eyebrow{color:#ffe6ef}
+.btn.primary,.primary,.pc-primary{background:linear-gradient(125deg,#cd6c94,#b75b82)!important;border-color:#b75b82!important;color:#fff!important;box-shadow:0 5px 14px rgba(170,74,115,.17)}
+.btn.primary:hover,.primary:hover{filter:brightness(.97)}
+.btn.subtle,.subtle{background:#fff0f5;border-color:#f0d7e2;color:#a45374}
+.panel,.stat-card,.browse-card{background:#fff;border-color:#f2e1e7;box-shadow:var(--shadow)}
+.stat-icon,.quick-icon.blue,.quick-icon.cyan{background:#fff0f5!important;color:#b75b82!important}
+.quick-icon.peach,.quick-icon.violet{background:#fae5ed!important;color:#9d5c78!important}
+.highlight-bar{background:linear-gradient(95deg,#fff0f5,#fffbfc);border-color:#f2dce5}
+.pill{background:#fff0f5;color:#a75a78}
+.eyebrow.blue,.eyebrow,.text-link,.link-action,.auth-other a,.password-toggle{color:#b96186}
+.form-group input,.form-group select,.form-group textarea,.table-search,.table-page-size,input:not([type="checkbox"]):not([type="radio"]),select,textarea{border-color:#ebd6e0}
+input:focus,select:focus,textarea:focus,.table-search:focus{outline-color:#d782a1!important;border-color:#d782a1!important;box-shadow:0 0 0 3px rgba(215,130,161,.12)}
+.data-table thead,.table-sort{background:#fff5f8;color:#7f4d63}
+.data-table tbody tr:hover{background:#fffbfc}
+.auth-left{background:linear-gradient(145deg,#8c536b 0%,#b87792 72%,#dea1b9 100%)}
+.auth-left .auth-mark h1,.auth-left .auth-mark h1 em{color:#fff}.auth-left .auth-mark p{color:#ffe9f0}.auth-foot{color:#ffe6ee}
+.auth-right{background:#fffafd}.auth-logo-card{box-shadow:0 12px 32px rgba(84,40,64,.13)}
+/* Keep the restored logo dimensions intact. */
+.sidebar-logo{max-width:205px;height:96px;object-fit:contain}
+.auth-logo-card{max-width:100%;overflow:hidden}.auth-logo{max-width:100%;max-height:100%;object-fit:contain}
+/* Secondary payment-center CSS supplies blue defaults; override visually only. */
+.pc-shell{color:#513e48}.pc-heading h1,.pc-heading h2,.pc-receipt h1{color:#583b4c}
+.pc-panel,.pc-metric{border-color:#f2dee7!important;box-shadow:var(--shadow)}
+.pc-eyebrow,.pc-link{color:#bd6589!important}.pc-table thead{background:#fff5f8!important}
+.pc-status{border-radius:30px}.pc-notice{border-color:#ebdce3!important;background:#fff5f9!important;color:#7b5365!important}
+@media(max-width:850px){.sidebar{box-shadow:10px 0 30px rgba(80,35,54,.18)}}

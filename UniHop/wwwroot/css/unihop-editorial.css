@@ -1,0 +1,80 @@
+/* UniHop editorial dashboard: intentionally restrained, practical hierarchy. */
+:root[data-theme="light"] { --uh-background:#f7f7f8; --uh-surface:#fff; --uh-border:#e5e4e7; --uh-ink:#2c2a30; --uh-muted:#77717d; --uh-rose:#ab527a; --uh-tint:#f8eef2; }
+:root[data-theme="dark"] { --uh-background:#17171b; --uh-surface:#24242a; --uh-border:#403b43; --uh-ink:#f2edf1; --uh-muted:#b4abb8; --uh-rose:#df92b0; --uh-tint:#382a35; }
+/* Register: widen content and let the document scroll naturally. */
+.guest-layout .auth-wrap:has(.register-panel) { grid-template-columns:minmax(310px,37%) minmax(0,63%); min-height:100vh; }
+.guest-layout .auth-wrap:has(.register-panel) .auth-left { padding:45px clamp(24px,4vw,65px); }
+.guest-layout .auth-wrap:has(.register-panel) .auth-right { padding:64px clamp(28px,5vw,90px); align-items:flex-start; }
+.guest-layout .auth-wrap:has(.register-panel) .auth-panel.register-panel { max-width:760px; width:100%; max-height:none; overflow:visible; padding:0; margin:0 auto; }
+.guest-layout .auth-wrap:has(.register-panel) .register-panel .form-row { display:flex; gap:18px; }
+.guest-layout .auth-wrap:has(.register-panel) .register-panel .form-row > * { min-width:0; flex:1; }
+.guest-layout .auth-wrap:has(.register-panel) .account-role-options { gap:13px; }
+.guest-layout .auth-wrap:has(.register-panel) .auth-right h2 { font-size:32px; }
+
+/* UniHop studio refresh: restrained visual system, no generic promo hero. */
+:root[data-theme="light"] {--uh-background:#f6f7f9;--uh-surface:#fff;--uh-border:#e4e7ec;--uh-ink:#202936;--uh-muted:#667487;--uh-rose:#aa5779;--uh-tint:#faf0f4;--uh-green:#146b66;}
+:root[data-theme="dark"] {--uh-background:#171a21;--uh-surface:#252a34;--uh-border:#39414e;--uh-ink:#edf0f4;--uh-muted:#aab5c2;--uh-rose:#e29db9;--uh-tint:#382a35;--uh-green:#6fc7b9;}
+.uh-dashboard { color:var(--uh-ink); max-width:1440px; margin:0 auto; font-size:14px; }
+.uh-dashboard * {box-sizing:border-box;}
+.uh-dashboard a {text-decoration:none;}
+.uh-dashboard-head {display:flex; justify-content:space-between; align-items:flex-end; gap:22px; padding:4px 0 23px; border-bottom:1px solid var(--uh-border);}
+.uh-kicker {font-size:10px; font-weight:750; letter-spacing:1.35px; text-transform:uppercase; color:var(--uh-rose);}
+.uh-dashboard-head h1 {color:var(--uh-ink); font-size:31px; letter-spacing:-.8px; line-height:1.15; margin:9px 0 10px; font-weight:730;}
+.uh-dashboard-head p {color:var(--uh-muted); margin:0; font-size:13px;}
+.uh-head-actions {display:flex; gap:9px; flex-shrink:0; align-items:center;}
+.uh-action {display:inline-flex; align-items:center; justify-content:center; min-height:39px; padding:10px 17px; border-radius:7px; font-size:12px; font-weight:750; border:1px solid var(--uh-border); color:var(--uh-ink)!important; background:var(--uh-surface); white-space:nowrap; }
+.uh-action-primary {color:#fff!important; background:#a94f77; border-color:#a94f77;}
+.uh-action-primary:hover {background:#8d3c60;}
+.uh-overview {background:var(--uh-surface); border:1px solid var(--uh-border); border-radius:10px; margin:21px 0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr));}
+.uh-stat {padding:19px 23px; border-right:1px solid var(--uh-border); min-width:0;}
+.uh-stat:last-child {border-right:0;}
+.uh-stat-label {color:var(--uh-muted);font-size:12px; font-weight:600;}
+.uh-stat-main {display:flex; gap:13px; align-items:baseline; margin-top:9px;}
+.uh-stat-main strong {font-size:30px; line-height:1; letter-spacing:-.8px; color:var(--uh-ink);font-variant-numeric:tabular-nums;}
+.uh-stat-main small {font-size:11px; color:var(--uh-muted);}
+.uh-main-grid {display:grid; grid-template-columns:minmax(0,1.7fr) minmax(285px,.8fr); gap:19px; align-items:start;}
+.uh-block {background:var(--uh-surface); border:1px solid var(--uh-border); border-radius:10px; min-width:0; overflow:hidden;}
+.uh-block-header {padding:19px 22px 16px; display:flex; justify-content:space-between; align-items:center; gap:15px; border-bottom:1px solid var(--uh-border);}
+.uh-block-header h2 {font-size:17px; font-weight:720; line-height:1.3; margin:0; color:var(--uh-ink); letter-spacing:-.2px;}
+.uh-block-header small {display:block; color:var(--uh-muted); margin-top:5px; font-size:11px;}
+.uh-link {color:var(--uh-rose)!important; font-weight:750; font-size:12px; white-space:nowrap;}
+.uh-ride-line {display:grid; grid-template-columns:minmax(0,1fr) 115px; align-items:center; gap:16px; padding:19px 22px; border-bottom:1px solid var(--uh-border);}
+.uh-ride-line:last-child {border-bottom:0;}
+.uh-ride-path {position:relative;display:grid; grid-template-columns:16px minmax(0,1fr); column-gap:9px; row-gap:7px;}
+.uh-route-circle {width:9px;height:9px;align-self:center;border:2px solid var(--uh-green);border-radius:50%;}
+.uh-route-circle.end {border-color:var(--uh-rose);}
+.uh-route-from,.uh-route-to {font-size:13px;font-weight:650;overflow-wrap:anywhere;color:var(--uh-ink);line-height:1.45;}
+.uh-ride-detail {font-size:11px; color:var(--uh-muted); margin:9px 0 0 25px;}
+.uh-ride-fare {text-align:right;font-size:16px;font-weight:750;color:var(--uh-ink);}
+.uh-ride-fare small {display:block;font-weight:500;color:var(--uh-muted);font-size:11px;margin-top:5px;}
+.uh-no-rides {padding:46px 24px; min-height:190px; display:flex; flex-direction:column; justify-content:center; align-items:flex-start;}
+.uh-no-rides strong {color:var(--uh-ink);font-size:15px;}
+.uh-no-rides p {margin:8px 0 15px; font-size:12px; line-height:1.6; color:var(--uh-muted);max-width:375px;}
+.uh-task-link {display:flex;gap:16px;justify-content:space-between;align-items:center; padding:17px 21px;border-bottom:1px solid var(--uh-border);color:var(--uh-ink)!important;}
+.uh-task-link:last-child{border-bottom:0;}
+.uh-task-link:hover {background:var(--uh-tint);}
+.uh-task-link strong {display:block;font-size:12px;font-weight:720;}
+.uh-task-link small {display:block;font-size:11px;color:var(--uh-muted);margin-top:5px;line-height:1.5;}
+.uh-task-link i {font-style:normal;color:var(--uh-rose);font-size:18px;}
+.uh-notice {margin-bottom:18px;padding:14px 18px; border-left:3px solid var(--uh-rose); background:var(--uh-tint);border-radius:4px;display:flex;align-items:center;justify-content:space-between;gap:14px;}
+.uh-notice strong {display:block;color:var(--uh-ink);font-size:12px;}
+.uh-notice p {margin:4px 0 0;font-size:11px;color:var(--uh-muted);}
+/* Ride discovery -- familiar search and marketplace cards, scoped to page. */
+.uh-explore .section-head {margin-bottom:17px;}
+.uh-explore .section-head h1 {font-size:30px;letter-spacing:-.75px;}
+.uh-explore .booking-progress {margin-bottom:19px;}
+.uh-explore .search-box {background:var(--uh-surface);border:1px solid var(--uh-border);border-radius:10px;padding:19px;box-shadow:none;}
+.uh-explore .search-box label {color:var(--uh-muted);font-size:11px;font-weight:750;text-transform:uppercase;letter-spacing:.6px;}
+.uh-explore .search-box input {border-radius:6px;}
+.uh-explore .campus-ride-list {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;}
+.uh-explore .campus-ride-card {border:1px solid var(--uh-border);background:var(--uh-surface);border-radius:10px;box-shadow:none;padding:0;min-width:0;overflow:hidden;}
+.uh-explore .campus-ride-main {display:grid;grid-template-columns:95px minmax(0,1fr);gap:13px;padding:20px;}
+.uh-explore .campus-ride-date {font-size:13px;}
+.uh-explore .campus-ride-route strong {overflow-wrap:anywhere;}
+.uh-explore .campus-ride-price {grid-column:1/-1;text-align:left;}
+.uh-explore .campus-ride-price strong {font-size:18px;color:var(--uh-green);}
+.uh-explore .campus-ride-meta {padding:14px 19px;display:flex;gap:9px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--uh-border);}
+.uh-explore .campus-ride-meta .btn {margin-left:auto;}
+.uh-explore .highlight-bar {background:var(--uh-tint);border:1px solid var(--uh-border);border-radius:8px;}
+@media(max-width:1140px){.uh-overview{grid-template-columns:repeat(2,1fr)}.uh-stat:nth-child(2){border-right:0}.uh-stat:nth-child(-n+2){border-bottom:1px solid var(--uh-border)}.uh-main-grid{grid-template-columns:1fr}.uh-explore .campus-ride-list{grid-template-columns:1fr}}
+@media(max-width:700px){.uh-dashboard-head{align-items:flex-start;flex-direction:column}.uh-overview{grid-template-columns:repeat(2,1fr)}.uh-stat{padding:17px}.uh-stat-main strong{font-size:25px}.uh-main-grid{gap:12px}.uh-ride-line{padding:16px;grid-template-columns:minmax(0,1fr) 95px}.uh-explore .campus-ride-main{grid-template-columns:1fr}.uh-head-actions{flex-wrap:wrap}}

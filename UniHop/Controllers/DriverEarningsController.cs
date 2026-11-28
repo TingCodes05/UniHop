@@ -9,7 +9,7 @@ using UniHop.Services;
 
 namespace UniHop.Controllers;
 
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Driver")]
 public class DriverEarningsController(UniHopDb db) : Controller
 {
     private int CurrentDriverId => int.TryParse(
@@ -53,12 +53,7 @@ public class DriverEarningsController(UniHopDb db) : Controller
     public IActionResult Index(int? year, int? month)
     {
         var period = ResolvePeriod(year, month);
-        if (!User.IsInRole("Driver") && !User.IsInRole("Admin")))
-            return Forbid();
-        
-        var all = PaidCompletedRecords(
-            User.IsInRole("Admin") ? null : CurrentDriverId
-        );
+        var all = PaidCompletedRecords();
         var monthly = all.Where(x => x.RecordedAt.Year == period.year &&
                                      x.RecordedAt.Month == period.month).ToList();
         return View(new DriverEarningsVm
@@ -76,7 +71,7 @@ public class DriverEarningsController(UniHopDb db) : Controller
     public IActionResult Export(int? year, int? month)
     {
         var period = ResolvePeriod(year, month);
-        var rows = PaidCompletedRecords(null)
+        var rows = PaidCompletedRecords()
             .Where(x => x.RecordedAt.Year == period.year && x.RecordedAt.Month == period.month);
         static string Csv(string text) => "\"" + text.Replace("\"", "\"\"") + "\"";
         var lines = new List<string> { "PaymentId,BookingId,RideId,Route,GrossFareRM,UniHopCommissionRM_10Percent,DriverShareRM_90Percent,PaymentRecordedDate" };

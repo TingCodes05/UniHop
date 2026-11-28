@@ -288,30 +288,14 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     ))
     .ToList();
     public ModuleFormVm Form(string mod,int? id,int uid,string role,bool readOnly=false,int? selectedRideId=null)
-        // Custom form titles for Vehicle Management.
-    if (mod == "vehicles" && !id.HasValue && !readOnly)
-    {
-        m.Title = "Add New Vehicle";
-    }
-
-    // Custom form titles for Driver Ride Offers.
-    if (mod == "rides" && role == "Driver")
-    {
-        if (readOnly)
-        {
-            m.Title = "View Rides";
-        }
-        else if (id.HasValue)
-        {
-            m.Title = "Edit Ride Offer";
-        }
-        else
-        {
-            m.Title = "Create New Ride Offer";
-        }
-    }
     {
         var m=new ModuleFormVm{Slug=mod,Id=id,Title=(readOnly?"View ":id.HasValue?"Edit ":"Create ")+Title(mod),Readonly=readOnly};
+
+        // Adjust titles after constructing the form model.
+        if (mod == "vehicles" && !id.HasValue && !readOnly)
+            m.Title = "Add New Vehicle";
+        if (mod == "rides" && role == "Driver")
+            m.Title = readOnly ? "View Rides" : id.HasValue ? "Edit Ride Offer" : "Create New Ride Offer";
         switch(mod)
         {
             case "users":
@@ -410,7 +394,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     private static decimal Amount(IFormCollection f,string key)=>decimal.TryParse(Get(f,key),NumberStyles.Number,CultureInfo.InvariantCulture,out var d)?d:-1;
     private static DateTime When(IFormCollection f,string key)=>DateTime.TryParse(Get(f,key),CultureInfo.InvariantCulture,DateTimeStyles.None,out var t)?t:DateTime.MinValue;
     private static void Need(string x,string label){if(string.IsNullOrWhiteSpace(x))throw new InvalidOperationException(label+" is required.");}
-    private static void Check(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);
+    private static void Check(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);}
+
     private async Task SaveVehicleProofAsync(
         int driverId,
         int vehicleId,
@@ -470,7 +455,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             existing.UploadedAt = DateTime.UtcNow;
         }
     }
-private static string NormalEmail(string email)=>email.ToLowerInvariant();
+    private static string NormalEmail(string email)=>email.ToLowerInvariant();
     private static string NewCode()=>"UH"+Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 
     public async Task<(bool ok,string message)> Save(string mod,int? id,IFormCollection f,int uid,string role)

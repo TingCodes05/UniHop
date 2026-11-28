@@ -1,0 +1,113 @@
+/* UniHop Product System 2026 — visual-only enhancement.
+   Keep all existing Workspace, Driver Tools, Student Safety, Admin nav links intact.
+   Must load AFTER site.css, unihop-rose.css, unihop-refined.css and unihop-editorial.css.
+*/
+:root, :root[data-theme="light"] {
+ --ux-bg:#f5f6f8; --ux-card:#fff; --ux-card2:#fbfbfc; --ux-text:#212b35;
+ --ux-sub:#657181; --ux-border:#dfe5e9; --ux-accent:#af5f80; --ux-accent-hover:#964567;
+ --ux-accent-soft:#f7edf1; --ux-navy:#242e3d; --ux-success:#0d806b;
+ --ux-elev:0 5px 20px rgba(24,35,53,.035);
+ --navy:var(--ux-navy);--navy2:#354354;--blue:var(--ux-accent);--accent:var(--ux-accent);
+ --pale:var(--ux-bg);--paper:var(--ux-card);--border:var(--ux-border);--muted:var(--ux-sub);--text:var(--ux-text);
+ --ui-background:var(--ux-bg);--ui-card:var(--ux-card);--ui-text:var(--ux-text);
+ --ui-border:var(--ux-border);--ui-muted:var(--ux-sub);--ui-accent:var(--ux-accent);
+ --uh-background:var(--ux-bg);--uh-surface:var(--ux-card);--uh-border:var(--ux-border);
+ --uh-ink:var(--ux-text);--uh-muted:var(--ux-sub);--uh-rose:var(--ux-accent);
+}
+:root[data-theme="dark"] {
+ --ux-bg:#181d25; --ux-card:#232b36; --ux-card2:#293342; --ux-text:#ecf0f5;
+ --ux-sub:#aebac8; --ux-border:#3b4859; --ux-accent:#e59cba; --ux-accent-hover:#eeacc6;
+ --ux-accent-soft:#40313f; --ux-navy:#131b26; --ux-success:#70d3b7;
+ --ux-elev:none;
+ --navy:var(--ux-navy);--navy2:#202d3b;--blue:var(--ux-accent);--accent:var(--ux-accent);
+ --pale:var(--ux-bg);--paper:var(--ux-card);--border:var(--ux-border);--muted:var(--ux-sub);--text:var(--ux-text);
+ --ui-background:var(--ux-bg);--ui-card:var(--ux-card);--ui-text:var(--ux-text);
+ --ui-border:var(--ux-border);--ui-muted:var(--ux-sub);--ui-accent:var(--ux-accent);
+ --uh-background:var(--ux-bg);--uh-surface:var(--ux-card);--uh-border:var(--ux-border);
+ --uh-ink:var(--ux-text);--uh-muted:var(--ux-sub);--uh-rose:var(--ux-accent);
+ color-scheme:dark;
+}
+/* PRODUCT TYPOGRAPHY: same scale across student, driver and admin. */
+body {background:var(--ux-bg);color:var(--ux-text);font-family:'DM Sans',Arial,sans-serif;}
+h1,h2,h3,h4{color:var(--ux-text);font-family:'Manrope','DM Sans',sans-serif;letter-spacing:-.035em;}
+p,small,.muted,.subtitle{color:var(--ux-sub)}
+a,button,input,select,textarea {transition:background-color .15s,border-color .15s,color .15s,box-shadow .15s;}
+a:focus-visible,button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid #d995b0;outline-offset:2px}
+/* Preserve navigation structure, its roles and links; only surface colors updated. */
+.sidebar{background:var(--ux-navy);box-shadow:none;border-right:1px solid rgba(255,255,255,.07)}
+.nav-links>a{border-radius:7px;font-weight:600}.nav-links>a.active{background:var(--ux-accent)!important;box-shadow:none!important;color:#fff!important}
+.nav-links>a:hover:not(.active){background:rgba(255,255,255,.09)}
+.sidebar-label{color:#c0b1bf}.sidebar-bottom{border-color:rgba(255,255,255,.11)}
+.topbar{background:var(--ux-card);border-bottom:1px solid var(--ux-border);box-shadow:none}
+.topbar .crumb{color:var(--ux-sub)}.content-shell{background:var(--ux-bg)}
+.page-wrap{width:100%;max-width:1600px;padding:30px clamp(20px,3vw,52px) 52px}
+.site-footer{border-color:var(--ux-border);color:var(--ux-sub)}
+/* Clear hierarchy and a compact, deliberately designed management system. */
+.section-head{margin:12px 0 24px;align-items:flex-end;gap:22px}
+.section-head h1{font-size:clamp(25px,2.2vw,34px);line-height:1.18;font-weight:800;margin:7px 0 9px}
+.section-head p{font-size:13px;margin:0;max-width:690px}
+.eyebrow,.eyebrow.blue,.uh-kicker,.uh-eyebrow,.overview-kicker{color:var(--ux-accent)!important;letter-spacing:1.25px;font-size:10px;font-weight:800}
+.panel,.stat-card,.form-panel,.booking-trip-summary,.checkout-price-panel,.booking-summary,.table-panel,.record-card,
+.uh-metrics,.uh-ledger,.uh-report,.uh-dashboard-card,.uh-panel,.uh-activity,.driver-review-card,
+.campus-ride-card,.campus-ride-main,.wallet-card{background:var(--ux-card);border:1px solid var(--ux-border);box-shadow:var(--ux-elev);border-radius:12px;color:var(--ux-text)}
+.panel-head,.section-panel-head{border-color:var(--ux-border)}
+.stat-card{min-height:118px;padding:22px;border-radius:10px;box-shadow:none}
+.stat-card strong{color:var(--ux-text);font-size:25px;line-height:1.15;letter-spacing:-.8px}
+.stat-card span,.stat-card small{color:var(--ux-sub)}
+.stat-icon,.quick-icon{background:var(--ux-accent-soft);color:var(--ux-accent);box-shadow:none;border-radius:9px}
+.stat-grid{gap:12px}.stat-grid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.highlight-bar{background:var(--ux-card2);border:1px solid var(--ux-border);border-left:3px solid var(--ux-accent);border-radius:9px;box-shadow:none;padding:17px 22px}
+.highlight-bar strong{color:var(--ux-text)}.highlight-bar span{color:var(--ux-sub)}
+.btn,.btn.primary,.btn.subtle,.uh-primary-action,button[type="submit"]{border-radius:8px;box-shadow:none;font-weight:700;letter-spacing:0}
+.btn.primary,.uh-primary-action{background:var(--ux-accent);color:#fff!important;border-color:var(--ux-accent)}
+.btn.primary:hover,.uh-primary-action:hover{background:var(--ux-accent-hover)}
+.btn.subtle{background:var(--ux-card);border:1px solid var(--ux-border);color:var(--ux-text)}
+.btn.subtle:hover{background:var(--ux-accent-soft);color:var(--ux-text)}
+/* Search, data tables and pagination remain fully functional. */
+.table-tools,.filter-controls{gap:10px}
+.table-search,.table-search input,.search-box input,.form-group input,.form-group select,.form-group textarea,
+input:not([type="checkbox"]):not([type="radio"]):not([type="file"]), select,textarea{
+ background:var(--ux-card);color:var(--ux-text);border-color:var(--ux-border);border-radius:8px;box-shadow:none;
+}
+input::placeholder,textarea::placeholder{color:var(--ux-sub);opacity:.78}
+.data-table{white-space:normal;table-layout:auto}
+.data-table th,.data-table thead th{background:var(--ux-card2);color:var(--ux-sub);letter-spacing:.025em;font-size:11px;font-weight:800;border-color:var(--ux-border)}
+.data-table td{background:var(--ux-card);color:var(--ux-text);border-color:var(--ux-border);vertical-align:middle}
+.data-table tbody tr:hover td{background:var(--ux-card2)}
+.data-table td:first-child{font-weight:700}
+.table-pager,.table-foot{border-color:var(--ux-border);color:var(--ux-sub)}
+.table-pager button,.table-tools select{border-radius:7px}
+.row-actions a,.link-action{color:var(--ux-accent)}
+/* Booking and carpool listing: route and driver information before decoration. */
+.booking-trip-summary,.checkout-price-panel{padding:23px 27px;margin-bottom:19px}
+.booking-trip-heading,.booking-trip-meta{border-color:var(--ux-border)}
+.booking-trip-heading h2{font-size:23px;line-height:1.35}
+.campus-ride-price strong,.ride-price strong,.browse-fare strong{color:var(--ux-accent)}
+.booking-tag,.booking-progress span{border-radius:6px}
+.booking-progress .current{background:var(--ux-accent-soft);color:var(--ux-accent);border-color:var(--ux-accent)}
+.campus-ride-list{gap:12px}.campus-ride-card,.browse-card{background:var(--ux-card);border:1px solid var(--ux-border);border-radius:11px;box-shadow:none}
+.campus-ride-card:hover,.browse-card:hover{border-color:var(--ux-accent)}
+.campus-ride-meta,.browse-route,.campus-ride-date{color:var(--ux-sub)}
+/* Auth: more space for actual registration, one scrolling page. */
+.guest-layout .auth-wrap:has(.register-panel){grid-template-columns:minmax(280px,34%) minmax(0,66%);min-height:100vh}
+.guest-layout .auth-wrap:has(.register-panel) .auth-right{padding:64px clamp(25px,5vw,80px);align-items:flex-start;overflow:visible}
+.guest-layout .auth-wrap:has(.register-panel) .auth-panel.register-panel{max-height:none;overflow:visible;max-width:810px;margin:0 auto;width:100%}
+.guest-layout .auth-wrap:has(.register-panel) .auth-left{padding:44px clamp(25px,3vw,50px)}
+.guest-layout .auth-wrap:has(.register-panel) .form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.account-role-card{border-color:var(--ux-border);background:var(--ux-card);border-radius:9px}
+.account-role-card:has(input:checked){border-color:var(--ux-accent);background:var(--ux-accent-soft)}
+/* Modest shadow, no floating AI-template tile explosion. */
+.quick-grid{gap:10px}.quick-grid a,.quick-grid>div{border-radius:9px;box-shadow:none}
+.alert,.notice,.info-note{border-radius:8px;box-shadow:none}
+/* Dark: ensure original blue/white inline-looking components remain readable. */
+:root[data-theme="dark"] .panel,:root[data-theme="dark"] .stat-card,:root[data-theme="dark"] .form-panel,
+:root[data-theme="dark"] .booking-trip-summary,:root[data-theme="dark"] .checkout-price-panel,
+:root[data-theme="dark"] .highlight-bar,:root[data-theme="dark"] .campus-ride-card,
+:root[data-theme="dark"] .browse-card,:root[data-theme="dark"] .data-table th,:root[data-theme="dark"] .data-table td,
+:root[data-theme="dark"] .table-tools,:root[data-theme="dark"] .table-search{color:var(--ux-text)}
+:root[data-theme="dark"] .data-table thead th{background:var(--ux-card2)}
+:root[data-theme="dark"] .highlight-bar{background:var(--ux-card2)}
+:root[data-theme="dark"] .btn.subtle{background:var(--ux-card);color:var(--ux-text)}
+@media(max-width:1100px){.stat-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.page-wrap{padding:26px 24px 46px}}
+@media(max-width:760px){.section-head{align-items:flex-start;flex-direction:column}.stat-grid,.stat-grid.three{grid-template-columns:1fr}.guest-layout .auth-wrap:has(.register-panel){display:block}.guest-layout .auth-wrap:has(.register-panel) .auth-left{display:none}.guest-layout .auth-wrap:has(.register-panel) .auth-right{padding:80px 20px 35px}.guest-layout .auth-wrap:has(.register-panel) .form-row{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition-duration:0s!important}}
