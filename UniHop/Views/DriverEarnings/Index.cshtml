@@ -30,7 +30,13 @@
 </div>
 <div class="panel padded-table top-gap">
  <div class="panel-head"><h3>Monthly calculated share</h3>
- <a class="btn subtle" href="/DriverEarnings/Export?year=@Model.Year&amp;month=@Model.Month">Export CSV</a></div>
+@if (User.IsInRole("Admin"))
+{
+    <a class="btn subtle"
+       href="/DriverEarnings/Export?year=@Model.Year&amp;month=@Model.Month">
+        Export CSV
+    </a>
+}
  <div class="table-scroll"><table class="data-table">
    <thead><tr><th>Payment</th><th>Booking</th><th>Ride</th><th>Route</th><th>Gross fare</th><th>UniHop (10%)</th><th>Driver share (90%)</th><th>Recorded date</th></tr></thead>
    <tbody>

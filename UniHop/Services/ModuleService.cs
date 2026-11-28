@@ -8,7 +8,7 @@ using Microsoft.AspNetCore.Identity;
 
 namespace UniHop.Services;
 
-public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleRouteFareService fareService)
+public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleRouteFareService fareService, DriverDocumentStore driverStore)
 {
     private readonly CultureInfo culture=CultureInfo.InvariantCulture;
     public static readonly string[] Names = ["users","vehicles","rides","bookings","payments","reviews","rewards","lostfound"];
@@ -288,6 +288,28 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     ))
     .ToList();
     public ModuleFormVm Form(string mod,int? id,int uid,string role,bool readOnly=false,int? selectedRideId=null)
+        // Custom form titles for Vehicle Management.
+    if (mod == "vehicles" && !id.HasValue && !readOnly)
+    {
+        m.Title = "Add New Vehicle";
+    }
+
+    // Custom form titles for Driver Ride Offers.
+    if (mod == "rides" && role == "Driver")
+    {
+        if (readOnly)
+        {
+            m.Title = "View Rides";
+        }
+        else if (id.HasValue)
+        {
+            m.Title = "Edit Ride Offer";
+        }
+        else
+        {
+            m.Title = "Create New Ride Offer";
+        }
+    }
     {
         var m=new ModuleFormVm{Slug=mod,Id=id,Title=(readOnly?"View ":id.HasValue?"Edit ":"Create ")+Title(mod),Readonly=readOnly};
         switch(mod)
@@ -297,6 +319,19 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 m.Fields=[F("FullName","Full name",u.FullName),F("Email","Email address",u.Email,"email"),F("StudentId","Student ID",u.StudentId,req:false),F("Phone","Phone",u.Phone,req:false),Choose("Role","Account role",u.Role,"Passenger","Driver","Admin"),Choose("Status","Status",u.Status,"Active","Pending","Rejected","Suspended"),F("Password","New password",null,"password",!id.HasValue,"Leave blank when editing to keep existing password."),F("EmergencyContactName","Emergency contact name",u.EmergencyContactName,req:false),F("EmergencyContactPhone","Emergency contact number",u.EmergencyContactPhone,req:false)];break;
             case "vehicles":
                 var v=id.HasValue?db.Vehicles.Find(id.Value):new Vehicle();if(v==null)break;
+                m.VehicleOwnerId = v.OwnerId;
+
+                m.HasInsuranceProof = id.HasValue &&
+                    db.DriverDocuments.Any(x =>
+                        x.DriverId == v.OwnerId &&
+                        x.Kind == $"VehicleInsurance_{v.Id}"
+                    );
+
+                m.HasRoadTaxProof = id.HasValue &&
+                    db.DriverDocuments.Any(x =>
+                        x.DriverId == v.OwnerId &&
+                        x.Kind == $"VehicleRoadTax_{v.Id}"
+                    );
                 m.Fields=[];
                 if(role=="Admin")m.Fields.Add(Options("OwnerId","Driver",v.OwnerId>0?v.OwnerId.ToString():"",Drivers()));
                 m.Fields.AddRange([F("PlateNumber","Registration plate",v.PlateNumber),F("Make","Make",v.Make),F("Model","Model",v.Model),F("Colour","Colour",v.Colour,req:false),F("PassengerCapacity","Passenger seats",v.PassengerCapacity,"number"),F("InsuranceExpiry","Insurance expiry",DateInput(v.InsuranceExpiry),"date"),F("RoadTaxExpiry","Road tax expiry",DateInput(v.RoadTaxExpiry),"date")]);break;
@@ -375,8 +410,67 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     private static decimal Amount(IFormCollection f,string key)=>decimal.TryParse(Get(f,key),NumberStyles.Number,CultureInfo.InvariantCulture,out var d)?d:-1;
     private static DateTime When(IFormCollection f,string key)=>DateTime.TryParse(Get(f,key),CultureInfo.InvariantCulture,DateTimeStyles.None,out var t)?t:DateTime.MinValue;
     private static void Need(string x,string label){if(string.IsNullOrWhiteSpace(x))throw new InvalidOperationException(label+" is required.");}
-    private static void Check(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);}
-    private static string NormalEmail(string email)=>email.ToLowerInvariant();
+    private static void Check(bool ok,string msg){if(!ok)throw new InvalidOperationException(msg);
+    private async Task SaveVehicleProofAsync(
+        int driverId,
+        int vehicleId,
+        string documentType,
+        IFormFile? file,
+        bool required)
+    {
+        string kind = $"Vehicle{documentType}_{vehicleId}";
+
+        var existing = db.DriverDocuments.FirstOrDefault(x =>
+            x.DriverId == driverId &&
+            x.Kind == kind
+        );
+
+        if (file == null || file.Length == 0)
+        {
+            Check(
+                !required || existing != null,
+                documentType + " proof image is required."
+            );
+
+            return;
+        }
+
+        var result = await driverStore.ValidateAsync(
+            file,
+            imageOnly: true
+        );
+
+        Check(
+            result.Error == null &&
+            result.Bytes != null &&
+            result.Extension != null &&
+            result.Mime != null,
+            result.Error ?? "Invalid document image."
+        );
+
+        string key = await driverStore.SaveAsync(
+            result.Bytes!,
+            result.Extension!
+        );
+
+        if (existing == null)
+        {
+            db.DriverDocuments.Add(new DriverDocument
+            {
+                DriverId = driverId,
+                Kind = kind,
+                StorageKey = key,
+                ContentType = result.Mime!
+            });
+        }
+        else
+        {
+            existing.StorageKey = key;
+            existing.ContentType = result.Mime!;
+            existing.UploadedAt = DateTime.UtcNow;
+        }
+    }
+private static string NormalEmail(string email)=>email.ToLowerInvariant();
     private static string NewCode()=>"UH"+Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 
     public async Task<(bool ok,string message)> Save(string mod,int? id,IFormCollection f,int uid,string role)
@@ -412,8 +506,56 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     Need(v.PlateNumber,"Registration plate");Need(v.Make,"Make");Need(v.Model,"Model");
                     Check(!db.Vehicles.Any(x=>x.PlateNumber==v.PlateNumber&&x.Id!=v.Id),"Plate number already registered.");
                     v.PassengerCapacity=Int(f,"PassengerCapacity");Check(v.PassengerCapacity is >=1 and <=10,"Passenger capacity must be 1–10.");
-                    v.InsuranceExpiry=When(f,"InsuranceExpiry");v.RoadTaxExpiry=When(f,"RoadTaxExpiry");Check(v.InsuranceExpiry>DateTime.MinValue&&v.RoadTaxExpiry>DateTime.MinValue,"Enter both document expiry dates.");
-                    if(!id.HasValue)db.Vehicles.Add(v);break;
+                    v.InsuranceExpiry = When(f, "InsuranceExpiry");
+                    v.RoadTaxExpiry = When(f, "RoadTaxExpiry");
+
+                    Check(
+                        v.InsuranceExpiry > DateTime.MinValue &&
+                        v.RoadTaxExpiry > DateTime.MinValue,
+                        "Enter both document expiry dates."
+                    );
+
+                    var insuranceFile = f.Files.GetFile("InsuranceProof");
+                    var roadTaxFile = f.Files.GetFile("RoadTaxProof");
+
+                    bool isNewVehicle = !id.HasValue;
+
+                    // Use a transaction so a failed upload does not leave
+                    // a partially created vehicle record.
+                    await using var transaction =
+                        await db.Database.BeginTransactionAsync();
+
+                    if (isNewVehicle)
+                    {
+                        db.Vehicles.Add(v);
+
+                        // Save first to obtain the vehicle ID.
+                        await db.SaveChangesAsync();
+                    }
+
+                    // Save insurance proof.
+                    await SaveVehicleProofAsync(
+                        owner,
+                        v.Id,
+                        "Insurance",
+                        insuranceFile,
+                        isNewVehicle
+                    );
+
+                    // Save road tax proof.
+                    await SaveVehicleProofAsync(
+                        owner,
+                        v.Id,
+                        "RoadTax",
+                        roadTaxFile,
+                        isNewVehicle
+                    );
+
+                    await db.SaveChangesAsync();
+
+                    await transaction.CommitAsync();
+
+                    break;
                 }
                 case "rides":
                 {

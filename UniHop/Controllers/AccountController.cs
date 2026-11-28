@@ -357,7 +357,37 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     {
         if(!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var viewerId)) return Challenge();
         if(!User.IsInRole("Admin") && (viewerId!=userId || !User.IsInRole("Driver"))) return Forbid();
-        if(kind is not ("CarPhoto" or "DrivingLicence" or "Insurance" or "RoadTax")) return NotFound();
+        bool isExistingDriverDocument =
+            kind is "CarPhoto" or "DrivingLicence" or "Insurance" or "RoadTax";
+
+        bool isVehicleInsurance =
+            kind.StartsWith("VehicleInsurance_", StringComparison.Ordinal);
+
+        bool isVehicleRoadTax =
+            kind.StartsWith("VehicleRoadTax_", StringComparison.Ordinal);
+
+        if (!isExistingDriverDocument &&
+            !isVehicleInsurance &&
+            !isVehicleRoadTax)
+        {
+            return NotFound();
+        }
+
+        if (isVehicleInsurance || isVehicleRoadTax)
+        {
+            string vehicleIdText = kind[(kind.LastIndexOf('_') + 1)..];
+
+            if (!int.TryParse(vehicleIdText, out int vehicleId))
+                return NotFound();
+
+            bool vehicleBelongsToDriver = db.Vehicles.Any(v =>
+                v.Id == vehicleId &&
+                v.OwnerId == userId
+            );
+
+            if (!vehicleBelongsToDriver)
+                return NotFound();
+        }
         var doc=db.DriverDocuments.AsNoTracking().FirstOrDefault(x=>x.DriverId==userId && x.Kind==kind);
         if(doc==null || !driverStore.TryGetFile(doc.StorageKey,out string filePath)) return NotFound();
         Response.Headers["X-Content-Type-Options"]="nosniff";

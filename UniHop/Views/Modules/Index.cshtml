@@ -12,8 +12,12 @@
         }
         @if (Model.Slug == "reviews" && role == "Admin")
         {
-            <a href="/m/@Model.Slug/export" class="btn subtle">Export CSV ↓
-            </a>
+            @if (role == "Admin")
+            {
+                <a href="/m/@Model.Slug/export" class="btn subtle">
+                    Export CSV ↓
+                </a>
+            }
         }
         else if (Model.Slug != "reviews")
         {
@@ -42,8 +46,6 @@
 {<div class="highlight-bar"><div><strong>Rewards catalogue management</strong><span>Only administrators can add, edit, deactivate or remove rewards and change available stock.</span></div></div>}
 @if(Model.Slug=="rewards" && role=="Driver")
 {<div class="highlight-bar"><div><strong>Reward catalogue</strong><span>Browse the campus reward catalogue. Redemption is available to passenger accounts.</span></div></div>}
-@if(Model.Slug=="rides")
-{<div class="highlight-bar"><div><strong>Need a ride?</strong><span>Compare departure times and fare per seat.</span></div><a class="btn subtle" href="/Home/Explore">Explore journeys</a></div>}
 @if(Model.Slug=="bookings"&&role=="Driver")
 {<div class="highlight-bar"><div><strong>Passenger requests and cash payments</strong><span>Accept requests, mark boarding, then confirm cash only after personally receiving it.</span></div><a class="btn subtle" href="/m/payments">View Payment Records</a></div>}
 @if(Model.Slug=="bookings"&&role=="Passenger")

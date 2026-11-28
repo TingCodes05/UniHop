@@ -22,7 +22,7 @@ public class ModulesController(ModuleService service):Controller
     public IActionResult Export(string module)
     {
         // Only Admin can export Rating and Review records.
-        if (module == "reviews" && Role != "Admin")
+        if (Role != "Admin")
         {
             return Denied();
         }

@@ -33,7 +33,10 @@
 <div class="panel form-panel">
 @if(!string.IsNullOrWhiteSpace(Model.Error)){<div class="alert error">@Model.Error</div>}
 @if(missingOptions){<div class="alert warning">No eligible records are currently available for a required selection. <a href="@prerequisiteUrl">Open the related module</a> and create the required record first.</div>}
-<form method="post" action="@(Model.Id.HasValue?$"/m/{Model.Slug}/edit/{Model.Id}":$"/m/{Model.Slug}/create")" autocomplete="off">@Html.AntiForgeryToken()
+<form method="post"
+      enctype="multipart/form-data"
+      action="@(Model.Id.HasValue?$"/m/{Model.Slug}/edit/{Model.Id}":$"/m/{Model.Slug}/create")"
+      autocomplete="off">@Html.AntiForgeryToken()
 @if(Model.Slug=="rides" && !Model.Readonly)
 {<div class="highlight-bar" style="margin-bottom:16px"><div><strong>Google Maps route estimate</strong><span>Calculated from driving distance and traffic-aware travel time, when Google Routes API is configured. Quoted fare is divided by seats offered.</span><p id="fareQuoteResult" class="input-help"></p></div><button class="btn subtle" type="button" id="calculateRouteFare">Calculate Fare</button></div>}
 <div class="form-grid">
@@ -47,7 +50,92 @@
  @if(f.Help!=""){<small class="input-help">@f.Help</small>}
  </div>}
 </div>
-@if(!Model.Readonly){<div class="form-actions"><button type="submit" class="btn primary" disabled="@missingOptions">@(isPassengerBooking?(Model.Id.HasValue?"Save Booking Changes":"Request Booking"):(Model.Id.HasValue?"Save Changes":"Create Record"))</button><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">Back</a></div>}
+@if (Model.Readonly && Model.Slug == "vehicles" && Model.Id.HasValue)
+{
+    <div class="form-panel">
+        <h3>Vehicle Documents</h3>
+
+        @if (Model.HasInsuranceProof)
+        {
+            <p>
+                <strong>Insurance Proof:</strong>
+                <a href="/Account/DriverDocument?userId=@Model.VehicleOwnerId&kind=VehicleInsurance_@Model.Id"
+                   target="_blank">
+                    View Insurance Proof
+                </a>
+            </p>
+        }
+        else
+        {
+            <p>Insurance proof has not been uploaded.</p>
+        }
+
+        @if (Model.HasRoadTaxProof)
+        {
+            <p>
+                <strong>Road Tax Proof:</strong>
+                <a href="/Account/DriverDocument?userId=@Model.VehicleOwnerId&kind=VehicleRoadTax_@Model.Id"
+                   target="_blank">
+                    View Road Tax Proof
+                </a>
+            </p>
+        }
+        else
+        {
+            <p>Road tax proof has not been uploaded.</p>
+        }
+    </div>
+}
+@if (Model.Slug == "vehicles" && !Model.Readonly)
+{
+    <div class="form-grid">
+
+        <div class="form-group">
+            <label for="InsuranceProof">
+                Insurance Proof Image
+                @if (!Model.Id.HasValue)
+                {
+                    <span class="req">*</span>
+                }
+            </label>
+
+            <input type="file"
+                   id="InsuranceProof"
+                   name="InsuranceProof"
+                   accept=".jpg,.jpeg,.png,.webp"
+                   required="@(!Model.Id.HasValue)" />
+
+            <small class="input-help">
+                Upload the vehicle insurance document.
+                JPG, PNG or WebP. Maximum 5 MB.
+            </small>
+        </div>
+
+        <div class="form-group">
+            <label for="RoadTaxProof">
+                Road Tax Proof Image
+                @if (!Model.Id.HasValue)
+                {
+                    <span class="req">*</span>
+                }
+            </label>
+
+            <input type="file"
+                   id="RoadTaxProof"
+                   name="RoadTaxProof"
+                   accept=".jpg,.jpeg,.png,.webp"
+                   required="@(!Model.Id.HasValue)" />
+
+            <small class="input-help">
+                Upload the vehicle road tax document.
+                JPG, PNG or WebP. Maximum 5 MB.
+            </small>
+        </div>
+
+    </div>
+}
+@if(!Model.Readonly){<div class="form-actions">
+    <button type="submit" class="btn primary" disabled="@missingOptions">@(isPassengerBooking?(Model.Id.HasValue?"Save Booking Changes":"Request Booking"):(Model.Id.HasValue?"Save Changes":"Create Record"))</button><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">Back</a></div>}
 </form>
 </div>
 
