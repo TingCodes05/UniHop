@@ -7,7 +7,7 @@ using UniHop.Models;
 
 namespace UniHop.Controllers;
 
-[Authorize(Roles = "Passenger")]
+[Authorize(Roles = "Passenger")].
 public class PointsExpiryController(UniHopDb db) : Controller
 {
     private int CurrentUserId =>
