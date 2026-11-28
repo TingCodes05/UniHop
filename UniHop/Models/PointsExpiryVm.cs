@@ -6,7 +6,7 @@ namespace UniHop.Models;
 public class PointsExpiryVm
 {
     // Total loyalty points currently available for redemption.
-    public int AvailablePoints { get; set; }
+    public int AvailablePoints { get; set; }.
 
     // Total remaining points that will expire within the next 7 days.
     public int ExpiringIn7Days { get; set; }
