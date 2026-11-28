@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using UniHop.Data;
 using UniHop.Models;
 
-namespace UniHop.Services;
+namespace UniHop.Services;.
 
 /// <summary>
 /// Manages loyalty points expiration and keeps the user's points balance consistent with the points ledger.
