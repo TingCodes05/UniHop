@@ -10,7 +10,7 @@ public class PointsExpiryVm
     public bool HasUrgentExpiringPoints => ExpiringIn7Days > 0;
 }
 
-public class PointsExpiryRowVm:
+public class PointsExpiryRowVm
 {
     public int LedgerId { get; set; }
     public string Reason { get; set; } = "";
