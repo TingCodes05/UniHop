@@ -23,5 +23,18 @@
   </div>
   <div class="validation-hints">If updating your password, use 8–64 characters with uppercase, lowercase, a number and a symbol.</div>
   <div class="form-actions"><button type="submit" class="btn primary">Save Profile</button><a href="/" class="btn subtle">Cancel</a></div>
-</form></div>
-<div class="demo-note">Changing your account role or approval status requires an administrator.</div>
+ </form></div>
+ <div class="demo-note">Changing your account role or approval status requires an administrator.</div>
+ @if(Model.Role!="Admin")
+ {
+   <div class="panel delete-panel">
+     <div class="danger-symbol">!</div>
+     <h2>Delete your profile</h2>
+     <p>If your account has no trip, report, referral or points history, it and its private uploads will be permanently deleted. If records need to be retained, your account will instead be deactivated and you will be signed out. This cannot be undone.</p>
+     <form method="post" action="/Account/DeleteProfile" onsubmit="return confirm('Delete your profile? If your account has activity, it will be deactivated and its records retained.');">
+       @Html.AntiForgeryToken()
+       <button type="submit" class="btn danger-btn">Delete Profile</button>
+       <a href="/" class="btn subtle">Keep my profile</a>
+     </form>
+   </div>
+ }

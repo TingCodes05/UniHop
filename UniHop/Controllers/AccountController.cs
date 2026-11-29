@@ -11,7 +11,7 @@ using UniHop.Data;
 using UniHop.Models;
 
 namespace UniHop.Controllers;
-public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, StudentIdImageStore imageStore, DriverDocumentStore driverStore, DriverApprovalEmailService approvalEmail):Controller
+public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, StudentIdImageStore imageStore, DriverDocumentStore driverStore, DriverApprovalEmailService approvalEmail, ILogger<AccountController> logger):Controller
 {
     [HttpGet] [AllowAnonymous] public IActionResult Login(string? returnUrl=null)
     {
@@ -493,6 +493,92 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         TempData["Toast"]="Profile saved successfully.";
         return RedirectToAction(nameof(Profile));
     }
+    [Authorize] [HttpPost] [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteProfile()
+    {
+        if(!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id))
+            return RedirectToAction(nameof(Login));
+        var user=await db.Users.FindAsync(id);
+        if(user==null)
+        {
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            return RedirectToAction(nameof(Login));
+        }
+        if(user.Role=="Admin")
+        {
+            TempData["Error"]="Administrator accounts cannot delete themselves. Ask another administrator to manage this account.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        bool hasActivity=await db.RideOffers.AnyAsync(x=>x.DriverId==id) ||
+            await db.Bookings.AnyAsync(x=>x.PassengerId==id) ||
+            await db.Reviews.AnyAsync(x=>x.ReviewerId==id) ||
+            await db.LostFound.AnyAsync(x=>x.ReporterId==id) ||
+            await db.SafetyReports.AnyAsync(x=>x.ReporterId==id) ||
+            await db.SosRecords.AnyAsync(x=>x.ReporterId==id) ||
+            await db.Redemptions.AnyAsync(x=>x.UserId==id) ||
+            await db.Referrals.AnyAsync(x=>x.ReferrerId==id || x.NewUserId==id) ||
+            await db.PointsLedger.AnyAsync(x=>x.UserId==id);
+
+        if(hasActivity)
+        {
+            user.Status="Suspended";
+            try
+            {
+                await db.SaveChangesAsync();
+            }
+            catch(DbUpdateException)
+            {
+                TempData["Error"]="Unable to deactivate your account. Please try again.";
+                return RedirectToAction(nameof(Profile));
+            }
+            await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+            TempData["Toast"]="Your account has been deactivated and signed out. Existing trip and account records were retained.";
+            return RedirectToAction(nameof(Login));
+        }
+
+        var studentDocuments=await db.StudentIdDocuments.Where(x=>x.UserId==id).ToListAsync();
+        var driverDocuments=await db.DriverDocuments.Where(x=>x.DriverId==id).ToListAsync();
+        var driverApplications=await db.DriverApplications.Where(x=>x.DriverId==id).ToListAsync();
+        var vehicles=await db.Vehicles.Where(x=>x.OwnerId==id).ToListAsync();
+        try
+        {
+            await using var transaction=await db.Database.BeginTransactionAsync();
+            db.StudentIdDocuments.RemoveRange(studentDocuments);
+            db.DriverDocuments.RemoveRange(driverDocuments);
+            db.DriverApplications.RemoveRange(driverApplications);
+            db.Vehicles.RemoveRange(vehicles);
+            db.Users.Remove(user);
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+        }
+        catch(DbUpdateException)
+        {
+            TempData["Error"]="Unable to delete your account because related records still need to be retained. Please contact an administrator.";
+            return RedirectToAction(nameof(Profile));
+        }
+
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        bool uploadCleanupFailed=false;
+        foreach(var document in studentDocuments)
+        {
+            try { imageStore.DeleteIfExists(document.StorageKey); }
+            catch(IOException ex) { logger.LogError(ex,"Could not remove student ID upload {StorageKey} after account deletion",document.StorageKey); uploadCleanupFailed=true; }
+            catch(UnauthorizedAccessException ex) { logger.LogError(ex,"Could not remove student ID upload {StorageKey} after account deletion",document.StorageKey); uploadCleanupFailed=true; }
+        }
+        foreach(var document in driverDocuments)
+        {
+            try { driverStore.DeleteIfExists(document.StorageKey); }
+            catch(IOException ex) { logger.LogError(ex,"Could not remove driver upload {StorageKey} after account deletion",document.StorageKey); uploadCleanupFailed=true; }
+            catch(UnauthorizedAccessException ex) { logger.LogError(ex,"Could not remove driver upload {StorageKey} after account deletion",document.StorageKey); uploadCleanupFailed=true; }
+        }
+        if(uploadCleanupFailed)
+            TempData["Error"]="Your account was deleted, but one or more private uploads could not be removed. Please contact an administrator.";
+        else
+            TempData["Toast"]="Your profile and account were permanently deleted.";
+        return RedirectToAction(nameof(Login));
+    }
+
     [Authorize] [HttpPost] [ValidateAntiForgeryToken] public async Task<IActionResult> Logout()
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);return RedirectToAction(nameof(Login));

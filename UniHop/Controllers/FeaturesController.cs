@@ -14,13 +14,24 @@ public class FeaturesController(UniHopDb db):Controller
     public IActionResult ExpiryAlerts()
     {
         if(Role is not ("Driver" or "Admin"))return RedirectToAction("Denied","Home");
-        var licenceDates=db.DriverApplications.AsNoTracking().ToDictionary(a=>a.VehicleId,a=>a.LicenceExpiry);
-        ViewBag.LicenceDates=licenceDates;
         var threshold=DateTime.Today.AddDays(30);
-        var vehicles=db.Vehicles.Where(v=>Role=="Admin"||v.OwnerId==Uid).ToList();
-        return View(vehicles.Where(v=>v.InsuranceExpiry<=threshold || v.RoadTaxExpiry<=threshold ||
+        var vehicles=db.Vehicles.AsNoTracking()
+            .Where(v=>Role=="Admin"||v.OwnerId==Uid)
+            .ToList();
+        var ownerIds=vehicles.Select(v=>v.OwnerId).Distinct().ToList();
+        var driverContacts=Role=="Admin"
+            ? db.Users.AsNoTracking().Where(u=>ownerIds.Contains(u.Id)).ToDictionary(u=>u.Id)
+            : new Dictionary<int,AppUser>();
+        ViewBag.DriverContacts=driverContacts;
+        var driverIds=vehicles.Select(v=>v.OwnerId).Distinct().ToList();
+        var licenceDates=db.DriverApplications.AsNoTracking()
+            .Where(a=>driverIds.Contains(a.DriverId))
+            .ToDictionary(a=>a.VehicleId,a=>a.LicenceExpiry);
+        ViewBag.LicenceDates=licenceDates;
+        var expiringVehicles=vehicles.Where(v=>v.InsuranceExpiry<=threshold || v.RoadTaxExpiry<=threshold ||
             (licenceDates.TryGetValue(v.Id,out var licenceExpiry)&&licenceExpiry<=threshold))
-            .OrderBy(v=>v.InsuranceExpiry).ToList());
+            .OrderBy(v=>v.InsuranceExpiry).ToList();
+        return View(expiringVehicles);
     }
     public IActionResult FareCalculator(int? rideId)
     {

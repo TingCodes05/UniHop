@@ -26,6 +26,10 @@
     {
         <div class="uh-notice"><div><strong>@ViewBag.PendingDrivers driver application(s) awaiting approval</strong><p>Review the documents before enabling ride offers.</p></div><a class="uh-link" href="/Account/DriverApprovals">Review →</a></div>
     }
+    @if((isDriver || isAdmin) && (int)ViewBag.Alerts > 0)
+    {
+        <div class="uh-notice"><div><strong>@ViewBag.Alerts vehicle(s) have documents approaching expiry</strong><p>@(isAdmin ? "Review driver licence, insurance and road tax dates, then remind drivers." : "Check your licence, insurance and road tax dates.")</p></div><a class="uh-link" href="/Features/ExpiryAlerts">@(isAdmin ? "Review drivers →" : "Review →")</a></div>
+    }
     <div class="v3-operations-hero">
   <div class="v3-operations-intro">
     <span class="v3-micro">@(isDriver ? "DRIVER WORKSPACE" : isAdmin ? "OPERATIONS CONTROL" : "PASSENGER WORKSPACE")</span>
@@ -84,8 +88,4 @@
             }
         </aside>
     </div>
-    @if((int)ViewBag.Alerts > 0)
-    {
-        <div class="uh-notice"><div><strong>@ViewBag.Alerts vehicle document(s) approaching expiry</strong><p>Check your insurance and road tax details.</p></div><a class="uh-link" href="/Features/ExpiryAlerts">Review →</a></div>
-    }
 </main>

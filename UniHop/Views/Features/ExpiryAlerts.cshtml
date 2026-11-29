@@ -1,9 +1,36 @@
 @model List<UniHop.Models.Vehicle>
-@{ViewData["Title"]="Vehicle Expiry Alerts";
-  var licenceDates=ViewBag.LicenceDates as Dictionary<int,DateTime> ?? new Dictionary<int,DateTime>();
+@{
+    ViewData["Title"]="Vehicle Expiry Alerts";
+    var licenceDates=ViewBag.LicenceDates as Dictionary<int,DateTime> ?? new Dictionary<int,DateTime>();
+    var driverContacts=ViewBag.DriverContacts as Dictionary<int,UniHop.Models.AppUser> ?? new Dictionary<int,UniHop.Models.AppUser>();
+    bool isAdmin=User.IsInRole("Admin");
 }
-<div class="section-head"><div><div class="eyebrow blue">ANGELICA · UNIQUE FEATURE</div><h1>Vehicle Document Expiry Alerts</h1><p>Stay informed when licence, insurance or road tax expires within 30 days.</p></div><a class="btn subtle" href="/m/vehicles">Manage vehicles</a></div>
-<div class="highlight-bar"><div><strong>@Model.Count vehicle(s) need attention</strong><span>Alerts are computed from stored document expiry dates. No real SMS or email is sent.</span></div><span class="pill warning">30-day window</span></div>
-<div class="panel padded-table"><div class="panel-head"><div><h3>Upcoming document expiries</h3><p>Driving licence, insurance and road tax validity</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr><th>Vehicle</th><th>Insurance expiry</th><th>Road tax expiry</th><th>Licence expiry</th><th>Document status</th><th>Action</th></tr></thead><tbody>
-@foreach(var v in Model){<tr><td><b>@v.PlateNumber</b><br/><small>@v.Make @v.Model</small></td><td>@v.InsuranceExpiry.ToString("dd MMM yyyy")</td><td>@v.RoadTaxExpiry.ToString("dd MMM yyyy")</td><td>@(licenceDates.TryGetValue(v.Id,out var expiry)?expiry.ToString("dd MMM yyyy"):"—")</td><td><span class="pill warning">Action required</span></td><td><a class="link-action" href="/m/vehicles/edit/@v.Id">Update documents</a></td></tr>}
-</tbody></table></div>@if(!Model.Any()){<div class="empty-state">All registered vehicles have document dates beyond the next 30 days.</div>}</div>
+<div class="section-head"><div><div class="eyebrow blue">DRIVER TOOLS</div><h1>Vehicle Document Expiry Alerts</h1><p>Documents expiring within the next 30 days: licence, insurance and road tax.</p></div><a class="btn subtle" href="/m/vehicles">Manage vehicles</a></div>
+<div class="highlight-bar"><div><strong>@Model.Count vehicle(s) need attention</strong><span>@(isAdmin ? "Use the contact links to prepare a reminder in your email or messaging app; messages are not sent automatically." : "Alerts are based on the expiry dates recorded for your vehicle documents.")</span></div><span class="pill warning">30-day window</span></div>
+<div class="panel padded-table"><div class="panel-head"><div><h3>Upcoming document expiries</h3><p>Driving licence, insurance and road tax validity</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr>@if(isAdmin){<th>Driver</th>}<th>Vehicle</th><th>Insurance expiry</th><th>Road tax expiry</th><th>Licence expiry</th><th>Document status</th><th>Action</th></tr></thead><tbody>
+@foreach(var v in Model)
+{
+    driverContacts.TryGetValue(v.OwnerId,out var driver);
+    var message=Uri.EscapeDataString($"Hello {driver?.FullName}, UniHop records show that a vehicle document is expiring soon. Please update your licence, insurance or road tax information in your profile.");
+    var subject=Uri.EscapeDataString("UniHop vehicle document expiry reminder");
+    <tr>
+        @if(isAdmin){<td><b>@driver?.FullName</b><br/><small>@driver?.Email</small></td>}
+        <td><b>@v.PlateNumber</b><br/><small>@v.Make @v.Model</small></td>
+        <td>@v.InsuranceExpiry.ToString("dd MMM yyyy")</td>
+        <td>@v.RoadTaxExpiry.ToString("dd MMM yyyy")</td>
+        <td>@(licenceDates.TryGetValue(v.Id,out var expiry)?expiry.ToString("dd MMM yyyy"):"—")</td>
+        <td><span class="pill warning">Action required</span></td>
+        <td>
+            @if(isAdmin && driver is not null)
+            {
+                <a class="link-action" href="mailto:@driver.Email?subject=@subject&amp;body=@message">Email reminder</a>
+                @if(!string.IsNullOrWhiteSpace(driver.Phone)){<a class="link-action" href="sms:@driver.Phone?body=@message">SMS reminder</a>}
+            }
+            else
+            {
+                <a class="link-action" href="/m/vehicles/edit/@v.Id">Update documents</a>
+            }
+        </td>
+    </tr>
+}
+</tbody></table></div>@if(!Model.Any()){<div class="empty-state">No driver vehicle documents are due to expire within the next 30 days.</div>}</div>

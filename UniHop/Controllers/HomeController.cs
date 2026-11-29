@@ -20,7 +20,16 @@ public class HomeController(UniHopDb db):Controller
             : db.Bookings.Count(x=>x.PassengerId==uid);
         ViewBag.Vehicles=role=="Admin"?db.Vehicles.Count():db.Vehicles.Count(x=>x.OwnerId==uid);
         ViewBag.OpenReports=db.LostFound.Count(x=>x.Status=="Open");
-        ViewBag.Alerts=db.Vehicles.Where(x=>(role=="Admin"||x.OwnerId==uid)&&(x.InsuranceExpiry<=DateTime.Today.AddDays(30)||x.RoadTaxExpiry<=DateTime.Today.AddDays(30))).Count();
+        var expiryThreshold=DateTime.Today.AddDays(30);
+        var vehiclesForExpiry=db.Vehicles.Where(x=>role=="Admin"||x.OwnerId==uid).ToList();
+        var driverIdsForExpiry=vehiclesForExpiry.Select(x=>x.OwnerId).Distinct().ToList();
+        var licenceExpiryByVehicle=db.DriverApplications.Where(x=>driverIdsForExpiry.Contains(x.DriverId))
+            .ToDictionary(x=>x.VehicleId,x=>x.LicenceExpiry);
+        ViewBag.Alerts=role is "Driver" or "Admin"
+            ? vehiclesForExpiry.Count(vehicle=>vehicle.InsuranceExpiry<=expiryThreshold ||
+                vehicle.RoadTaxExpiry<=expiryThreshold ||
+                (licenceExpiryByVehicle.TryGetValue(vehicle.Id,out var licenceExpiry)&&licenceExpiry<=expiryThreshold))
+            : 0;
         ViewBag.Points=db.Users.Find(uid)?.Points??0;
         ViewBag.PendingDrivers=role=="Admin"?db.Users.Count(x=>x.Role=="Driver"&&x.Status=="Pending"):0;
         ViewBag.TotalPassengers=role=="Admin"?db.Users.Count(x=>x.Role=="Passenger"):0;
