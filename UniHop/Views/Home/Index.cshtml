@@ -9,7 +9,6 @@
     string mainText = isDriver ? "Offer a ride" : isAdmin ? "Review applications" : "Find a ride";
 }
 <main class="uh-dashboard uh-v3-workspace">
-  <div class="v3-page-rail"><span class="v3-live"></span> UNIHOP / OPERATIONS <span class="v3-rail-right">CAMPUS CARPOOLING</span></div>
     <header class="uh-dashboard-head">
         <div>
             <span class="uh-kicker">UniHop / @(isDriver ? "Driver" : isAdmin ? "Administration" : "Passenger")</span>
@@ -32,7 +31,6 @@
     }
     <div class="v3-operations-hero">
   <div class="v3-operations-intro">
-    <span class="v3-micro">@(isDriver ? "DRIVER WORKSPACE" : isAdmin ? "OPERATIONS CONTROL" : "PASSENGER WORKSPACE")</span>
     <h2>@(isDriver ? "Ready for your next pickup?" : isAdmin ? "Keep every ride on track." : "Your next ride starts here.")</h2>
     <p>@(isDriver ? "See booking requests, manage upcoming departures and track earned fares." : isAdmin ? "Review important requests, monitor journeys and keep operations moving." : "Browse verified campus journeys, compare prices and reserve your seat.")</p>
     <a href="@mainLink" class="v3-hero-link">@mainText <span aria-hidden="true">↗</span></a>
@@ -44,7 +42,6 @@
         <div class="uh-stat"><span class="uh-stat-label">Open lost &amp; found reports</span><div class="uh-stat-main"><strong>@ViewBag.OpenReports</strong><small>Community</small></div></div>
     </section>
   </div>
-  <div class="v3-section-separator"><span>LIVE ACTIVITY</span><span>Current overview</span></div>
   <div class="uh-main-grid">
         <section class="uh-block" aria-labelledby="journey-heading">
             <div class="uh-block-header"><div><h2 id="journey-heading">@(isDriver ? "My upcoming rides" : "Scheduled campus rides")</h2><small>@(isDriver ? "Your next departures" : "Routes currently available")</small></div><a class="uh-link" href="@(isDriver || isAdmin ? "/m/rides" : "/Home/Explore")">View rides →</a></div>

@@ -9,11 +9,8 @@
 }
 <div class="uh-explore uh-v3-marketplace">
   <header class="v3-market-hero">
-    <div class="v3-market-copy"><span class="v3-micro">UNIHOP / RIDE MARKETPLACE</span>
     <h1>Share the ride.<br/><em>Make campus easier.</em></h1>
     <p>Find a departure that fits your schedule. Know the fare, the driver and the available seats before booking.</p>
-    <div class="v3-market-points"><span>Campus routes</span><span>Clear fares</span><span>Verified applications</span></div></div>
-    <div class="v3-market-art" aria-hidden="true"><div class="v3-route-a">A</div><div class="v3-route-line"></div><div class="v3-route-b">B</div><span>YOUR NEXT JOURNEY</span></div>
   </header>
 <div class="v3-market-actions"><strong>Browse available rides</strong>
 @if(role=="Passenger"){<a class="btn subtle" href="/m/bookings">My Bookings</a>}
@@ -21,7 +18,7 @@
 <div class="booking-progress" aria-label="Ride booking steps"><span class="current">1 · Find a Ride</span><span>2 · Review details</span><span>3 · My Bookings</span></div>
 <form method="get" class="search-box"><div class="form-group"><label for="filterOrigin">From</label><input id="filterOrigin" type="text" name="origin" placeholder="e.g. Main Gate TARUMT" value="@Context.Request.Query["origin"]" /></div><div class="form-group"><label for="filterDestination">To</label><input id="filterDestination" type="text" name="destination" placeholder="e.g. Alam Mesra" value="@Context.Request.Query["destination"]" /></div><div class="form-group"><label for="filterDate">Date</label><input id="filterDate" type="date" name="date" value="@Context.Request.Query["date"]" /></div><button class="btn primary" type="submit">Search rides</button><a class="btn subtle" href="/Home/Explore">Clear</a></form>
 <div class="highlight-bar"><div><strong>Campus travel safety</strong><span>Check the driver's name and vehicle plate before boarding. Use a public pickup point, and share trip details with someone you trust.</span></div><a class="btn subtle" href="/Features/Safety">Safety Center</a></div>
-<div class="v3-results-heading"><div><span class="v3-micro">SEARCH RESULTS</span><h2>Available journeys <span class="count-dot">@Model.Count</span></h2></div><small>Fares shown per seat</small></div>
+<div class="v3-results-heading"><div><h2>Available journeys <span class="count-dot">@Model.Count</span></h2></div><small>Fares shown per seat</small></div>
 <div class="campus-ride-list">
  @foreach(var ride in Model)
  {
