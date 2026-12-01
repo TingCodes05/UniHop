@@ -1,7 +1,18 @@
 /* UNIHOP V3 / 2026 — full visual hierarchy, keeps existing URLs and role navigation. Load LAST. */
 :root{--v3-bg:#f4f6f8;--v3-paper:#ffffff;--v3-ink:#1f2a35;--v3-muted:#687788;--v3-border:#dfe4e9;--v3-brand:#aa5579;--v3-soft:#f7edf1;--v3-contrast:#263343;--v3-accent:#247e75}
 html[data-theme="dark"],body[data-theme="dark"],html.dark,body.dark{--v3-bg:#191d24;--v3-paper:#242a33;--v3-ink:#ecf1f7;--v3-muted:#adb7c3;--v3-border:#414955;--v3-brand:#e2a2bd;--v3-soft:#382d38;--v3-contrast:#303949;--v3-accent:#80bfb2}
-body.app-layout,.app-layout .content-shell,.app-layout .page-wrap{background:var(--v3-bg)!important;color:var(--v3-ink)!important}
+
+body.app-layout,
+.app-layout .content-shell,
+.app-layout .page-wrap {
+    background-image: url('/images/unihop-main-background.png') !important;
+    background-size: cover !important;
+    background-position: center !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+    color: var(--v3-ink) !important;
+}
+
 .app-layout .page-wrap{max-width:1610px!important;padding:30px clamp(20px,3vw,52px) 50px!important}
 .app-layout .sidebar{background:#202c3a!important;box-shadow:none!important}
 .app-layout .nav-links>a.active{background:#aa5579!important;box-shadow:none!important;color:white!important}
