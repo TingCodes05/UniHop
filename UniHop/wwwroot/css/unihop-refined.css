@@ -51,7 +51,11 @@ body, .content-shell{background:var(--ui-background);color:var(--ui-text)}
 .btn.subtle,.subtle{background:var(--ui-card);border:1px solid var(--ui-border);color:var(--ui-text)}
 .panel,.stat-card,.browse-card,.booking-trip-summary,.campus-ride-card{box-shadow:none}
 .site-footer{color:var(--ui-muted);border-top-color:var(--ui-border)}
-.auth-left{background:#61515e}
+.auth-left {
+    background-image: url('/images/unihop-main-background.png');
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;}
 .auth-right{background:var(--ui-card)}
 /* Dark mode: all shared surfaces and text are changed together, not just the page background. */
 :root[data-theme="dark"]{

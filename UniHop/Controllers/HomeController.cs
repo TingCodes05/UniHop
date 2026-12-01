@@ -7,6 +7,16 @@ using UniHop.Models;
 namespace UniHop.Controllers;
 public class HomeController(UniHopDb db):Controller
 {
+    [AllowAnonymous]
+    public IActionResult Landing()
+    {
+        if (User.Identity?.IsAuthenticated == true)
+        {
+            return RedirectToAction(nameof(Index));
+        }
+
+        return View();
+    }
     private int Id=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var x)?x:0;
     [Authorize] public IActionResult Index()
     {

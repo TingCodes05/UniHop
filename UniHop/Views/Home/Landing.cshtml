@@ -1,0 +1,400 @@
+﻿@page
+@model UniHop.Views.Home.LandingModel
+
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UniHop | Ride Together, Go Further</title>
+    <link rel="stylesheet" href="~/css/landing.css" />
+</head>
+<body>
+
+    <header class="landing-nav">
+        <a href="/" class="landing-brand">
+            <img src="~/images/unihop-logo.jpg" alt="UniHop Logo" />
+        </a>
+
+        <span class="tagline">Carpool · Share · Save</span>
+
+        <nav>
+            <a href="/">Home</a>
+            <a href="#find-rides">Find Rides</a>
+            <a href="#about">About Us</a>
+            <a href="#why-us">Why Us</a>
+            <a href="#profile">Profile</a>
+            <a href="/Account/Login?returnUrl=%2Fm%2Frides%2Fcreate"
+               class="nav-button">Register ↗</a>
+        </nav>
+    </header>
+
+    <section class="hero id="home">
+        <div class="hero-content">
+            <p class="welcome">Welcome to</p>
+            <h1><span>Uni</span><strong>Hop</strong></h1>
+
+            <h2>Ride Together, Go Further</h2>
+
+            <p class="hero-description">
+                Find carpool rides, share your journey,
+                and travel around campus together!
+            </p>
+
+            <div class="hero-buttons">
+                <a href="/Account/Login?returnUrl=%2FHome%2FExplore"
+                   class="btn-orange">⌕ Find a Ride →</a>
+
+                <a href="/Account/Login?returnUrl=%2Fm%2Frides%2Fcreate"
+                   class="btn-outline">🚘 Offer a Ride</a>
+            </div>
+        </div>
+
+        <div class="green-campus" id="about">
+            <strong>🌱 Greener Campus</strong>
+            <p>Reduce emissions for a sustainable future.</p>
+        </div>
+    </section>
+
+    <section class="info-section find-rides-section" id="find-rides">
+
+        <div class="section-heading">
+            <span class="section-label">HOW UNIHOP WORKS</span>
+            <h2>Find Your Ride in 4 Easy Steps</h2>
+            <p>
+                Getting around campus has never been easier.
+                Follow these simple steps to start sharing your journey!
+            </p>
+        </div>
+
+        <div class="steps-container">
+
+            <div class="step-card">
+                <div class="step-number">01</div>
+                <div class="step-icon">👤</div>
+                <h3>Create an Account</h3>
+                <p>
+                    Register for a free UniHop account using your
+                    details and student information.
+                </p>
+            </div>
+
+            <div class="step-card">
+                <div class="step-number">02</div>
+                <div class="step-icon">🔍</div>
+                <h3>Search for a Ride</h3>
+                <p>
+                    Log in to UniHop and browse available rides.
+                    Search according to your destination and
+                    preferred travel time.
+                </p>
+            </div>
+
+            <div class="step-card">
+                <div class="step-number">03</div>
+                <div class="step-icon">🚘</div>
+                <h3>Choose Your Ride</h3>
+                <p>
+                    Compare available rides, check driver details
+                    and select a journey that suits your schedule.
+                </p>
+            </div>
+
+            <div class="step-card">
+                <div class="step-number">04</div>
+                <div class="step-icon">🤝</div>
+                <h3>Enjoy Your Journey</h3>
+                <p>
+                    Confirm your booking, meet your driver and
+                    enjoy a convenient shared journey around campus.
+                </p>
+            </div>
+
+        </div>
+
+        <div class="section-cta">
+            <h3>Ready to find your next ride?</h3>
+            <p>Join UniHop and make your campus journey easier.</p>
+
+            <a href="/Account/Register" class="btn-orange">
+                Create an Account →
+            </a>
+        </div>
+
+    </section>
+
+    <section class="info-section about-section" id="about">
+
+        <div class="section-heading">
+            <span class="section-label">GET TO KNOW US</span>
+            <h2>About UniHop</h2>
+            <p>
+                More than just a ride. We are building a
+                connected and sustainable campus community.
+            </p>
+        </div>
+
+        <div class="about-content">
+
+            <div class="about-text">
+                <h3>Our Story</h3>
+
+                <p>
+                    UniHop was founded in 2024 with a simple idea:
+                    making campus transportation more convenient,
+                    affordable and accessible for university students.
+                </p>
+
+                <p>
+                    The idea started when a group of university
+                    students noticed that many students travelled
+                    to campus using separate vehicles, even when
+                    they shared similar destinations and schedules.
+                </p>
+
+                <p>
+                    To address this problem, UniHop was developed
+                    as a campus carpooling platform that connects
+                    students who need a ride with students who
+                    have available seats in their vehicles.
+                </p>
+
+                <p>
+                    Today, UniHop aims to encourage ride sharing,
+                    reduce unnecessary vehicle usage and create
+                    a more connected campus community.
+                </p>
+            </div>
+
+            <div class="about-highlights">
+                <div class="highlight-card">
+                    <span>🚘</span>
+                    <h3>Our Mission</h3>
+                    <p>
+                        To make campus transportation more
+                        affordable, convenient and accessible
+                        through student carpooling.
+                    </p>
+                </div>
+
+                <div class="highlight-card">
+                    <span>🌱</span>
+                    <h3>Our Vision</h3>
+                    <p>
+                        To build a sustainable campus community
+                        where students travel together and
+                        contribute towards a greener future.
+                    </p>
+                </div>
+            </div>
+
+        </div>
+
+    </section>
+
+    
+<!-- WHY CHOOSE UNIHOP SECTION -->
+<section class="info-section why-us-section" id="why-us">
+
+    <div class="section-heading">
+        <span class="section-label">THE UNIHOP ADVANTAGE</span>
+
+        <h2>Why Choose UniHop?</h2>
+
+        <p>
+            Making campus transportation easier, more affordable
+            and more sustainable for everyone.
+        </p>
+    </div>
+
+    <div class="why-us-container">
+
+        <div class="why-card">
+            <div class="why-icon">💰</div>
+
+            <h3>Save Money</h3>
+
+            <p>
+                Share transportation costs with fellow students
+                and reduce your daily commuting expenses.
+            </p>
+        </div>
+
+        <div class="why-card">
+            <div class="why-icon">🌱</div>
+
+            <h3>Eco-Friendly Travel</h3>
+
+            <p>
+                Reduce the number of individual vehicles on
+                campus and contribute towards a greener
+                environment.
+            </p>
+        </div>
+
+        <div class="why-card">
+            <div class="why-icon">🤝</div>
+
+            <h3>Connect with Students</h3>
+
+            <p>
+                Meet fellow students travelling to similar
+                destinations and build stronger campus
+                connections.
+            </p>
+        </div>
+
+        <div class="why-card">
+            <div class="why-icon">⏰</div>
+
+            <h3>Convenient & Flexible</h3>
+
+            <p>
+                Find rides that match your preferred
+                destinations and travel schedules.
+            </p>
+        </div>
+
+        <div class="why-card">
+            <div class="why-icon">⭐</div>
+
+            <h3>Earn Rewards</h3>
+
+            <p>
+                Enjoy the benefits of carpooling and
+                collect rewards through eligible
+                activities on UniHop.
+            </p>
+        </div>
+
+        <div class="why-card">
+            <div class="why-icon">🚘</div>
+
+            <h3>Easy Ride Sharing</h3>
+
+            <p>
+                Whether you need a ride or have an
+                extra seat, UniHop makes connecting
+                with other students easier.
+            </p>
+        </div>
+
+    </div>
+
+    <div class="why-us-bottom">
+        <h3>Better Journeys Start Together.</h3>
+
+        <p>
+            Be part of a smarter and more connected
+            campus transportation community.
+        </p>
+
+        <a href="/Account/Register" class="btn-orange">
+            Join UniHop Today →
+        </a>
+    </div>
+
+</section>
+
+    
+    <section class="info-section profile-section" id="profile">
+
+        <div class="section-heading">
+            <span class="section-label">YOUR UNIHOP ACCOUNT</span>
+            <h2>Your Journey, Your Profile</h2>
+            <p>
+                Create your personal account and enjoy
+                everything UniHop has to offer.
+            </p>
+        </div>
+
+        <div class="profile-content">
+
+            <div class="profile-feature">
+                <span>👤</span>
+                <h3>Manage Your Profile</h3>
+                <p>
+                    Update your personal information and
+                    manage your account details.
+                </p>
+            </div>
+
+            <div class="profile-feature">
+                <span>🚘</span>
+                <h3>Manage Your Rides</h3>
+                <p>
+                    Keep track of your bookings and
+                    rides you have offered.
+                </p>
+            </div>
+
+            <div class="profile-feature">
+                <span>⭐</span>
+                <h3>Earn Rewards</h3>
+                <p>
+                    Track your carpooling points and
+                    enjoy rewards through UniHop.
+                </p>
+            </div>
+
+        </div>
+
+        <div class="profile-buttons">
+            <a href="/Account/Register" class="btn-orange">
+                Register Now →
+            </a>
+
+            <a href="/Account/Login" class="btn-outline">
+                Already have an account? Login
+            </a>
+        </div>
+
+    </section>
+
+    <footer class="landing-footer">
+        <h3>UniHop</h3>
+        <p>Ride Together, Go Further.</p>
+        <p>© 2026 UniHop. All Rights Reserved.</p>
+    </footer>
+
+
+    <section class="quick-actions">
+        <a href="/Account/Login?returnUrl=%2FHome%2FExplore">
+            <span>🚘</span>
+            <div>
+                <h3>Find a Ride</h3>
+                <p>Search for available carpool rides.</p>
+            </div>
+        </a>
+
+        <a href="/Account/Login?returnUrl=%2Fm%2Frides%2Fcreate">
+            <span>👥</span>
+            <div>
+                <h3>Share a Ride</h3>
+                <p>Offer a seat in your car.</p>
+            </div>
+        </a>
+
+        <a href="/Account/Login">
+            <span>◷</span>
+            <div>
+                <h3>View History</h3>
+                <p>Check your previous rides.</p>
+            </div>
+        </a>
+
+        <a href="/Account/Login?returnUrl=%2Fm%2Frewards">
+            <span>☆</span>
+            <div>
+                <h3>Earn Rewards</h3>
+                <p>Be rewarded for carpooling!</p>
+            </div>
+        </a>
+    </section>
+
+</body>
+</html>

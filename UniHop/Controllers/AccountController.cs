@@ -581,6 +581,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
 
     [Authorize] [HttpPost] [ValidateAntiForgeryToken] public async Task<IActionResult> Logout()
     {
-        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);return RedirectToAction(nameof(Login));
+        await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);return RedirectToAction("Landing", "Home");
     }
 }

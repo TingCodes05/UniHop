@@ -1,0 +1,629 @@
+﻿
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: Arial, Helvetica, sans-serif;
+    background: #f2f6fc;
+    color: #07377f;
+}
+
+/* Navigation */
+
+.landing-nav {
+    min-height: 88px;
+    padding: 10px 4%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: white;
+    border-radius: 22px;
+    margin: 12px;
+    box-shadow: 0 3px 15px rgba(0,0,0,.08);
+    position: relative;
+    z-index: 2;
+}
+
+.landing-brand img {
+    width: 145px;
+    height: 65px;
+    object-fit: contain;
+}
+
+.tagline {
+    border-left: 1px solid #b8c9e3;
+    padding-left: 20px;
+    font-weight: bold;
+    font-style: italic;
+}
+
+.landing-nav nav {
+    display: flex;
+    align-items: center;
+    gap: 25px;
+}
+
+    .landing-nav nav a {
+        color: #07377f;
+        text-decoration: none;
+        font-size: 14px;
+        font-weight: 600;
+    }
+
+        .landing-nav nav a:hover {
+            color: #ff8500;
+        }
+
+    .landing-nav nav .nav-button {
+        background: #0759b8;
+        color: white;
+        padding: 13px 22px;
+        border-radius: 25px;
+    }
+
+/* Hero section */
+
+.hero {
+    min-height: 490px;
+    margin: -12px 12px 0;
+    padding: 65px 8%;
+    position: relative;
+    display: flex;
+    align-items: center;
+    overflow: hidden;
+    border-radius: 0 0 20px 20px;
+    background: linear-gradient( 90deg, rgba(255,255,255,.94) 0%, rgba(255,255,255,.76) 38%, rgba(255,255,255,.05) 75% ), url('/images/unihop-main-background.png') center/cover no-repeat, linear-gradient(120deg, #b9d9ff, #e8f2ff);
+}
+
+.hero-content {
+    max-width: 500px;
+    position: relative;
+    z-index: 1;
+}
+
+.welcome {
+    font-size: 30px;
+    font-weight: bold;
+    font-style: italic;
+}
+
+.hero h1 {
+    font-size: clamp(65px, 9vw, 100px);
+    font-weight: 800;
+    letter-spacing: -5px;
+    margin: 0 0 5px;
+}
+
+    .hero h1 span {
+        color: #06377f;
+    }
+
+    .hero h1 strong {
+        color: #ff8500;
+    }
+
+.hero h2 {
+    font-size: 25px;
+    margin-bottom: 25px;
+}
+
+.hero-description {
+    font-size: 16px;
+    line-height: 1.7;
+    max-width: 390px;
+    margin-bottom: 25px;
+}
+
+.hero-buttons {
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+}
+
+    .hero-buttons a {
+        padding: 15px 25px;
+        border-radius: 30px;
+        text-decoration: none;
+        font-weight: bold;
+    }
+
+.btn-orange {
+    background: #ff8500;
+    color: white;
+}
+
+.btn-outline {
+    background: white;
+    color: #07377f;
+    border: 2px solid #07377f;
+}
+
+/* Green campus message */
+
+.green-campus {
+    position: absolute;
+    bottom: 25px;
+    right: 25px;
+    background: white;
+    padding: 18px 25px;
+    border-radius: 18px;
+    box-shadow: 0 5px 20px rgba(0,0,0,.12);
+}
+
+    .green-campus p {
+        font-size: 12px;
+        margin-top: 5px;
+    }
+
+/* Quick action cards */
+
+.quick-actions {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    background: white;
+    margin: -5px 5% 30px;
+    padding: 25px 15px;
+    border-radius: 22px;
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 5px 20px rgba(0,0,0,.1);
+}
+
+    .quick-actions a {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        padding: 10px 20px;
+        text-decoration: none;
+        color: #07377f;
+        border-right: 1px solid #d5e1f3;
+    }
+
+        .quick-actions a:last-child {
+            border-right: none;
+        }
+
+        .quick-actions a > span {
+            background: #e0efff;
+            border-radius: 50%;
+            min-width: 55px;
+            height: 55px;
+            display: grid;
+            place-items: center;
+            font-size: 25px;
+        }
+
+    .quick-actions h3 {
+        font-size: 15px;
+        margin-bottom: 7px;
+    }
+
+    .quick-actions p {
+        font-size: 12px;
+        line-height: 1.5;
+    }
+
+/* Responsive layout */
+
+@media (max-width: 900px) {
+    .landing-nav {
+        flex-wrap: wrap;
+        gap: 12px;
+    }
+
+        .landing-nav nav {
+            flex-wrap: wrap;
+            gap: 15px;
+        }
+
+    .tagline {
+        display: none;
+    }
+
+    .quick-actions {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+        .quick-actions a:nth-child(2) {
+            border-right: none;
+        }
+}
+
+@media (max-width: 600px) {
+    .landing-nav {
+        padding: 12px;
+    }
+
+    .landing-brand img {
+        width: 110px;
+    }
+
+    .landing-nav nav {
+        width: 100%;
+        justify-content: center;
+        gap: 12px;
+    }
+
+        .landing-nav nav a {
+            font-size: 12px;
+        }
+
+    .hero {
+        min-height: 500px;
+        padding: 50px 7%;
+        background-position: center;
+    }
+
+        .hero h1 {
+            font-size: 65px;
+        }
+
+    .green-campus {
+        display: none;
+    }
+
+    .quick-actions {
+        grid-template-columns: 1fr;
+        margin: 15px;
+    }
+
+        .quick-actions a {
+            border-right: none;
+            border-bottom: 1px solid #d5e1f3;
+        }
+
+            .quick-actions a:last-child {
+                border-bottom: none;
+            }
+}
+
+/* Smooth navigation scrolling */
+
+html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 20px;
+}
+
+/* General information sections */
+
+.info-section {
+    padding: 85px 8%;
+    scroll-margin-top: 20px;
+}
+
+.section-heading {
+    text-align: center;
+    max-width: 650px;
+    margin: 0 auto 50px;
+}
+
+.section-label {
+    color: #ff8500;
+    font-size: 13px;
+    font-weight: bold;
+    letter-spacing: 2px;
+}
+
+.section-heading h2 {
+    color: #07377f;
+    font-size: 34px;
+    margin: 15px 0;
+}
+
+.section-heading p {
+    color: #64748b;
+    line-height: 1.7;
+}
+
+/* Find rides */
+
+.find-rides-section {
+    background: #f4f8ff;
+}
+
+.steps-container {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 20px;
+}
+
+.step-card {
+    background: white;
+    padding: 30px 22px;
+    border-radius: 18px;
+    box-shadow: 0 5px 20px rgba(0,0,0,.05);
+    position: relative;
+    transition: transform .2s;
+}
+
+    .step-card:hover {
+        transform: translateY(-6px);
+    }
+
+.step-number {
+    color: #ff8500;
+    font-size: 14px;
+    font-weight: bold;
+}
+
+.step-icon {
+    font-size: 35px;
+    margin: 20px 0;
+}
+
+.step-card h3 {
+    color: #07377f;
+    font-size: 18px;
+    margin-bottom: 12px;
+}
+
+.step-card p {
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.7;
+}
+
+.section-cta {
+    text-align: center;
+    margin-top: 55px;
+}
+
+    .section-cta h3 {
+        font-size: 23px;
+        margin-bottom: 10px;
+        color: #07377f;
+    }
+
+    .section-cta p {
+        color: #64748b;
+        margin-bottom: 25px;
+    }
+
+/* About Us */
+
+.about-section {
+    background: white;
+}
+
+.about-content {
+    display: grid;
+    grid-template-columns: 1.2fr 1fr;
+    gap: 50px;
+    align-items: center;
+}
+
+.about-text h3 {
+    font-size: 25px;
+    color: #07377f;
+    margin-bottom: 20px;
+}
+
+.about-text p {
+    color: #64748b;
+    font-size: 15px;
+    line-height: 1.9;
+    margin-bottom: 15px;
+}
+
+.about-highlights {
+    display: grid;
+    gap: 20px;
+}
+
+.highlight-card {
+    padding: 25px;
+    border-radius: 16px;
+    background: #f4f8ff;
+    border-left: 4px solid #ff8500;
+}
+
+    .highlight-card span {
+        font-size: 30px;
+    }
+
+    .highlight-card h3 {
+        color: #07377f;
+        margin: 12px 0;
+    }
+
+    .highlight-card p {
+        color: #64748b;
+        font-size: 14px;
+        line-height: 1.7;
+    }
+
+/* Profile */
+
+.profile-section {
+    background: #f4f8ff;
+}
+
+.profile-content {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 20px;
+}
+
+.profile-feature {
+    text-align: center;
+    padding: 30px 20px;
+    background: white;
+    border-radius: 18px;
+}
+
+    .profile-feature span {
+        font-size: 38px;
+    }
+
+    .profile-feature h3 {
+        color: #07377f;
+        margin: 18px 0 10px;
+    }
+
+    .profile-feature p {
+        color: #64748b;
+        font-size: 14px;
+        line-height: 1.7;
+    }
+
+.profile-buttons {
+    display: flex;
+    justify-content: center;
+    gap: 15px;
+    flex-wrap: wrap;
+    margin-top: 40px;
+}
+
+    .profile-buttons a {
+        padding: 15px 25px;
+        border-radius: 30px;
+        text-decoration: none;
+        font-weight: bold;
+    }
+
+/* Footer */
+
+.landing-footer {
+    text-align: center;
+    padding: 35px 20px;
+    background: #07377f;
+    color: white;
+}
+
+    .landing-footer h3 {
+        font-size: 25px;
+        margin-bottom: 10px;
+    }
+
+    .landing-footer p {
+        font-size: 13px;
+        margin: 7px 0;
+    }
+
+/* Responsive */
+
+@media (max-width: 900px) {
+    .steps-container {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .about-content {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 600px) {
+    .info-section {
+        padding: 60px 6%;
+    }
+
+    .section-heading h2 {
+        font-size: 27px;
+    }
+
+    .steps-container,
+    .profile-content {
+        grid-template-columns: 1fr;
+    }
+
+    .profile-buttons {
+        flex-direction: column;
+        align-items: center;
+    }
+}
+
+/* WHY CHOOSE UNIHOP SECTION */
+
+.why-us-section {
+    background: white;
+}
+
+.why-us-container {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 22px;
+}
+
+.why-card {
+    background: #f4f8ff;
+    padding: 32px 25px;
+    border-radius: 18px;
+    text-align: center;
+    border: 1px solid #e5edfa;
+    transition: transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+    .why-card:hover {
+        transform: translateY(-7px);
+        box-shadow: 0 10px 25px rgba(7, 55, 127, 0.10);
+    }
+
+.why-icon {
+    width: 75px;
+    height: 75px;
+    margin: 0 auto 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #dcecff;
+    border-radius: 50%;
+    font-size: 34px;
+}
+
+.why-card h3 {
+    color: #07377f;
+    font-size: 19px;
+    margin-bottom: 12px;
+}
+
+.why-card p {
+    color: #64748b;
+    font-size: 14px;
+    line-height: 1.8;
+}
+
+.why-us-bottom {
+    text-align: center;
+    margin-top: 55px;
+    padding: 40px 20px;
+    background: #f4f8ff;
+    border-radius: 20px;
+}
+
+    .why-us-bottom h3 {
+        color: #07377f;
+        font-size: 25px;
+        margin-bottom: 12px;
+    }
+
+    .why-us-bottom p {
+        color: #64748b;
+        margin-bottom: 25px;
+    }
+
+    .why-us-bottom a {
+        display: inline-block;
+        padding: 15px 25px;
+        border-radius: 30px;
+        text-decoration: none;
+        font-weight: bold;
+    }
+
+/* Why Us responsive layout */
+
+@media (max-width: 900px) {
+    .why-us-container {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 600px) {
+    .why-us-container {
+        grid-template-columns: 1fr;
+    }
+}
+
+
