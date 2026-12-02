@@ -4,115 +4,384 @@
     ViewData["Title"] = "Review Claim";
 }
 
-<div class="container py-4">
+<style>
+    .lf-review-page {
+        --lf-pink: #b75b82;
+        --lf-pink-dark: #a45374;
+        --lf-pink-light: #fff0f5;
+        --lf-border: #f1dee5;
+        --lf-text: #513e48;
+        --lf-muted: #8d7782;
+        max-width: 1000px;
+        margin: 0 auto;
+        padding: 28px 16px 48px;
+        color: var(--lf-text);
+    }
 
-    <a asp-action="AdminClaims" class="text-decoration-none">
+    .lf-review-page * {
+        box-sizing: border-box;
+    }
+
+    .lf-review-back {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--lf-pink-dark);
+        text-decoration: none;
+        font-weight: 600;
+        margin-bottom: 20px;
+    }
+
+    .lf-review-back:hover {
+        color: var(--lf-pink);
+        text-decoration: underline;
+    }
+
+    .lf-review-heading {
+        margin-bottom: 24px;
+    }
+
+    .lf-review-heading h2 {
+        margin: 0 0 7px;
+        color: var(--lf-text);
+        font-size: clamp(24px, 4vw, 30px);
+        font-weight: 750;
+    }
+
+    .lf-review-heading p {
+        margin: 0;
+        color: var(--lf-muted);
+        font-size: 14px;
+    }
+
+    .lf-review-panel {
+        background: #fff;
+        border: 1px solid var(--lf-border);
+        border-radius: 18px;
+        box-shadow: 0 10px 28px rgba(130, 67, 97, .06);
+        overflow: hidden;
+        margin-bottom: 22px;
+    }
+
+    .lf-review-panel-header {
+        padding: 18px 22px;
+        background: linear-gradient(120deg, #fff5f8, #fffafd);
+        border-bottom: 1px solid var(--lf-border);
+    }
+
+    .lf-review-panel-header h5 {
+        margin: 0;
+        color: var(--lf-text);
+        font-size: 16px;
+        font-weight: 750;
+    }
+
+    .lf-review-panel-body {
+        padding: 22px;
+    }
+
+    .lf-review-info {
+        display: grid;
+        grid-template-columns: 160px minmax(0, 1fr);
+        gap: 0;
+        margin: 0;
+    }
+
+    .lf-review-info dt,
+    .lf-review-info dd {
+        padding: 13px 10px;
+        margin: 0;
+        border-bottom: 1px solid #f7edf1;
+        overflow-wrap: anywhere;
+    }
+
+    .lf-review-info dt {
+        color: var(--lf-muted);
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .lf-review-info dd {
+        color: var(--lf-text);
+        font-size: 14px;
+        line-height: 1.65;
+        white-space: pre-wrap;
+    }
+
+    .lf-review-info dt:last-of-type,
+    .lf-review-info dd:last-of-type {
+        border-bottom: 0;
+    }
+
+    .lf-review-form {
+        padding: 24px;
+    }
+
+    .lf-review-form h5 {
+        margin: 0 0 20px;
+        color: var(--lf-text);
+        font-size: 17px;
+        font-weight: 750;
+    }
+
+    .lf-review-label {
+        display: block;
+        margin-bottom: 8px;
+        color: var(--lf-text);
+        font-size: 14px;
+        font-weight: 700;
+    }
+
+    .lf-review-control {
+        display: block;
+        width: 100%;
+        min-height: 46px;
+        padding: 11px 13px;
+        border: 1px solid var(--lf-border);
+        border-radius: 11px;
+        background: #fff;
+        color: var(--lf-text);
+        font-size: 14px;
+        outline: none;
+        transition: border-color .2s, box-shadow .2s;
+    }
+
+    .lf-review-control:focus {
+        border-color: var(--lf-pink);
+        box-shadow: 0 0 0 3px rgba(183, 91, 130, .12);
+    }
+
+    textarea.lf-review-control {
+        min-height: 120px;
+        resize: vertical;
+    }
+
+    .lf-review-validation {
+        display: block;
+        margin-top: 6px;
+        color: #bd4567;
+        font-size: 13px;
+    }
+
+    .lf-review-validation-summary:empty {
+        display: none;
+    }
+
+    .lf-review-validation-summary:not(:empty) {
+        padding: 12px 15px;
+        margin-bottom: 18px;
+        border: 1px solid #f1cbd6;
+        border-radius: 11px;
+        background: #fff4f6;
+        color: #a63f60;
+        font-size: 14px;
+    }
+
+    .lf-review-notice {
+        display: flex;
+        gap: 12px;
+        padding: 15px 16px;
+        margin: 22px 0;
+        border: 1px solid #f0d7e2;
+        border-radius: 12px;
+        background: #fff7fa;
+        color: #87576b;
+        font-size: 13px;
+        line-height: 1.65;
+    }
+
+    .lf-review-notice strong {
+        display: block;
+        margin-bottom: 3px;
+        color: var(--lf-pink-dark);
+    }
+
+    .lf-review-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+    }
+
+    .lf-review-btn {
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        min-height: 43px;
+        padding: 10px 19px;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        font-size: 14px;
+        font-weight: 700;
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform .18s, box-shadow .18s, background .18s;
+    }
+
+    .lf-review-btn:hover {
+        transform: translateY(-1px);
+    }
+
+    .lf-review-btn-primary {
+        background: linear-gradient(125deg, #cd6c94, #b75b82);
+        border-color: #b75b82;
+        color: #fff;
+        box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
+    }
+
+    .lf-review-btn-primary:hover {
+        color: #fff;
+        box-shadow: 0 7px 17px rgba(170, 74, 115, .23);
+    }
+
+    .lf-review-btn-secondary {
+        background: #fff0f5;
+        border-color: #f0d7e2;
+        color: #a45374;
+    }
+
+    .lf-review-btn-secondary:hover {
+        background: #fce5ee;
+        color: #914565;
+    }
+
+    @@media (max-width: 600px) {
+        .lf-review-page {
+            padding: 20px 12px 36px;
+        }
+
+        .lf-review-panel-body,
+        .lf-review-form {
+            padding: 17px;
+        }
+
+        .lf-review-info {
+            grid-template-columns: 1fr;
+        }
+
+        .lf-review-info dt {
+            padding: 12px 8px 3px;
+            border-bottom: 0;
+        }
+
+        .lf-review-info dd {
+            padding: 3px 8px 12px;
+        }
+
+        .lf-review-actions {
+            flex-direction: column;
+            align-items: stretch;
+        }
+
+        .lf-review-btn {
+            width: 100%;
+        }
+    }
+</style>
+
+<div class="lf-review-page">
+
+    <a asp-action="AdminClaims" class="lf-review-back">
         &larr; Back to Claim Management
     </a>
 
-    <h2 class="mt-3 mb-4">Review Claim Application</h2>
-
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-light">
-            <h5 class="mb-0">Claim Information</h5>
-        </div>
-
-        <div class="card-body">
-
-            <dl class="row mb-0">
-
-                <dt class="col-sm-3">Claim ID</dt>
-                <dd class="col-sm-9">@Model.ClaimId</dd>
-
-                <dt class="col-sm-3">Item Name</dt>
-                <dd class="col-sm-9">@(ViewBag.ItemName ?? "Not available")</dd>
-
-                <dt class="col-sm-3">Claimant</dt>
-                <dd class="col-sm-9">@(ViewBag.ClaimantName ?? "Not available")</dd>
-
-                <dt class="col-sm-3">Claim Details</dt>
-                <dd class="col-sm-9">
-                    @(ViewBag.ClaimDetails ?? "No details provided.")
-                </dd>
-
-                <dt class="col-sm-3">Proof Details</dt>
-                <dd class="col-sm-9">
-                    @(ViewBag.ProofDetails ?? "No proof details provided.")
-                </dd>
-
-            </dl>
-
-        </div>
+    <div class="lf-review-heading">
+        <h2>Review Claim Application</h2>
+        <p>Review the claimant's information and decide whether to approve or reject this application.</p>
     </div>
 
-    <div class="card border-0 shadow-sm">
-        <div class="card-body p-4">
+    <section class="lf-review-panel">
+        <div class="lf-review-panel-header">
+            <h5>Claim Information</h5>
+        </div>
 
-            <form asp-action="ReviewClaim"
-                  asp-route-id="@Model.ClaimId"
-                  method="post">
+        <div class="lf-review-panel-body">
+            <dl class="lf-review-info">
 
-                @Html.AntiForgeryToken()
+                <dt>Claim ID</dt>
+                <dd>@Model.ClaimId</dd>
 
-                <input type="hidden" asp-for="ClaimId" />
+                <dt>Item Name</dt>
+                <dd>@(ViewBag.ItemName ?? "Not available")</dd>
 
-                <div asp-validation-summary="ModelOnly"
-                     class="alert alert-danger"></div>
+                <dt>Claimant</dt>
+                <dd>@(ViewBag.ClaimantName ?? "Not available")</dd>
 
-                <div class="mb-3">
+                <dt>Claim Details</dt>
+                <dd>@(ViewBag.ClaimDetails ?? "No details provided.")</dd>
 
-                    <label asp-for="Status" class="form-label">
-                        Review Decision
-                    </label>
+                <dt>Proof Details</dt>
+                <dd>@(ViewBag.ProofDetails ?? "No proof details provided.")</dd>
 
-                    <select asp-for="Status" class="form-select">
-                        <option value="Approved">Approve Claim</option>
-                        <option value="Rejected">Reject Claim</option>
-                    </select>
+            </dl>
+        </div>
+    </section>
 
-                    <span asp-validation-for="Status"
-                          class="text-danger"></span>
+    <section class="lf-review-panel">
+        <form asp-action="ReviewClaim"
+              asp-route-id="@Model.ClaimId"
+              method="post"
+              class="lf-review-form">
 
-                </div>
+            @Html.AntiForgeryToken()
 
-                <div class="mb-4">
+            <input type="hidden" asp-for="ClaimId" />
 
-                    <label asp-for="ReviewNote" class="form-label">
-                        Admin Review Note
-                    </label>
+            <h5>Admin Review Decision</h5>
 
-                    <textarea asp-for="ReviewNote"
-                              class="form-control"
-                              rows="4"
-                              placeholder="Explain the reason for your decision."></textarea>
+            <div asp-validation-summary="ModelOnly"
+                 class="lf-review-validation-summary"></div>
 
-                    <span asp-validation-for="ReviewNote"
-                          class="text-danger"></span>
+            <div class="mb-4">
+                <label asp-for="Status" class="lf-review-label">
+                    Review Decision
+                </label>
 
-                </div>
+                <select asp-for="Status" class="lf-review-control">
+                    <option value="Approved">Approve Claim</option>
+                    <option value="Rejected">Reject Claim</option>
+                </select>
 
-                <div class="alert alert-info">
-                    <strong>Important:</strong>
+                <span asp-validation-for="Status"
+                      class="lf-review-validation"></span>
+            </div>
+
+            <div class="mb-3">
+                <label asp-for="ReviewNote" class="lf-review-label">
+                    Admin Review Note
+                </label>
+
+                <textarea asp-for="ReviewNote"
+                          class="lf-review-control"
+                          rows="4"
+                          placeholder="Explain the reason for your decision."></textarea>
+
+                <span asp-validation-for="ReviewNote"
+                      class="lf-review-validation"></span>
+            </div>
+
+            <div class="lf-review-notice">
+                <div>
+                    <strong>Important</strong>
                     Approved claims can proceed to handover scheduling.
                     Rejected claims cannot proceed to handover.
+                    Please review the submitted information carefully before making your decision.
                 </div>
+            </div>
 
-                <button type="submit" class="btn btn-primary">
+            <div class="lf-review-actions">
+                <button type="submit" class="lf-review-btn lf-review-btn-primary">
                     Submit Review
                 </button>
 
                 <a asp-action="AdminClaims"
-                   class="btn btn-outline-secondary">
+                   class="lf-review-btn lf-review-btn-secondary">
                     Cancel
                 </a>
+            </div>
 
-            </form>
-
-        </div>
-    </div>
+        </form>
+    </section>
 
 </div>
-
-@section Scripts {
-    <partial name="_ValidationScriptsPartial" />
 }

@@ -2,115 +2,718 @@
 
 @{
     ViewData["Title"] = "Lost & Found Details";
+
+    string StatusClass(string? status)
+    {
+        return (status ?? "").ToLowerInvariant() switch
+        {
+            "open" => "lf-status-open",
+            "under review" => "lf-status-review",
+            "matched" => "lf-status-matched",
+            "returned" => "lf-status-returned",
+            "closed" => "lf-status-closed",
+            "expired" => "lf-status-expired",
+            "approved" => "lf-status-approved",
+            "rejected" => "lf-status-rejected",
+            "pending" => "lf-status-pending",
+            "scheduled" => "lf-status-scheduled",
+            "completed" => "lf-status-completed",
+            "cancelled" => "lf-status-cancelled",
+            _ => "lf-status-default"
+        };
+    }
 }
 
-<div class="container py-4">
+<div class="lf-details-page">
+    <style>
+        .lf-details-page {
+            --lf-pink: #b75b82;
+            --lf-pink-dark: #a45374;
+            --lf-pink-light: #fff0f5;
+            --lf-border: #f1dee5;
+            --lf-text: #513e48;
+            --lf-muted: #8d7782;
+            color: var(--lf-text);
+            padding: 8px 4px 35px;
+        }
 
-    <div class="d-flex justify-content-between align-items-center mb-4">
-        <div>
-            <a asp-action="Index" class="text-decoration-none">
-                &larr; Back to Lost & Found
-            </a>
-            <h2 class="mt-3 mb-1">Report Details</h2>
-            <p class="text-muted mb-0">View report information and activity.</p>
+        .lf-details-page * {
+            box-sizing: border-box;
+        }
+
+        .lf-back-link {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: #a45374;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            margin-bottom: 17px;
+        }
+
+        .lf-back-link:hover {
+            color: #b75b82;
+            text-decoration: underline;
+        }
+
+        .lf-details-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 23px;
+        }
+
+        .lf-details-heading h1 {
+            color: #573b4b;
+            font-size: 27px;
+            font-weight: 800;
+            margin: 0 0 7px;
+        }
+
+        .lf-details-heading p {
+            color: var(--lf-muted);
+            font-size: 13px;
+            margin: 0;
+        }
+
+        .lf-btn {
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            gap: 7px;
+            min-height: 41px;
+            padding: 10px 16px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 750;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: .18s ease;
+        }
+
+        .lf-btn-primary {
+            background: linear-gradient(125deg, #cd6c94, #b75b82);
+            border-color: #b75b82;
+            color: #fff !important;
+            box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
+        }
+
+        .lf-btn-primary:hover {
+            filter: brightness(.97);
+            color: #fff !important;
+            transform: translateY(-1px);
+        }
+
+        .lf-btn-secondary {
+            background: #fff0f5;
+            border-color: #f0d7e2;
+            color: #a45374 !important;
+        }
+
+        .lf-btn-secondary:hover {
+            background: #fae5ed;
+            color: #a45374 !important;
+        }
+
+        .lf-btn-danger {
+            background: #fff1f2;
+            border-color: #f1cbd3;
+            color: #b34f67 !important;
+        }
+
+        .lf-btn-danger:hover {
+            background: #ffe5e9;
+        }
+
+        .lf-btn-success {
+            background: #edf8f1;
+            border-color: #ccebd9;
+            color: #347653 !important;
+        }
+
+        .lf-btn-success:hover {
+            background: #e1f3e8;
+        }
+
+        .lf-alert {
+            padding: 13px 16px;
+            border-radius: 11px;
+            margin-bottom: 16px;
+            font-size: 13px;
+            font-weight: 650;
+        }
+
+        .lf-alert-success {
+            background: #edfaf3;
+            border: 1px solid #ccebd9;
+            color: #286b4c;
+        }
+
+        .lf-alert-error {
+            background: #fff0f3;
+            border: 1px solid #f2d0da;
+            color: #a33e5a;
+        }
+
+        .lf-status {
+            display: inline-flex;
+            align-items: center;
+            padding: 7px 12px;
+            border-radius: 30px;
+            font-size: 11px;
+            font-weight: 800;
+            white-space: nowrap;
+        }
+
+        .lf-status-open,
+        .lf-status-approved,
+        .lf-status-completed {
+            background: #edf8f1;
+            color: #347653;
+        }
+
+        .lf-status-review,
+        .lf-status-pending,
+        .lf-status-scheduled {
+            background: #fff5e8;
+            color: #a56c2d;
+        }
+
+        .lf-status-matched {
+            background: #f1edff;
+            color: #7256a8;
+        }
+
+        .lf-status-returned {
+            background: #eaf5ff;
+            color: #39749e;
+        }
+
+        .lf-status-rejected,
+        .lf-status-cancelled {
+            background: #fff0f2;
+            color: #b34f67;
+        }
+
+        .lf-status-closed,
+        .lf-status-expired,
+        .lf-status-default {
+            background: #f1eff1;
+            color: #756b72;
+        }
+
+        .lf-type {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 11px;
+            border-radius: 30px;
+            font-size: 10px;
+            font-weight: 800;
+        }
+
+        .lf-type-lost {
+            background: #fff0f5;
+            color: #a45374;
+        }
+
+        .lf-type-found {
+            background: #edf8f1;
+            color: #347653;
+        }
+
+        .lf-panel {
+            background: #fff;
+            border: 1px solid var(--lf-border);
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(130, 67, 97, .055);
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+
+        .lf-panel-header {
+            padding: 17px 21px;
+            background: linear-gradient(100deg, #fff5f8, #fffafd);
+            border-bottom: 1px solid var(--lf-border);
+        }
+
+        .lf-panel-header h2 {
+            color: #573b4b;
+            font-size: 16px;
+            font-weight: 800;
+            margin: 0;
+        }
+
+        .lf-panel-header p {
+            color: var(--lf-muted);
+            font-size: 11px;
+            margin: 5px 0 0;
+        }
+
+        .lf-panel-body {
+            padding: 22px;
+        }
+
+        .lf-report-grid {
+            display: grid;
+            grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+            gap: 25px;
+        }
+
+        .lf-report-image {
+            width: 100%;
+            max-height: 430px;
+            min-height: 240px;
+            object-fit: contain;
+            border-radius: 13px;
+            border: 1px solid var(--lf-border);
+            background: #fffafd;
+        }
+
+        .lf-image-placeholder {
+            min-height: 260px;
+            border-radius: 13px;
+            background: linear-gradient(145deg, #fff0f5, #fffafd);
+            border: 1px dashed #e8cbd7;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            color: #bd7b98;
+            gap: 9px;
+        }
+
+        .lf-image-placeholder span {
+            font-size: 42px;
+        }
+
+        .lf-image-placeholder small {
+            font-size: 12px;
+            color: #a98294;
+        }
+
+        .lf-report-type {
+            margin-bottom: 12px;
+        }
+
+        .lf-report-title {
+            color: #573b4b;
+            font-size: 25px;
+            line-height: 1.3;
+            font-weight: 850;
+            margin: 0 0 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .lf-report-description {
+            color: #806d78;
+            font-size: 13px;
+            line-height: 1.8;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+            margin: 0 0 19px;
+        }
+
+        .lf-info-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 11px;
+        }
+
+        .lf-info-item {
+            padding: 12px;
+            border: 1px solid #f2e4e9;
+            border-radius: 10px;
+            background: #fffafd;
+            min-width: 0;
+        }
+
+        .lf-info-label {
+            color: #9b7c8c;
+            font-size: 10px;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: .35px;
+            margin-bottom: 6px;
+        }
+
+        .lf-info-value {
+            color: #573b4b;
+            font-size: 12px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .lf-report-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px;
+            padding-top: 18px;
+            margin-top: 21px;
+            border-top: 1px solid #f2e4e9;
+        }
+
+        .lf-report-actions form {
+            margin: 0;
+        }
+
+        .lf-handover-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 12px;
+        }
+
+        .lf-handover-item {
+            background: #fffafd;
+            border: 1px solid #f2e4e9;
+            border-radius: 11px;
+            padding: 13px;
+            min-width: 0;
+        }
+
+        .lf-handover-label {
+            color: #9b7c8c;
+            font-size: 10px;
+            font-weight: 800;
+            margin-bottom: 6px;
+            text-transform: uppercase;
+        }
+
+        .lf-handover-value {
+            color: #573b4b;
+            font-size: 12px;
+            font-weight: 700;
+            overflow-wrap: anywhere;
+        }
+
+        .lf-confirmed {
+            color: #347653;
+        }
+
+        .lf-pending {
+            color: #a56c2d;
+        }
+
+        .lf-note {
+            padding: 13px 15px;
+            background: #fff5f8;
+            border: 1px solid #f2dce5;
+            border-radius: 10px;
+            color: #79586a;
+            font-size: 12px;
+            line-height: 1.65;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+            margin-top: 14px;
+        }
+
+        .lf-handover-action {
+            margin-top: 16px;
+        }
+
+        .lf-claim-list {
+            display: grid;
+            gap: 13px;
+        }
+
+        .lf-claim-card {
+            border: 1px solid var(--lf-border);
+            background: #fffafd;
+            border-radius: 12px;
+            padding: 16px;
+        }
+
+        .lf-claim-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            padding-bottom: 11px;
+            border-bottom: 1px solid #f2e4e9;
+        }
+
+        .lf-claim-name {
+            color: #573b4b;
+            font-size: 13px;
+            font-weight: 800;
+        }
+
+        .lf-claim-section {
+            margin-top: 13px;
+        }
+
+        .lf-claim-section strong {
+            display: block;
+            color: #79566a;
+            font-size: 11px;
+            margin-bottom: 5px;
+        }
+
+        .lf-claim-section p {
+            color: #806d78;
+            font-size: 12px;
+            line-height: 1.7;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+            margin: 0;
+        }
+
+        .lf-claim-date {
+            color: #9b8490;
+            display: block;
+            font-size: 10px;
+            margin-top: 13px;
+        }
+
+        .lf-empty {
+            padding: 30px 18px;
+            text-align: center;
+            border: 1px dashed #e8cbd7;
+            border-radius: 12px;
+            background: #fffafd;
+        }
+
+        .lf-empty-icon {
+            color: #c17b99;
+            font-size: 31px;
+            margin-bottom: 8px;
+        }
+
+        .lf-empty p {
+            color: var(--lf-muted);
+            font-size: 12px;
+            margin: 0;
+        }
+
+        .lf-activity-list {
+            position: relative;
+            display: grid;
+            gap: 0;
+        }
+
+        .lf-activity-item {
+            position: relative;
+            padding: 0 0 20px 25px;
+            border-left: 2px solid #f1dce5;
+            margin-left: 7px;
+        }
+
+        .lf-activity-item:last-child {
+            border-left-color: transparent;
+            padding-bottom: 0;
+        }
+
+        .lf-activity-item::before {
+            content: "";
+            position: absolute;
+            left: -7px;
+            top: 2px;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #d57599;
+            border: 3px solid #fff0f5;
+            box-shadow: 0 0 0 1px #e9c5d4;
+        }
+
+        .lf-activity-title {
+            color: #573b4b;
+            font-size: 12px;
+            font-weight: 800;
+            margin-bottom: 5px;
+        }
+
+        .lf-activity-description {
+            color: #806d78;
+            font-size: 12px;
+            line-height: 1.6;
+            white-space: pre-line;
+            overflow-wrap: anywhere;
+            margin-bottom: 6px;
+        }
+
+        .lf-activity-meta {
+            color: #a18a96;
+            font-size: 10px;
+        }
+
+        @@media(max-width: 850px) {
+            .lf-report-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .lf-report-image {
+                max-height: 350px;
+            }
+        }
+
+        @@media(max-width: 600px) {
+            .lf-details-page {
+                padding-left: 0;
+                padding-right: 0;
+            }
+
+            .lf-details-heading h1 {
+                font-size: 22px;
+            }
+
+            .lf-panel-body {
+                padding: 15px;
+            }
+
+            .lf-info-grid,
+            .lf-handover-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .lf-report-title {
+                font-size: 21px;
+            }
+
+            .lf-report-actions {
+                flex-direction: column;
+            }
+
+            .lf-report-actions .lf-btn,
+            .lf-report-actions form,
+            .lf-report-actions form button {
+                width: 100%;
+            }
+        }
+    </style>
+
+    <a asp-action="Index" class="lf-back-link">
+        ← Back to Lost &amp; Found
+    </a>
+
+    <div class="lf-details-header">
+        <div class="lf-details-heading">
+            <h1>Report Details</h1>
+            <p>View report information, claim applications and activity history.</p>
         </div>
 
-        <span class="badge bg-secondary fs-6">
+        <span class="lf-status @StatusClass(Model.Report.Status)">
             @Model.Report.Status
         </span>
     </div>
 
     @if (TempData["Success"] != null)
     {
-        <div class="alert alert-success">@TempData["Success"]</div>
+        <div class="lf-alert lf-alert-success">
+            @TempData["Success"]
+        </div>
     }
 
     @if (TempData["Error"] != null)
     {
-        <div class="alert alert-danger">@TempData["Error"]</div>
+        <div class="lf-alert lf-alert-error">
+            @TempData["Error"]
+        </div>
     }
 
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-body p-4">
+    <section class="lf-panel">
+        <div class="lf-panel-header">
+            <h2>Item Information</h2>
+            <p>Details about the reported lost or found item</p>
+        </div>
 
-            <div class="row g-4">
-
-                @if (Model.Report.HasImage)
-                {
-                    <div class="col-md-5">
+        <div class="lf-panel-body">
+            <div class="lf-report-grid">
+                <div>
+                    @if (Model.Report.HasImage)
+                    {
                         <img src="@Url.Action("Image", "LostFound", new { id = Model.Report.Id })"
-                             class="img-fluid rounded"
+                             class="lf-report-image"
                              alt="Lost and found item image" />
+                    }
+                    else
+                    {
+                        <div class="lf-image-placeholder">
+                            <span>♡</span>
+                            <small>No image uploaded</small>
+                        </div>
+                    }
+                </div>
+
+                <div>
+                    <div class="lf-report-type">
+                        <span class="lf-type @(Model.Report.Type == "Lost" ? "lf-type-lost" : "lf-type-found")">
+                            @Model.Report.Type
+                        </span>
                     </div>
-                }
 
-                <div class="col-md-7">
+                    <h2 class="lf-report-title">@Model.Report.ItemName</h2>
 
-                    <span class="badge @(Model.Report.Type == "Lost" ? "bg-danger" : "bg-success") mb-2">
-                        @Model.Report.Type
-                    </span>
+                    <p class="lf-report-description">@Model.Report.Description</p>
 
-                    <h3>@Model.Report.ItemName</h3>
+                    <div class="lf-info-grid">
+                        <div class="lf-info-item">
+                            <div class="lf-info-label">Category</div>
+                            <div class="lf-info-value">@Model.Report.Category</div>
+                        </div>
 
-                    <p class="text-muted">
-                        @Model.Report.Description
-                    </p>
+                        <div class="lf-info-item">
+                            <div class="lf-info-label">Location</div>
+                            <div class="lf-info-value">@Model.Report.Location</div>
+                        </div>
 
-                    <hr />
+                        <div class="lf-info-item">
+                            <div class="lf-info-label">Incident Date</div>
+                            <div class="lf-info-value">
+                                @Model.Report.IncidentDate.ToString("dd MMM yyyy")
+                            </div>
+                        </div>
 
-                    <dl class="row mb-0">
+                        <div class="lf-info-item">
+                            <div class="lf-info-label">Reported By</div>
+                            <div class="lf-info-value">@Model.Report.ReporterName</div>
+                        </div>
 
-                        <dt class="col-sm-4">Category</dt>
-                        <dd class="col-sm-8">@Model.Report.Category</dd>
+                        <div class="lf-info-item">
+                            <div class="lf-info-label">Date Published</div>
+                            <div class="lf-info-value">
+                                @Model.Report.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                            </div>
+                        </div>
 
-                        <dt class="col-sm-4">Location</dt>
-                        <dd class="col-sm-8">@Model.Report.Location</dd>
-
-                        <dt class="col-sm-4">Incident Date</dt>
-                        <dd class="col-sm-8">
-                            @Model.Report.IncidentDate.ToString("dd MMM yyyy")
-                        </dd>
-
-                        <dt class="col-sm-4">Reported By</dt>
-                        <dd class="col-sm-8">@Model.Report.ReporterName</dd>
-
-                        <dt class="col-sm-4">Date Published</dt>
-                        <dd class="col-sm-8">
-                            @Model.Report.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
-                        </dd>
+                        <div class="lf-info-item">
+                            <div class="lf-info-label">Claims Received</div>
+                            <div class="lf-info-value">@Model.Report.ClaimCount</div>
+                        </div>
 
                         @if (Model.Report.ExpiresAt.HasValue)
                         {
-                            <dt class="col-sm-4">Expiry Date</dt>
-                            <dd class="col-sm-8">
-                                @Model.Report.ExpiresAt.Value.ToString("dd MMM yyyy")
-                            </dd>
+                            <div class="lf-info-item">
+                                <div class="lf-info-label">Expiry Date</div>
+                                <div class="lf-info-value">
+                                    @Model.Report.ExpiresAt.Value.ToString("dd MMM yyyy")
+                                </div>
+                            </div>
                         }
 
                         @if (Model.Report.ClosedAt.HasValue)
                         {
-                            <dt class="col-sm-4">Closed Date</dt>
-                            <dd class="col-sm-8">
-                                @Model.Report.ClosedAt.Value.ToString("dd MMM yyyy")
-                            </dd>
+                            <div class="lf-info-item">
+                                <div class="lf-info-label">Closed Date</div>
+                                <div class="lf-info-value">
+                                    @Model.Report.ClosedAt.Value.ToString("dd MMM yyyy")
+                                </div>
+                            </div>
                         }
-
-                        <dt class="col-sm-4">Claims Received</dt>
-                        <dd class="col-sm-8">@Model.Report.ClaimCount</dd>
-
-                    </dl>
+                    </div>
                 </div>
             </div>
 
-            <hr />
-
-            <div class="d-flex flex-wrap gap-2">
-
+            <div class="lf-report-actions">
                 @if (Model.CanEdit)
                 {
                     <a asp-action="Edit"
                        asp-route-id="@Model.Report.Id"
-                       class="btn btn-outline-primary">
+                       class="lf-btn lf-btn-secondary">
                         Edit Report
                     </a>
                 }
@@ -119,7 +722,7 @@
                 {
                     <a asp-action="Claim"
                        asp-route-id="@Model.Report.Id"
-                       class="btn btn-primary">
+                       class="lf-btn lf-btn-primary">
                         Submit a Claim
                     </a>
                 }
@@ -133,197 +736,208 @@
 
                         @Html.AntiForgeryToken()
 
-                        <button type="submit" class="btn btn-outline-danger">
+                        <button type="submit" class="lf-btn lf-btn-danger">
                             Close Report
                         </button>
                     </form>
                 }
 
-                <a asp-action="Index" class="btn btn-outline-secondary">
-                    Back
+                <a asp-action="Index" class="lf-btn lf-btn-secondary">
+                    Back to Reports
                 </a>
-
             </div>
         </div>
-    </div>
+    </section>
 
     @if (Model.Handover != null)
     {
-        <div class="card border-0 shadow-sm mb-4">
-            <div class="card-header bg-light">
-                <h5 class="mb-0">Handover Arrangement</h5>
+        <section class="lf-panel">
+            <div class="lf-panel-header">
+                <h2>Handover Arrangement</h2>
+                <p>Review the arrangement and confirmation status</p>
             </div>
 
-            <div class="card-body">
-
-                <p>
-                    <strong>Status:</strong>
-                    <span class="badge bg-info text-dark">
+            <div class="lf-panel-body">
+                <div style="margin-bottom:16px;">
+                    <span class="lf-status @StatusClass(Model.Handover.Status)">
                         @Model.Handover.Status
                     </span>
-                </p>
+                </div>
 
-                <p>
-                    <strong>Item:</strong>
-                    @Model.Handover.ItemName
-                </p>
+                <div class="lf-handover-grid">
+                    <div class="lf-handover-item">
+                        <div class="lf-handover-label">Item</div>
+                        <div class="lf-handover-value">@Model.Handover.ItemName</div>
+                    </div>
 
-                <p>
-                    <strong>Reporter:</strong>
-                    @Model.Handover.ReporterName
-                </p>
+                    <div class="lf-handover-item">
+                        <div class="lf-handover-label">Reporter</div>
+                        <div class="lf-handover-value">@Model.Handover.ReporterName</div>
+                    </div>
 
-                <p>
-                    <strong>Claimant:</strong>
-                    @Model.Handover.ClaimantName
-                </p>
+                    <div class="lf-handover-item">
+                        <div class="lf-handover-label">Claimant</div>
+                        <div class="lf-handover-value">@Model.Handover.ClaimantName</div>
+                    </div>
 
-                <p>
-                    <strong>Date and Time:</strong>
-                    @Model.Handover.ScheduledAt.ToString("dd MMM yyyy, hh:mm tt")
-                </p>
+                    <div class="lf-handover-item">
+                        <div class="lf-handover-label">Date and Time</div>
+                        <div class="lf-handover-value">
+                            @Model.Handover.ScheduledAt.ToString("dd MMM yyyy, hh:mm tt")
+                        </div>
+                    </div>
 
-                <p>
-                    <strong>Location:</strong>
-                    @Model.Handover.Location
-                </p>
+                    <div class="lf-handover-item">
+                        <div class="lf-handover-label">Location</div>
+                        <div class="lf-handover-value">@Model.Handover.Location</div>
+                    </div>
+
+                    <div class="lf-handover-item">
+                        <div class="lf-handover-label">Reporter Confirmation</div>
+                        <div class="lf-handover-value @(Model.Handover.ReporterConfirmedAt.HasValue ? "lf-confirmed" : "lf-pending")">
+                            @(Model.Handover.ReporterConfirmedAt.HasValue ? "Confirmed" : "Pending")
+                        </div>
+                    </div>
+
+                    <div class="lf-handover-item">
+                        <div class="lf-handover-label">Claimant Confirmation</div>
+                        <div class="lf-handover-value @(Model.Handover.ClaimantConfirmedAt.HasValue ? "lf-confirmed" : "lf-pending")">
+                            @(Model.Handover.ClaimantConfirmedAt.HasValue ? "Confirmed" : "Pending")
+                        </div>
+                    </div>
+
+                    @if (Model.Handover.CompletedAt.HasValue)
+                    {
+                        <div class="lf-handover-item">
+                            <div class="lf-handover-label">Completed At</div>
+                            <div class="lf-handover-value lf-confirmed">
+                                @Model.Handover.CompletedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
+                            </div>
+                        </div>
+                    }
+                </div>
 
                 @if (!string.IsNullOrWhiteSpace(Model.Handover.Notes))
                 {
-                    <p>
-                        <strong>Notes:</strong>
-                        @Model.Handover.Notes
-                    </p>
-                }
-
-                <p>
-                    <strong>Reporter Confirmation:</strong>
-                    @(Model.Handover.ReporterConfirmedAt.HasValue ? "Confirmed" : "Pending")
-                </p>
-
-                <p>
-                    <strong>Claimant Confirmation:</strong>
-                    @(Model.Handover.ClaimantConfirmedAt.HasValue ? "Confirmed" : "Pending")
-                </p>
-
-                @if (Model.Handover.CompletedAt.HasValue)
-                {
-                    <p class="text-success mb-0">
-                        <strong>Completed:</strong>
-                        @Model.Handover.CompletedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
-                    </p>
+                    <div class="lf-note">
+                        <strong>Additional Notes</strong>
+                        <div>@Model.Handover.Notes</div>
+                    </div>
                 }
 
                 @if (Model.Handover.CanConfirm)
                 {
-                    <form asp-action="ConfirmHandover"
-                          asp-route-id="@Model.Handover.Id"
-                          method="post"
-                          onsubmit="return confirm('Confirm that the item handover has taken place?');">
+                    <div class="lf-handover-action">
+                        <form asp-action="ConfirmHandover"
+                              asp-route-id="@Model.Handover.Id"
+                              method="post"
+                              onsubmit="return confirm('Confirm that the item handover has taken place?');">
 
-                        @Html.AntiForgeryToken()
+                            @Html.AntiForgeryToken()
 
-                        <button type="submit" class="btn btn-success mt-2">
-                            Confirm Handover
-                        </button>
-                    </form>
-                }
-
-            </div>
-        </div>
-    }
-
-    <div class="card border-0 shadow-sm mb-4">
-        <div class="card-header bg-light">
-            <h5 class="mb-0">Claim Applications (@Model.Claims.Count)</h5>
-        </div>
-
-        <div class="card-body">
-
-            @if (Model.Claims.Count == 0)
-            {
-                <p class="text-muted mb-0">No claim applications have been submitted.</p>
-            }
-            else
-            {
-                @foreach (var claim in Model.Claims)
-                {
-                    <div class="border rounded p-3 mb-3">
-
-                        <div class="d-flex justify-content-between flex-wrap gap-2">
-                            <strong>@claim.ClaimantName</strong>
-                            <span class="badge bg-secondary">@claim.Status</span>
-                        </div>
-
-                        <p class="mt-3 mb-2">
-                            <strong>Claim Details:</strong><br />
-                            @claim.ClaimDetails
-                        </p>
-
-                        @if (!string.IsNullOrWhiteSpace(claim.ProofDetails))
-                        {
-                            <p class="mb-2">
-                                <strong>Proof Details:</strong><br />
-                                @claim.ProofDetails
-                            </p>
-                        }
-
-                        @if (!string.IsNullOrWhiteSpace(claim.ReviewNote))
-                        {
-                            <p class="mb-2">
-                                <strong>Admin Review Note:</strong><br />
-                                @claim.ReviewNote
-                            </p>
-                        }
-
-                        <small class="text-muted">
-                            Submitted: @claim.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
-                        </small>
-
+                            <button type="submit" class="lf-btn lf-btn-success">
+                                Confirm Handover
+                            </button>
+                        </form>
                     </div>
                 }
-            }
+            </div>
+        </section>
+    }
 
+    <section class="lf-panel">
+        <div class="lf-panel-header">
+            <h2>Claim Applications (@Model.Claims.Count)</h2>
+            <p>Claim applications visible to you for this report</p>
         </div>
-    </div>
 
-    <div class="card border-0 shadow-sm">
-        <div class="card-header bg-light">
-            <h5 class="mb-0">Activity History</h5>
-        </div>
-
-        <div class="card-body">
-
-            @if (Model.Activities.Count == 0)
+        <div class="lf-panel-body">
+            @if (Model.Claims.Count == 0)
             {
-                <p class="text-muted mb-0">No activity recorded yet.</p>
+                <div class="lf-empty">
+                    <div class="lf-empty-icon">♡</div>
+                    <p>No claim applications have been submitted.</p>
+                </div>
             }
             else
             {
-                <div class="list-group list-group-flush">
-
-                    @foreach (var activity in Model.Activities)
+                <div class="lf-claim-list">
+                    @foreach (var claim in Model.Claims)
                     {
-                        <div class="list-group-item px-0">
+                        <div class="lf-claim-card">
+                            <div class="lf-claim-top">
+                                <span class="lf-claim-name">@claim.ClaimantName</span>
 
-                            <strong>@activity.Action</strong>
+                                <span class="lf-status @StatusClass(claim.Status)">
+                                    @claim.Status
+                                </span>
+                            </div>
 
-                            <p class="mb-1">
-                                @activity.Details
-                            </p>
+                            <div class="lf-claim-section">
+                                <strong>Claim Details</strong>
+                                <p>@claim.ClaimDetails</p>
+                            </div>
 
-                            <small class="text-muted">
-                                @activity.ActorName ·
-                                @activity.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                            @if (!string.IsNullOrWhiteSpace(claim.ProofDetails))
+                            {
+                                <div class="lf-claim-section">
+                                    <strong>Proof Details</strong>
+                                    <p>@claim.ProofDetails</p>
+                                </div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(claim.ReviewNote))
+                            {
+                                <div class="lf-claim-section">
+                                    <strong>Admin Review Note</strong>
+                                    <p>@claim.ReviewNote</p>
+                                </div>
+                            }
+
+                            <small class="lf-claim-date">
+                                Submitted: @claim.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
                             </small>
-
                         </div>
                     }
-
                 </div>
             }
-
         </div>
-    </div>
+    </section>
 
+    <section class="lf-panel">
+        <div class="lf-panel-header">
+            <h2>Activity History</h2>
+            <p>Track the actions and updates made to this report</p>
+        </div>
+
+        <div class="lf-panel-body">
+            @if (Model.Activities.Count == 0)
+            {
+                <div class="lf-empty">
+                    <div class="lf-empty-icon">♡</div>
+                    <p>No activity recorded yet.</p>
+                </div>
+            }
+            else
+            {
+                <div class="lf-activity-list">
+                    @foreach (var activity in Model.Activities)
+                    {
+                        <div class="lf-activity-item">
+                            <div class="lf-activity-title">@activity.Action</div>
+
+                            <div class="lf-activity-description">
+                                @activity.Details
+                            </div>
+
+                            <div class="lf-activity-meta">
+                                @activity.ActorName ·
+                                @activity.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </section>
 </div>
