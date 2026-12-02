@@ -1,0 +1,72 @@
+/* UniHop V8: shared campus-road backdrop for ALL authenticated workspace pages.
+   Does not change public Landing, Login/Register or any routes/functional modules.
+   Keep the original background photo unchanged; use CSS wash for readability. */
+:root {
+  --uh-campus-photo: url('/images/unihop-workspace-campus-road.png');
+}
+
+/* Apply to the workspace shell, not to individual MVC screens or the sidebar. */
+body.app-layout .content-shell {
+  background-image:
+    linear-gradient(115deg, rgba(255,250,253,.72), rgba(251,242,249,.69)),
+    var(--uh-campus-photo) !important;
+  background-repeat: no-repeat !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-attachment: fixed !important;
+  min-height: 100vh;
+}
+
+/* Remove opaque background from the content wrapper only, leaving cards visible. */
+body.app-layout .content-shell > main.page-wrap {
+  background: transparent !important;
+}
+
+/* Existing content cards remain opaque enough for accessible text/controls.
+   Only surface transparency is modified: no layout, size, typography or link changes. */
+:root[data-theme="light"] body.app-layout .page-wrap :is(
+  .uh-overview, .uh-block, .panel, .stat-card, .browse-card,
+  .campus-ride-card, .booking-trip-summary, .profile-feature,
+  .form-panel, .pc-panel
+) {
+  background-color: rgba(255,255,255,.95) !important;
+}
+
+/* Sidebars stay solid for clarity and navigation; top bar keeps its own fill. */
+body.app-layout .sidebar { background-image: none; }
+body.app-layout .content-shell > .topbar {
+  background-color: rgba(255,255,255,.95) !important;
+  backdrop-filter: blur(8px);
+}
+body.app-layout .content-shell > .site-footer {
+  background: transparent !important;
+}
+
+/* Dark mode: keep exactly the same photograph, add a muted plum charcoal wash. */
+:root[data-theme="dark"] body.app-layout .content-shell {
+  background-image:
+    linear-gradient(115deg, rgba(24,19,29,.85), rgba(30,23,36,.82)),
+    var(--uh-campus-photo) !important;
+}
+:root[data-theme="dark"] body.app-layout .content-shell > .topbar {
+  background-color: rgba(37,33,43,.97) !important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(
+  .uh-overview, .uh-block, .panel, .stat-card, .browse-card,
+  .campus-ride-card, .booking-trip-summary, .profile-feature,
+  .form-panel, .pc-panel
+) {
+  background-color: rgba(37,34,42,.96) !important;
+}
+
+@media (max-width: 800px) {
+  body.app-layout .content-shell {
+    /* Mobile browsers don't consistently support fixed backgrounds. */
+    background-attachment: scroll !important;
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="light"] body.app-layout .content-shell {
+    background-image:linear-gradient(rgba(255,250,253,.90),rgba(255,250,253,.90)),var(--uh-campus-photo) !important;
+  }
+}

@@ -1,0 +1,64 @@
+/* UniHop V8 - Guest Login/Register: ONE continuous photograph on both columns.
+   Only affects signed-out pages. Does not modify forms, JS, role logic or routes. */
+@media (min-width: 851px) {
+  body.guest-layout .auth-wrap,
+  html[data-theme="dark"] body.guest-layout .auth-wrap {
+    display: grid;
+    grid-template-columns: 48% minmax(0,52%) !important;
+    background-image: url('/images/unihop-main-background.png') !important;
+    background-size: cover !important;
+    background-position: center center !important;
+    background-repeat: no-repeat !important;
+    min-height: 100vh;
+  }
+  body.guest-layout .auth-wrap:has(.register-panel),
+  body.guest-layout .auth-wrap:not(:has(.register-panel)) {
+    grid-template-columns: 48% minmax(0,52%) !important;
+  }
+}
+/* Stop previous hotfix background on the left from becoming a second, cropped photo. */
+body.guest-layout .auth-left,
+html[data-theme="dark"] body.guest-layout .auth-left {
+  background-image: linear-gradient(90deg, rgba(28, 18, 33, .47), rgba(32, 20, 39, .24)) !important;
+  background-color: transparent !important;
+  background-size: cover !important;
+  min-height: inherit;
+}
+body.guest-layout .auth-left::before,
+body.guest-layout .auth-left::after { display:none !important; }
+body.guest-layout .auth-right {
+  background: linear-gradient(90deg, rgba(255,247,251,.63), rgba(255,249,252,.72) 35%, rgba(255,249,252,.78)) !important;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+/* Dark theme keeps the same photograph; only the right-hand overlay changes. */
+html[data-theme="dark"] body.guest-layout .auth-right {
+  background: linear-gradient(90deg, rgba(32,25,37,.80), rgba(30,25,34,.89) 35%, rgba(30,25,34,.94)) !important;
+  color: #f7edf4;
+}
+html[data-theme="dark"] body.guest-layout .auth-left {
+  background-image: linear-gradient(90deg, rgba(20,15,27,.68), rgba(27,19,34,.46)) !important;
+}
+body.guest-layout .auth-other a,
+body.guest-layout .auth-other a:visited {
+  text-decoration: none !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+body.guest-layout .auth-other a:hover { text-decoration: none !important; color:#9b456f !important; }
+/* Important accessibility: retain keyboard focus visibility. */
+body.guest-layout .auth-other a:focus-visible { outline: 2px solid #af527f; outline-offset: 3px; border-radius: 3px; }
+@media (max-width:850px) {
+  body.guest-layout .auth-wrap,
+  html[data-theme="dark"] body.guest-layout .auth-wrap {
+    display:grid;
+    grid-template-columns:1fr !important;
+    background-image:url('/images/unihop-main-background.png') !important;
+    background-size:cover !important;
+    background-position:center center !important;
+  }
+  body.guest-layout .auth-wrap:has(.register-panel),
+  body.guest-layout .auth-wrap:not(:has(.register-panel)) {grid-template-columns:1fr !important;}
+  body.guest-layout .auth-left {min-height:240px !important;}
+  body.guest-layout .auth-right {backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px);}
+}

@@ -1,0 +1,549 @@
+/* UniHop V8 top workspace navigation — replaces sidebar presentation without changing routes. */
+body.app-layout { display:block !important; }
+body.app-layout .unihop-horizontal-app { min-height:100vh; }
+body.app-layout .unihop-horizontal-app > .content-shell { margin-left:0 !important; width:100% !important; min-width:0; }
+body.app-layout .unihop-global-header {
+  position:sticky; top:0; z-index:1100; width:100%; min-height:92px;
+  display:flex; align-items:center; gap:clamp(12px,1.8vw,28px);
+  padding:13px clamp(18px,2.5vw,44px); background:rgba(255,251,253,.97);
+  border-bottom:1px solid #ead6e2; box-shadow:0 5px 24px rgba(81,45,72,.07);
+  color:#7d3d64; backdrop-filter:blur(16px);
+}
+body.app-layout .unihop-top-brand {display:flex;flex:0 0 auto;align-items:center;text-decoration:none}
+body.app-layout .unihop-top-brand img { width:128px; height:65px; object-fit:contain; background:#fff;border-radius:11px;padding:3px; }
+body.app-layout .unihop-brand-tag {font-weight:750;font-style:italic;white-space:nowrap;font-size:14px;color:#8b426e;padding-left:18px;border-left:1px solid #e4bfd0}
+body.app-layout .unihop-primary-nav {display:flex;justify-content:center;align-items:center;gap:5px;flex:1;min-width:0;flex-wrap:wrap}
+body.app-layout .unihop-primary-nav > a,
+body.app-layout .unihop-nav-group > summary {display:inline-flex;align-items:center;gap:6px;border-radius:24px;padding:11px 12px;color:#79395e;background:transparent;text-decoration:none;white-space:nowrap;font-size:13px;font-weight:750;line-height:1.2;cursor:pointer;user-select:none;border:1px solid transparent}
+body.app-layout .unihop-primary-nav > a > span {display:none}
+body.app-layout .unihop-primary-nav > a:hover,
+body.app-layout .unihop-nav-group > summary:hover,
+body.app-layout .unihop-nav-group[open] > summary {background:#fae8f1;color:#7d315a}
+body.app-layout .unihop-primary-nav > a.active {background:#af4c81;color:white}
+body.app-layout .unihop-nav-group {position:relative}
+body.app-layout .unihop-nav-group > summary {list-style:none}
+body.app-layout .unihop-nav-group > summary::-webkit-details-marker {display:none}
+body.app-layout .unihop-nav-group > summary::after {content:'⌄';font-size:14px;margin-left:2px}
+body.app-layout .unihop-nav-menu {position:absolute;top:calc(100% + 9px);left:0;z-index:1500;min-width:235px;max-height:65vh;overflow:auto;display:flex;flex-direction:column;gap:3px;padding:9px;background:#fff;border:1px solid #eacddb;border-radius:15px;box-shadow:0 17px 45px rgba(60,24,49,.17)}
+body.app-layout .unihop-nav-menu a {display:flex;align-items:center;gap:12px;padding:12px 13px;border-radius:9px;color:#693b57;font-size:13px;text-decoration:none;font-weight:650;white-space:nowrap}
+body.app-layout .unihop-nav-menu a span {color:#bd6792;min-width:17px}
+body.app-layout .unihop-nav-menu a:hover,body.app-layout .unihop-nav-menu a.active {background:#fae8f1;color:#8b3265}
+body.app-layout .unihop-header-actions {display:flex;align-items:center;gap:10px;flex:0 0 auto;margin-left:auto}
+body.app-layout .unihop-header-actions .theme-switch {white-space:nowrap}
+body.app-layout .unihop-account-pill {display:flex;align-items:center;gap:7px;color:#864166;text-decoration:none;font-size:12px;font-weight:700;max-width:160px}
+body.app-layout .unihop-account-avatar {height:37px;width:37px;display:grid;place-items:center;flex:0 0 auto;color:white;background:#af4c81;border-radius:50%;font-weight:800}
+body.app-layout .unihop-account-name {overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.app-layout .unihop-signout-form {margin:0}
+body.app-layout .unihop-signout {color:#84395e;border:1px solid #e5cad8;background:#fff;border-radius:22px;padding:10px 12px;cursor:pointer;font-size:12px;font-weight:700;white-space:nowrap}
+body.app-layout .unihop-signout:hover {background:#fcecf4}
+body.app-layout .unihop-current-page {padding:12px clamp(18px,3vw,48px);background:rgba(255,255,255,.87);font-size:12px;font-weight:700;color:#86647a;border-bottom:1px solid #f0e2ea}
+body.app-layout .unihop-current-page span {color:#c47b9f;padding:0 10px}
+body.app-layout .unihop-horizontal-app .page-wrap {max-width:1700px}
+:root[data-theme="dark"] body.app-layout .unihop-global-header {background:rgba(36,30,42,.97);border-color:#61455a;color:#f7deeb}
+:root[data-theme="dark"] body.app-layout .unihop-brand-tag,
+:root[data-theme="dark"] body.app-layout .unihop-primary-nav > a,
+:root[data-theme="dark"] body.app-layout .unihop-nav-group > summary,
+:root[data-theme="dark"] body.app-layout .unihop-account-pill {color:#f0c8dc}
+:root[data-theme="dark"] body.app-layout .unihop-primary-nav > a:hover,
+:root[data-theme="dark"] body.app-layout .unihop-nav-group[open] > summary {background:#58354b}
+:root[data-theme="dark"] body.app-layout .unihop-primary-nav > a.active {background:#b45687;color:white}
+:root[data-theme="dark"] body.app-layout .unihop-nav-menu {background:#2d2731;border-color:#64485c}
+:root[data-theme="dark"] body.app-layout .unihop-nav-menu a {color:#f3d7e6}
+:root[data-theme="dark"] body.app-layout .unihop-nav-menu a:hover,
+:root[data-theme="dark"] body.app-layout .unihop-nav-menu a.active {background:#52364c}
+:root[data-theme="dark"] body.app-layout .unihop-current-page {background:rgba(37,30,42,.9);color:#eed9e5;border-color:#62465a}
+:root[data-theme="dark"] body.app-layout .unihop-signout {background:#332b39;color:#f1d4e2;border-color:#775069}
+@media(max-width:1250px) {
+ body.app-layout .unihop-global-header {flex-wrap:wrap;min-height:unset;gap:10px;padding:12px 24px}
+ body.app-layout .unihop-primary-nav {order:3;flex:1 0 100%;justify-content:flex-start;flex-wrap:wrap;overflow:visible;min-height:51px}
+ body.app-layout .unihop-header-actions {margin-left:auto}
+}
+@media(max-width:650px){
+ body.app-layout .unihop-global-header {padding:10px 14px}
+ body.app-layout .unihop-top-brand img {width:100px;height:49px}
+ body.app-layout .unihop-brand-tag,.unihop-account-name {display:none !important}
+ body.app-layout .unihop-header-actions {gap:6px}
+ body.app-layout .unihop-header-actions .theme-switch {padding:8px !important;font-size:11px !important}
+ body.app-layout .unihop-account-avatar {width:32px;height:32px}
+ body.app-layout .unihop-signout {padding:8px}
+ body.app-layout .unihop-nav-menu {position:fixed;left:14px;right:14px;top:120px;max-width:none;max-height:60vh}
+}
+
+/* V8 final: grouping approved by user, full access to all original destinations */
+body.app-layout .unihop-nav-group:has(.unihop-nav-menu a.active) > summary { color:#93436e; background:#fae8f1; }
+body.app-layout .unihop-primary-nav .unihop-nav-menu > a {white-space:normal;line-height:1.35;}
+body.app-layout .unihop-nav-group[open] {z-index:1501;}
+body.app-layout .unihop-global-header .unihop-nav-group > summary {border-radius:10px;}
+body.app-layout .unihop-primary-nav > a {border-radius:10px;}
+body.app-layout .unihop-primary-nav > a:focus-visible,
+body.app-layout .unihop-nav-group > summary:focus-visible,
+body.app-layout .unihop-nav-menu a:focus-visible {outline:3px solid #b9568d;outline-offset:2px;}
+@media(max-width:650px){body.app-layout .unihop-primary-nav{flex-wrap:nowrap;overflow-x:auto;justify-content:flex-start;padding:2px 0 12px;}body.app-layout .unihop-primary-nav > a,body.app-layout .unihop-nav-group > summary{padding:9px 11px;}body.app-layout .unihop-nav-menu{top:116px;}}
+
+/* V8 seamless campus backdrop: header + breadcrumb + all workspace pages.
+   A single fixed image on the workspace body prevents misaligned/repeated photos. */
+body.app-layout {
+  background-color: #faf2f6 !important;
+  background-image:
+    linear-gradient(115deg, rgba(255,248,252,.72), rgba(250,237,247,.70)),
+    url('/images/unihop-workspace-campus-road.png') !important;
+  background-size: cover !important;
+  background-position: center center !important;
+  background-repeat: no-repeat !important;
+  background-attachment: fixed !important;
+  min-height: 100vh;
+}
+body.app-layout .unihop-horizontal-app,
+body.app-layout .unihop-horizontal-app > .content-shell,
+body.app-layout .unihop-horizontal-app > .content-shell > main.page-wrap {
+  background: transparent !important;
+  background-image: none !important;
+}
+body.app-layout .unihop-global-header {
+  background: rgba(255,247,252,.61) !important;
+  border-bottom: 1px solid rgba(192,130,164,.23) !important;
+  box-shadow: none !important;
+  backdrop-filter: blur(9px);
+  -webkit-backdrop-filter: blur(9px);
+}
+body.app-layout .unihop-current-page {
+  background: rgba(255,247,252,.44) !important;
+  border-bottom: 1px solid rgba(192,130,164,.19) !important;
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+body.app-layout .unihop-nav-menu {backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+body.app-layout .unihop-horizontal-app > .content-shell > .site-footer {background:transparent !important;}
+:root[data-theme="dark"] body.app-layout {
+  background-color:#211c29 !important;
+  background-image:
+    linear-gradient(115deg, rgba(25,20,30,.84), rgba(37,24,39,.81)),
+    url('/images/unihop-workspace-campus-road.png') !important;
+}
+:root[data-theme="dark"] body.app-layout .unihop-global-header {
+  background: rgba(36,29,43,.79) !important;
+  border-color: rgba(209,143,180,.20) !important;
+}
+:root[data-theme="dark"] body.app-layout .unihop-current-page {
+  background: rgba(36,29,43,.54) !important;
+  border-color: rgba(209,143,180,.16) !important;
+}
+@media(max-width:800px) {
+  body.app-layout { background-attachment: scroll !important; }
+}
+
+/* V8 one-row navigation: keep My Profile alongside other items.
+   Desktop layouts compress space instead of wrapping a single item. */
+@media (min-width: 1251px) {
+  body.app-layout .unihop-global-header {
+    gap: clamp(7px, .9vw, 15px);
+    padding-inline: clamp(12px, 1.35vw, 24px);
+    flex-wrap: nowrap;
+  }
+  body.app-layout .unihop-top-brand img { width: 105px; height: 58px; }
+  body.app-layout .unihop-brand-tag { padding-left: 10px; font-size: 12px; letter-spacing: -.2px; }
+  body.app-layout .unihop-primary-nav {
+    display: flex;
+    flex: 1 1 auto;
+    flex-wrap: nowrap !important;
+    justify-content: center;
+    gap: 0;
+    min-width: 0;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {
+    font-size: 12px;
+    padding: 10px clamp(5px,.55vw,9px);
+  }
+  body.app-layout .unihop-header-actions { gap: 6px; flex-shrink: 0; }
+  body.app-layout .unihop-account-pill { max-width: 137px; }
+  body.app-layout .unihop-account-name { max-width: 96px; }
+}
+/* Keep the navigation items on one line at tablet sizes, even when the
+   header uses a second full-width row for navigation. */
+@media (max-width: 1250px) and (min-width: 651px) {
+  body.app-layout .unihop-primary-nav {
+    flex-wrap: nowrap !important;
+    justify-content: flex-start;
+    overflow-x: auto;
+    overflow-y: visible;
+    gap: 2px;
+    scrollbar-width: thin;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group { flex-shrink: 0; }
+}
+
+
+/* V8 legible single-row navigation: use actual spare desktop width. */
+@media (min-width: 1500px) {
+  body.app-layout .unihop-global-header {
+    gap: clamp(12px, 1.05vw, 22px);
+    padding-inline: clamp(20px, 1.6vw, 32px);
+  }
+  body.app-layout .unihop-top-brand img { width: 120px; height: 66px; }
+  body.app-layout .unihop-brand-tag { font-size: 14px; padding-left: 14px; }
+  body.app-layout .unihop-primary-nav { gap: clamp(3px, .35vw, 8px); }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {
+    font-size: 15px !important;
+    padding: 12px clamp(8px, .7vw, 14px) !important;
+    font-weight: 750;
+  }
+  body.app-layout .unihop-nav-group > summary::after { font-size: 16px; }
+  body.app-layout .unihop-header-actions { gap: 10px; }
+  body.app-layout .unihop-account-pill { max-width: 170px; font-size: 14px; }
+  body.app-layout .unihop-account-name { max-width: 125px; }
+  body.app-layout .unihop-signout { font-size: 14px; padding: 11px 16px; }
+}
+@media (min-width: 1251px) and (max-width: 1499px) {
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary { font-size: 14px !important; padding: 11px 8px !important; }
+  body.app-layout .unihop-brand-tag {font-size: 13px;}
+}
+/* Dropdown labels should be legible at the same scale as main navigation. */
+body.app-layout .unihop-nav-menu a { font-size: 14px; }
+
+
+/* V8 refinement: 14px readable navigation, no overlap at desktop widths. */
+@media (min-width: 1500px) {
+  body.app-layout .unihop-global-header {
+    gap: clamp(7px, .55vw, 11px) !important;
+    padding-inline: clamp(12px, 1.1vw, 22px) !important;
+  }
+  body.app-layout .unihop-top-brand img { width: 110px !important; height: 62px !important; }
+  body.app-layout .unihop-brand-tag { font-size: 12px !important; padding-left: 10px !important; }
+  body.app-layout .unihop-primary-nav {
+    gap: 0 !important;
+    flex-wrap: nowrap !important;
+    justify-content: center !important;
+    min-width: 0 !important;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {
+    font-size: 14px !important;
+    padding: 10px clamp(5px, .42vw, 8px) !important;
+    gap: 3px !important;
+    font-weight: 700 !important;
+  }
+  body.app-layout .unihop-nav-group > summary::after {
+    font-size: 14px !important;
+    margin-left: 0 !important;
+  }
+  body.app-layout .unihop-header-actions { gap: 7px !important; }
+  body.app-layout .unihop-account-pill { max-width: 152px !important; font-size: 13px !important; }
+  body.app-layout .unihop-account-name { max-width: 106px !important; }
+  body.app-layout .unihop-signout { font-size: 13px !important; padding: 10px 12px !important; }
+}
+/* Let narrow desktops scroll just the menu instead of covering account controls. */
+@media (min-width: 1251px) and (max-width: 1700px) {
+  body.app-layout .unihop-primary-nav {
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    justify-content: flex-start !important;
+    scrollbar-width: thin;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group { flex-shrink: 0; }
+}
+
+
+/* UniHop V8 — approved brand stack: slogan below logo, same navigation links. */
+@media (min-width: 1251px) {
+  body.app-layout .unihop-global-header {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    align-items: center !important;
+    column-gap: clamp(12px, .85vw, 20px) !important;
+    padding-inline: clamp(16px, 1.2vw, 24px) !important;
+  }
+  body.app-layout .unihop-brand-stack {
+    display: flex !important;
+    flex: 0 0 132px !important;
+    width: 132px !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    gap: 3px !important;
+  }
+  body.app-layout .unihop-brand-stack .unihop-top-brand img {
+    display: block !important;
+    width: 110px !important;
+    height: 56px !important;
+    padding: 1px !important;
+    object-fit: contain !important;
+  }
+  body.app-layout .unihop-brand-stack .unihop-brand-tag {
+    display: block !important;
+    border: 0 !important;
+    padding: 0 !important;
+    font-size: 10px !important;
+    line-height: 1.25 !important;
+    font-weight: 650 !important;
+    letter-spacing: 0 !important;
+    text-align: center !important;
+    white-space: nowrap !important;
+  }
+  body.app-layout .unihop-primary-nav {
+    display: flex !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    flex-wrap: nowrap !important;
+    justify-content: center !important;
+    gap: clamp(2px,.27vw,6px) !important;
+    overflow: visible !important;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {
+    font-size: 14px !important;
+    padding: 10px clamp(6px,.47vw,10px) !important;
+    white-space: nowrap !important;
+  }
+  body.app-layout .unihop-header-actions {
+    flex: 0 0 auto !important;
+    margin-left: auto !important;
+    gap: 7px !important;
+  }
+  body.app-layout .unihop-account-pill { max-width: 155px !important; }
+  body.app-layout .unihop-account-name { max-width: 110px !important; }
+}
+/* Below standard desktop width, keep one-line menus without overlapping account controls. */
+@media (min-width: 1251px) and (max-width: 1570px) {
+  body.app-layout .unihop-brand-stack {flex-basis: 114px !important;width:114px !important;}
+  body.app-layout .unihop-primary-nav {justify-content: flex-start !important;overflow-x: auto !important;overflow-y: visible !important;scrollbar-width: thin;}
+  body.app-layout .unihop-primary-nav > a, body.app-layout .unihop-nav-group {flex-shrink:0 !important;}
+}
+@media (max-width: 1250px) {
+  body.app-layout .unihop-brand-stack {display:flex; flex-direction:column; align-items:center; gap:3px;}
+  body.app-layout .unihop-brand-stack .unihop-brand-tag {font-size:10px !important; border:0 !important; padding:0 !important; display:block !important;}
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {font-size:14px !important;}
+}
+@media (max-width: 650px) {
+  body.app-layout .unihop-brand-stack .unihop-brand-tag {font-size:9px !important;display:block !important;}
+}
+
+/* V8 readability update: larger 16px labels with independent menu space.
+   Keep every existing item, slogan below logo, and the account actions clear. */
+@media (min-width: 1251px) {
+  body.app-layout .unihop-global-header {
+    column-gap: clamp(13px, 1vw, 22px) !important;
+  }
+  body.app-layout .unihop-primary-nav {
+    gap: clamp(2px, .32vw, 7px) !important;
+    min-width: 0 !important;
+    flex: 1 1 auto !important;
+    justify-content: flex-start !important;
+    flex-wrap: nowrap !important;
+    overflow-x: auto !important;
+    overflow-y: visible !important;
+    scrollbar-width: thin;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {
+    font-size: 16px !important;
+    line-height: 1.3 !important;
+    padding: 11px clamp(7px, .48vw, 11px) !important;
+    font-weight: 700 !important;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-primary-nav > .unihop-nav-group {
+    flex: 0 0 auto !important;
+  }
+  body.app-layout .unihop-header-actions {
+    flex-shrink: 0 !important;
+    gap: 9px !important;
+  }
+}
+
+/* V8 final refinement: keep 16px, give every menu item room to breathe.
+   Use the otherwise empty desktop space between My Profile and account controls. */
+@media (min-width: 1600px) {
+  body.app-layout .unihop-global-header { column-gap: 18px !important; }
+  body.app-layout .unihop-primary-nav {
+    justify-content: space-between !important;
+    gap: 10px !important;
+    padding-inline: 6px 16px !important;
+    overflow-x: visible !important;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {
+    font-size: 16px !important;
+    padding: 12px 9px !important;
+    line-height: 1.3 !important;
+  }
+  body.app-layout .unihop-header-actions { gap: 10px !important; }
+}
+/* On smaller desktop windows, keep labels intact and scroll the navigation
+   rather than overlapping the theme/account controls. */
+@media (min-width: 1251px) and (max-width: 1599px) {
+  body.app-layout .unihop-primary-nav {
+    gap: 10px !important;
+    justify-content: flex-start !important;
+    overflow-x: auto !important;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary { font-size: 16px !important; padding: 11px 9px !important; }
+}
+
+/* V8: give the logo breathing room. Move the navigation links toward
+   the centre without shifting the account / theme controls. */
+@media (min-width: 1600px) {
+  body.app-layout .unihop-primary-nav {
+    padding-left: clamp(52px, 3.5vw, 75px) !important;
+    padding-right: 12px !important;
+    box-sizing: border-box !important;
+  }
+}
+@media (min-width: 1251px) and (max-width: 1599px) {
+  body.app-layout .unihop-primary-nav {
+    padding-left: 22px !important;
+    box-sizing: border-box !important;
+  }
+}
+
+/* V8 dropdown repair and balanced centered navigation (2026-12-02).
+   A scrollable nav clips absolutely positioned dropdowns. Keep the desktop nav
+   overflow visible so details menus can extend below the header. */
+@media (min-width: 1600px) {
+  body.app-layout .unihop-global-header {
+    overflow: visible !important;
+  }
+  body.app-layout .unihop-primary-nav {
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    padding-left: clamp(72px, 4.5vw, 90px) !important;
+    padding-right: 0 !important;
+    justify-content: space-between !important;
+    gap: clamp(8px, .5vw, 12px) !important;
+  }
+  body.app-layout .unihop-nav-group { position: relative !important; }
+  body.app-layout .unihop-nav-group[open] { z-index: 3000 !important; }
+  body.app-layout .unihop-nav-menu {
+    position: absolute !important;
+    top: calc(100% + 10px) !important;
+    z-index: 3001 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    min-width: 240px !important;
+  }
+}
+/* At narrower desktop widths, allocate a second header row instead of
+   enabling a scroll container which would hide the submenu. */
+@media (min-width: 651px) and (max-width: 1599px) {
+  body.app-layout .unihop-global-header {
+    flex-wrap: wrap !important;
+    overflow: visible !important;
+  }
+  body.app-layout .unihop-primary-nav {
+    order: 3 !important;
+    flex: 1 0 100% !important;
+    min-width: 0 !important;
+    padding: 0 6px !important;
+    overflow: visible !important;
+    overflow-x: visible !important;
+    overflow-y: visible !important;
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    gap: 8px !important;
+  }
+  body.app-layout .unihop-nav-group[open] { z-index: 3000 !important; }
+  body.app-layout .unihop-nav-menu {
+    position: absolute !important;
+    top: calc(100% + 10px) !important;
+    z-index: 3001 !important;
+    min-width: 235px !important;
+  }
+}
+/* Keep submenus available on mobile without changing account actions. */
+@media (max-width: 650px) {
+  body.app-layout .unihop-nav-group[open] { z-index: 3000 !important; }
+  body.app-layout .unihop-nav-menu {
+    position: fixed !important;
+    left: 14px !important;
+    right: 14px !important;
+    z-index: 3001 !important;
+  }
+}
+
+
+/* UniHop V8: FIX single-row header without clipping dropdowns.
+   Overrides the previous 651px-1599px wrapping rule. */
+@media (min-width: 1000px) {
+  body.app-layout .unihop-global-header {
+    display: flex !important;
+    flex-flow: row nowrap !important;
+    align-items: center !important;
+    justify-content: space-between !important;
+    gap: 12px !important;
+    min-height: 112px !important;
+    height: auto !important;
+    padding: 12px clamp(16px, 1.45vw, 28px) !important;
+    overflow: visible !important;
+  }
+  body.app-layout .unihop-brand-stack {
+    order: 0 !important;
+    flex: 0 0 138px !important;
+    width: 138px !important;
+    min-width: 0 !important;
+  }
+  body.app-layout .unihop-primary-nav {
+    order: 1 !important;
+    display: flex !important;
+    flex: 1 1 0 !important;
+    min-width: 0 !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-flow: row nowrap !important;
+    gap: clamp(3px, .4vw, 9px) !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    scrollbar-width: none !important;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-primary-nav > .unihop-nav-group {
+    flex: 0 0 auto !important;
+    white-space: nowrap !important;
+  }
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {
+    font-size: 16px !important;
+    line-height: 1.25 !important;
+    padding: 10px clamp(5px, .38vw, 8px) !important;
+  }
+  body.app-layout .unihop-nav-group { position: relative !important; }
+  body.app-layout .unihop-nav-group[open] { z-index: 5000 !important; }
+  body.app-layout .unihop-nav-menu {
+    position: absolute !important;
+    top: calc(100% + 8px) !important;
+    left: 0 !important;
+    z-index: 5001 !important;
+    min-width: 230px !important;
+    max-height: 65vh !important;
+    overflow-y: auto !important;
+  }
+  body.app-layout .unihop-header-actions {
+    order: 2 !important;
+    flex: 0 0 auto !important;
+    margin-left: 0 !important;
+    gap: 8px !important;
+    white-space: nowrap !important;
+  }
+}
+/* Smaller laptops: never make a second row; give nav labels priority. */
+@media (min-width: 1000px) and (max-width: 1450px) {
+  body.app-layout .unihop-global-header {gap: 6px !important; padding-inline: 11px !important;}
+  body.app-layout .unihop-brand-stack {flex-basis: 112px !important; width: 112px !important;}
+  body.app-layout .unihop-brand-stack .unihop-top-brand img {width: 98px !important; height: 49px !important;}
+  body.app-layout .unihop-primary-nav {gap: 1px !important; justify-content: space-evenly !important;}
+  body.app-layout .unihop-primary-nav > a,
+  body.app-layout .unihop-nav-group > summary {font-size: clamp(13px, 1.05vw, 16px) !important; padding: 9px 4px !important;}
+  body.app-layout .unihop-account-name {max-width: 78px !important;}
+  body.app-layout .unihop-header-actions {gap: 4px !important;}
+}
+/* Tablets/phones retain the existing responsive layout. */

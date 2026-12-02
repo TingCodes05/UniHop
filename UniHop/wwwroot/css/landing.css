@@ -678,3 +678,174 @@ html {
     .hero {background-position: 59% center !important;}
     .hero-content {padding: 18px;}
 }
+
+/* V8 soft pink text refresh requested by user: replace strong blue landing text with a pink/purple brand tone. */
+body {
+    color: #7f4467;
+    background: #f4f6fb;
+}
+
+.landing-nav nav a,
+.tagline,
+.btn-outline,
+.quick-actions a,
+.section-heading h2,
+.step-card h3,
+.section-cta h3,
+.about-text h3,
+.highlight-card h3,
+.profile-feature h3,
+.why-card h3,
+.why-us-bottom h3,
+.landing-footer h3 {
+    color: #8b426e !important;
+}
+
+.section-heading p,
+.step-card p,
+.section-cta p,
+.about-text p,
+.highlight-card p,
+.profile-feature p,
+.why-card p,
+.why-us-bottom p,
+.quick-actions p,
+.green-campus p,
+.landing-footer p {
+    color: #8a7180 !important;
+}
+
+.landing-nav nav a:hover,
+.section-label,
+.step-number {
+    color: #ff8f3d !important;
+}
+
+.btn-outline {
+    border-color: #9b5a80 !important;
+    color: #8b426e !important;
+    background: #fff !important;
+}
+
+.quick-actions a > span,
+.why-icon {
+    background: #fae9f1 !important;
+}
+
+.quick-actions {
+    background: #fff;
+}
+
+.quick-actions a {
+    border-right: 1px solid #efd7e3 !important;
+}
+
+.quick-actions a:last-child {
+    border-right: none !important;
+}
+
+.highlight-card,
+.why-card,
+.why-us-bottom,
+.profile-section,
+.find-rides-section {
+    background-color: #f9f2f6 !important;
+}
+
+.why-card,
+.highlight-card,
+.profile-feature,
+.step-card {
+    border-color: #f0dae5 !important;
+}
+
+.highlight-card {
+    border-left: 4px solid #d986aa !important;
+}
+
+.profile-buttons .btn-outline,
+.landing-nav nav .nav-login {
+    border-color: #a16487 !important;
+    color: #8b426e !important;
+}
+
+.profile-buttons .btn-outline:hover,
+.landing-nav nav .nav-login:hover {
+    background: #fcedf4 !important;
+    color: #7a355c !important;
+}
+
+.landing-footer {
+    background: linear-gradient(135deg, #8b426e, #6d4a86) !important;
+    color: #fff !important;
+}
+
+.landing-footer p,
+.landing-footer h3 {
+    color: #fff !important;
+}
+
+
+/* UniHop V8: soft original-photo background BEHIND landing content sections only.
+   Keep full-detail image intact; the translucent wash belongs to CSS, not photo. */
+body {
+    background-image: linear-gradient(110deg, rgba(255,250,253,.70), rgba(250,238,246,.67)),
+                      url('/images/unihop-golden-hour-section-bg.png') !important;
+    background-position: center center !important;
+    background-size: cover !important;
+    background-repeat: no-repeat !important;
+    background-attachment: fixed !important;
+}
+
+/* The light photo is visible through sections while cards remain readable. */
+.find-rides-section,
+.about-section,
+.why-us-section,
+.profile-section {
+    background: transparent !important;
+}
+
+/* Cards keep their own readable surfaces, without hiding the overall photo. */
+.step-card,
+.profile-feature {
+    background: rgba(255,255,255,.94) !important;
+}
+.why-card,
+.highlight-card,
+.why-us-bottom {
+    background: rgba(251,241,247,.94) !important;
+}
+
+/* Preserve existing brand footer, independent of the photo behind sections. */
+.landing-footer {
+    background: linear-gradient(135deg,#8b426e,#6d4a86) !important;
+}
+
+@media (max-width: 768px) {
+    /* Mobile browsers often ignore fixed-image background attachment. */
+    body { background-attachment: scroll !important; }
+}
+
+/* Clean up landing 'Create an Account' CTA that previously looked like highlighted text. */
+.section-cta > a.btn-orange,
+.section-cta > a.btn-orange:visited {
+  display: inline-flex !important;
+  justify-content: center !important;
+  align-items: center !important;
+  padding: 14px 28px !important;
+  min-height: 48px !important;
+  border-radius: 999px !important;
+  border: 1px solid #b64d82 !important;
+  color: #fff !important;
+  background: #b64d82 !important;
+  text-decoration: none !important;
+  box-shadow: none !important;
+  font-weight: 700;
+}
+.section-cta > a.btn-orange:hover {
+  background: #96406d !important;
+  border-color: #96406d !important;
+  color: #fff !important;
+  text-decoration: none !important;
+}
+.section-cta > a.btn-orange:focus-visible {outline: 3px solid #8b426e; outline-offset: 3px;}

@@ -18,76 +18,102 @@
     <link rel="stylesheet"
           href="~/css/unihop-product-system.css"
           asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/unihop-auth-photo-blend.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/unihop-workspace-campus-background.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/unihop-top-navigation.css" asp-append-version="true" />
 </head>
 <body class="@(signedIn ? "app-layout" : "guest-layout")">
 @if(signedIn)
 {
-  <aside class="sidebar" id="sidebar">
-    <a href="/" class="brand brand-logo-link" aria-label="UniHop home"><img class="sidebar-logo" src="~/images/unihop-logo.jpg" alt="UniHop Campus Carpooling logo" /></a>
-    <div class="sidebar-label">WORKSPACE</div>
-    <nav class="nav-links">
-      <a class="@(path=="/"||path=="/Home/Index"?"active":"")" href="/"><span>▦</span> Overview</a>
-
-      @if(role=="Passenger")
-      {
-        <a class="@(path.StartsWith("/Home/Explore")?"active":"")" href="/Home/Explore"><span>⌕</span> Find a Ride</a>
-
-        <a class="@(path.StartsWith("/m/bookings")?"active":"")" href="/m/bookings"><span>▤</span> My Bookings</a>
-        <a class="@(path.StartsWith("/m/payments")?"active":"")" href="/m/payments"><span>◈</span> My Payment History</a>
-        <a class="@(path.StartsWith("/m/reviews")?"active":"")" href="/m/reviews"><span>☆</span> Reviews & Ratings</a>
-        <a class="@(path.StartsWith("/m/rewards")?"active":"")" href="/m/rewards"><span>✧</span> My Rewards</a>
-        <a class="@(path.StartsWith("/PointsExpiry")?"active":"")" href="/PointsExpiry"><span>◷</span> Points Expiry</a>
-        <a class="@(path.StartsWith("/m/lostfound")?"active":"")" href="/m/lostfound"><span>▥</span> Lost & Found</a>
-        <a class="@(path.StartsWith("/Account/Profile")?"active":"")" href="/Account/Profile"><span>♧</span> My Profile</a>
-        <div class="sidebar-label nested">STUDENT SAFETY</div>
-        <a class="@(path.StartsWith("/Features/Safety")?"active":"")" href="/Features/Safety"><span>◇</span> SOS & Trip Sharing</a>
-        <a class="@(path.StartsWith("/Features/Referrals")?"active":"")" href="/Features/Referrals"><span>↗</span> Referrals</a>
-      }
-      else if(role=="Driver")
-      {
-        <a class="@(path.StartsWith("/m/vehicles")?"active":"")" href="/m/vehicles"><span>▣</span> My Vehicles</a>
-        <a class="@(path.StartsWith("/m/rides")?"active":"")" href="/m/rides"><span>⌁</span> My Ride Offers</a>
-        <a class="@(path.StartsWith("/m/bookings")?"active":"")" href="/m/bookings"><span>▤</span> Passenger Bookings</a>
-
-        <a class="@(path.StartsWith("/m/reviews")?"active":"")" href="/m/reviews"><span>☆</span> My Trip Reviews</a>
-        <a class="@(path.StartsWith("/m/lostfound")?"active":"")" href="/m/lostfound"><span>▥</span> Lost & Found</a>
-        <a class="@(path.StartsWith("/Account/Profile")?"active":"")" href="/Account/Profile"><span>♧</span> My Profile</a>
-        <div class="sidebar-label nested">DRIVER TOOLS</div>
-        <a class="@(path.StartsWith("/DriverPayout")?"active":"")" href="/DriverPayout"><span>▣</span> Driver Wallet</a>
-        <a class="@(path.StartsWith("/DriverEarnings")?"active":"")" href="/DriverEarnings"><span>▣</span> Driver Earnings</a>
-        <a class="@(path.StartsWith("/Features/ExpiryAlerts")?"active":"")" href="/Features/ExpiryAlerts"><span>◷</span> Document Expiry Alerts</a>
-
-        <a class="@(path.StartsWith("/Features/Safety")?"active":"")" href="/Features/Safety"><span>◇</span> Safety & Reports</a>
-      }
-      else if(role=="Admin")
-      {
-        <a class="@(path.StartsWith("/m/users")?"active":"")" href="/m/users"><span>♙</span> User Management</a>
-        <a class="@(path.StartsWith("/Account/DriverApprovals")?"active":"")" href="/Account/DriverApprovals"><span>✓</span> Driver Approvals</a>
-        <a class="@(path.StartsWith("/m/vehicles")?"active":"")" href="/m/vehicles"><span>▣</span> Vehicle Management</a>
-        <a class="@(path.StartsWith("/m/rides")?"active":"")" href="/m/rides"><span>⌁</span> Ride Offer Management</a>
-        <a class="@(path.StartsWith("/m/bookings")?"active":"")" href="/m/bookings"><span>▤</span> Booking Management</a>
-        <a class="@(path.StartsWith("/m/payments")?"active":"")" href="/m/payments"><span>◈</span> Payment Management</a>
-        <a class="@(path.StartsWith("/CommissionReport", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/CommissionReport"><span>▥</span> Commission Report</a>
-        <a class="@(path.StartsWith("/AdminWithdrawals")?"active":"")" href="/AdminWithdrawals"><span>▣</span> Withdrawal Management</a>
-        <a class="@(path.StartsWith("/m/reviews")?"active":"")" href="/m/reviews"><span>☆</span> Review Management</a>
-        <a class="@(path.StartsWith("/m/rewards")?"active":"")" href="/m/rewards"><span>✧</span> Rewards Management</a>
-        <a class="@(path.StartsWith("/m/lostfound")?"active":"")" href="/m/lostfound"><span>▥</span> Lost & Found Management</a>
-        <a class="@(path.StartsWith("/Account/Profile")?"active":"")" href="/Account/Profile"><span>♧</span> My Profile</a>
-        <div class="sidebar-label nested">ADMIN SAFETY</div>
-        <a class="@(path.StartsWith("/Features/Safety")?"active":"")" href="/Features/Safety"><span>◇</span> Safety Reports</a>
-        <a class="@(path.StartsWith("/Features/Referrals")?"active":"")" href="/Features/Referrals"><span>↗</span> Referral Approvals</a>
-      }
-    </nav>
-    <div class="sidebar-bottom"><span class="sidebar-avatar">@(fullName.Length>0?fullName[..1].ToUpper():"U")</span><span class="sidebar-me"><b>@fullName</b></span><form method="post" action="/Account/Logout">@Html.AntiForgeryToken()<button type="submit" aria-label="Sign out" title="Sign out" class="logout-btn">⇥</button></form></div>
-  </aside>
-  <div class="content-shell">
-    <header class="topbar"><button class="menu-toggle" type="button" id="menuToggle" aria-label="Toggle sidebar">☰</button><div class="crumb">UniHop <span class="crumb-divider">/</span> @ViewData["Title"]</div><div class="topbar-right"><button type="button" class="theme-switch" data-theme-toggle aria-label="Switch to dark mode" title="Switch color theme"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button><a href="/Account/Profile" title="Edit profile" aria-label="Edit profile" class="topbar-avatar">@(fullName.Length>0?fullName[..1].ToUpper():"U")</a></div></header>
+  <div class="unihop-horizontal-app">
+    <header class="unihop-global-header">
+      <div class="unihop-brand-stack">
+        <a class="unihop-top-brand" href="/" aria-label="UniHop dashboard"><img src="~/images/unihop-logo.jpg" alt="UniHop" /></a>
+        <span class="unihop-brand-tag">Carpool · Share · Save</span>
+      </div>
+      <nav class="unihop-primary-nav" aria-label="Workspace navigation">
+        @if(role=="Passenger")
+        {
+          <a class="@(path=="/"||path.Equals("/Home/Index", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/">Overview</a>
+          <a class="@(path.StartsWith("/Home/Explore", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Home/Explore">Find a Ride</a>
+          <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">My Bookings</a>
+          <details class="unihop-nav-group"><summary>Payments & Rewards</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/payments">My Payment History</a>
+          <a class="@(path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rewards">My Rewards</a>
+          <a class="@(path.StartsWith("/PointsExpiry", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/PointsExpiry">Points Expiry</a>
+          </div></details>
+          <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/reviews", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/reviews">Reviews & Ratings</a>
+          <a class="@(path.StartsWith("/m/lostfound", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/lostfound">Lost & Found</a>
+          <a class="@(path.StartsWith("/Features/Referrals", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/Referrals">Referrals</a>
+          </div></details>
+          <details class="unihop-nav-group"><summary>Safety</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/Features/Safety", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/Safety">SOS & Trip Sharing</a>
+          </div></details>
+          <a class="@(path.StartsWith("/Account/Profile", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Account/Profile">My Profile</a>
+        }
+        else if(role=="Driver")
+        {
+          <a class="@(path=="/"||path.Equals("/Home/Index", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/">Overview</a>
+          <details class="unihop-nav-group"><summary>My Rides</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/vehicles">My Vehicles</a>
+          <a class="@(path.StartsWith("/m/rides", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rides">My Ride Offers</a>
+          <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">Passenger Bookings</a>
+          </div></details>
+          <details class="unihop-nav-group"><summary>Finance</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/DriverPayout", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/DriverPayout">Driver Wallet</a>
+          <a class="@(path.StartsWith("/DriverEarnings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/DriverEarnings">Driver Earnings</a>
+          </div></details>
+          <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/reviews", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/reviews">My Trip Reviews</a>
+          <a class="@(path.StartsWith("/m/lostfound", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/lostfound">Lost & Found</a>
+          </div></details>
+          <a class="@(path.StartsWith("/Features/ExpiryAlerts", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/ExpiryAlerts">Document Expiry Alerts</a>
+          <a class="@(path.StartsWith("/Features/Safety", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/Safety">Safety & Reports</a>
+          <a class="@(path.StartsWith("/Account/Profile", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Account/Profile">My Profile</a>
+        }
+        else if(role=="Admin")
+        {
+          <a class="@(path=="/"||path.Equals("/Home/Index", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/">Overview</a>
+          <details class="unihop-nav-group"><summary>Users</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/users", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/users">User Management</a>
+          <a class="@(path.StartsWith("/Account/DriverApprovals", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Account/DriverApprovals">Driver Approvals</a>
+          </div></details>
+          <details class="unihop-nav-group"><summary>Rides</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/vehicles">Vehicle Management</a>
+          <a class="@(path.StartsWith("/m/rides", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rides">Ride Offer Management</a>
+          <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">Booking Management</a>
+          </div></details>
+          <details class="unihop-nav-group"><summary>Finance</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/payments">Payment Management</a>
+          <a class="@(path.StartsWith("/CommissionReport", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/CommissionReport">Commission Report</a>
+          <a class="@(path.StartsWith("/AdminWithdrawals", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/AdminWithdrawals">Withdrawal Management</a>
+          </div></details>
+          <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/reviews", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/reviews">Review Management</a>
+          <a class="@(path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rewards">Rewards Management</a>
+          <a class="@(path.StartsWith("/m/lostfound", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/lostfound">Lost & Found Management</a>
+          </div></details>
+          <a class="@(path.StartsWith("/Features/Safety", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/Safety">Safety Reports</a>
+          <a class="@(path.StartsWith("/Features/Referrals", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/Referrals">Referral Approvals</a>
+          <a class="@(path.StartsWith("/Account/Profile", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Account/Profile">My Profile</a>
+        }
+      </nav>
+      <div class="unihop-header-actions">
+        <button type="button" class="theme-switch" data-theme-toggle aria-label="Switch color theme"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button>
+        <a class="unihop-account-pill" href="/Account/Profile" title="My profile"><span class="unihop-account-avatar">@(fullName.Length>0?fullName[..1].ToUpper():"U")</span><span class="unihop-account-name">@fullName</span></a>
+        <form method="post" action="/Account/Logout" class="unihop-signout-form">@Html.AntiForgeryToken()<button type="submit" class="unihop-signout" aria-label="Log out">Log out</button></form>
+      </div>
+    </header>
+    <div class="content-shell">
+      <div class="unihop-current-page">UniHop <span>/</span> @ViewData["Title"]</div>
     <main class="page-wrap">
       @if(TempData["Toast"] is string okMsg) {<div class="alert success"><b>Success</b> @okMsg</div>}
       @if(TempData["Error"] is string errMsg) {<div class="alert error"><b>Notice</b> @errMsg</div>}
       @RenderBody()
     </main>
     <footer class="site-footer">UniHop Campus Carpooling</footer>
+    </div>
   </div>
 }
 else
