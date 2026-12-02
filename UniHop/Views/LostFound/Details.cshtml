@@ -1,0 +1,329 @@
+@model UniHop.Models.LostFoundDetailsVm
+
+@{
+    ViewData["Title"] = "Lost & Found Details";
+}
+
+<div class="container py-4">
+
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <div>
+            <a asp-action="Index" class="text-decoration-none">
+                &larr; Back to Lost & Found
+            </a>
+            <h2 class="mt-3 mb-1">Report Details</h2>
+            <p class="text-muted mb-0">View report information and activity.</p>
+        </div>
+
+        <span class="badge bg-secondary fs-6">
+            @Model.Report.Status
+        </span>
+    </div>
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="alert alert-success">@TempData["Success"]</div>
+    }
+
+    @if (TempData["Error"] != null)
+    {
+        <div class="alert alert-danger">@TempData["Error"]</div>
+    }
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-body p-4">
+
+            <div class="row g-4">
+
+                @if (Model.Report.HasImage)
+                {
+                    <div class="col-md-5">
+                        <img src="@Url.Action("Image", "LostFound", new { id = Model.Report.Id })"
+                             class="img-fluid rounded"
+                             alt="Lost and found item image" />
+                    </div>
+                }
+
+                <div class="col-md-7">
+
+                    <span class="badge @(Model.Report.Type == "Lost" ? "bg-danger" : "bg-success") mb-2">
+                        @Model.Report.Type
+                    </span>
+
+                    <h3>@Model.Report.ItemName</h3>
+
+                    <p class="text-muted">
+                        @Model.Report.Description
+                    </p>
+
+                    <hr />
+
+                    <dl class="row mb-0">
+
+                        <dt class="col-sm-4">Category</dt>
+                        <dd class="col-sm-8">@Model.Report.Category</dd>
+
+                        <dt class="col-sm-4">Location</dt>
+                        <dd class="col-sm-8">@Model.Report.Location</dd>
+
+                        <dt class="col-sm-4">Incident Date</dt>
+                        <dd class="col-sm-8">
+                            @Model.Report.IncidentDate.ToString("dd MMM yyyy")
+                        </dd>
+
+                        <dt class="col-sm-4">Reported By</dt>
+                        <dd class="col-sm-8">@Model.Report.ReporterName</dd>
+
+                        <dt class="col-sm-4">Date Published</dt>
+                        <dd class="col-sm-8">
+                            @Model.Report.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                        </dd>
+
+                        @if (Model.Report.ExpiresAt.HasValue)
+                        {
+                            <dt class="col-sm-4">Expiry Date</dt>
+                            <dd class="col-sm-8">
+                                @Model.Report.ExpiresAt.Value.ToString("dd MMM yyyy")
+                            </dd>
+                        }
+
+                        @if (Model.Report.ClosedAt.HasValue)
+                        {
+                            <dt class="col-sm-4">Closed Date</dt>
+                            <dd class="col-sm-8">
+                                @Model.Report.ClosedAt.Value.ToString("dd MMM yyyy")
+                            </dd>
+                        }
+
+                        <dt class="col-sm-4">Claims Received</dt>
+                        <dd class="col-sm-8">@Model.Report.ClaimCount</dd>
+
+                    </dl>
+                </div>
+            </div>
+
+            <hr />
+
+            <div class="d-flex flex-wrap gap-2">
+
+                @if (Model.CanEdit)
+                {
+                    <a asp-action="Edit"
+                       asp-route-id="@Model.Report.Id"
+                       class="btn btn-outline-primary">
+                        Edit Report
+                    </a>
+                }
+
+                @if (Model.CanClaim)
+                {
+                    <a asp-action="Claim"
+                       asp-route-id="@Model.Report.Id"
+                       class="btn btn-primary">
+                        Submit a Claim
+                    </a>
+                }
+
+                @if (Model.CanDelete)
+                {
+                    <form asp-action="Close"
+                          asp-route-id="@Model.Report.Id"
+                          method="post"
+                          onsubmit="return confirm('Are you sure you want to close this report?');">
+
+                        @Html.AntiForgeryToken()
+
+                        <button type="submit" class="btn btn-outline-danger">
+                            Close Report
+                        </button>
+                    </form>
+                }
+
+                <a asp-action="Index" class="btn btn-outline-secondary">
+                    Back
+                </a>
+
+            </div>
+        </div>
+    </div>
+
+    @if (Model.Handover != null)
+    {
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-header bg-light">
+                <h5 class="mb-0">Handover Arrangement</h5>
+            </div>
+
+            <div class="card-body">
+
+                <p>
+                    <strong>Status:</strong>
+                    <span class="badge bg-info text-dark">
+                        @Model.Handover.Status
+                    </span>
+                </p>
+
+                <p>
+                    <strong>Item:</strong>
+                    @Model.Handover.ItemName
+                </p>
+
+                <p>
+                    <strong>Reporter:</strong>
+                    @Model.Handover.ReporterName
+                </p>
+
+                <p>
+                    <strong>Claimant:</strong>
+                    @Model.Handover.ClaimantName
+                </p>
+
+                <p>
+                    <strong>Date and Time:</strong>
+                    @Model.Handover.ScheduledAt.ToString("dd MMM yyyy, hh:mm tt")
+                </p>
+
+                <p>
+                    <strong>Location:</strong>
+                    @Model.Handover.Location
+                </p>
+
+                @if (!string.IsNullOrWhiteSpace(Model.Handover.Notes))
+                {
+                    <p>
+                        <strong>Notes:</strong>
+                        @Model.Handover.Notes
+                    </p>
+                }
+
+                <p>
+                    <strong>Reporter Confirmation:</strong>
+                    @(Model.Handover.ReporterConfirmedAt.HasValue ? "Confirmed" : "Pending")
+                </p>
+
+                <p>
+                    <strong>Claimant Confirmation:</strong>
+                    @(Model.Handover.ClaimantConfirmedAt.HasValue ? "Confirmed" : "Pending")
+                </p>
+
+                @if (Model.Handover.CompletedAt.HasValue)
+                {
+                    <p class="text-success mb-0">
+                        <strong>Completed:</strong>
+                        @Model.Handover.CompletedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
+                    </p>
+                }
+
+                @if (Model.Handover.CanConfirm)
+                {
+                    <form asp-action="ConfirmHandover"
+                          asp-route-id="@Model.Handover.Id"
+                          method="post"
+                          onsubmit="return confirm('Confirm that the item handover has taken place?');">
+
+                        @Html.AntiForgeryToken()
+
+                        <button type="submit" class="btn btn-success mt-2">
+                            Confirm Handover
+                        </button>
+                    </form>
+                }
+
+            </div>
+        </div>
+    }
+
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-light">
+            <h5 class="mb-0">Claim Applications (@Model.Claims.Count)</h5>
+        </div>
+
+        <div class="card-body">
+
+            @if (Model.Claims.Count == 0)
+            {
+                <p class="text-muted mb-0">No claim applications have been submitted.</p>
+            }
+            else
+            {
+                @foreach (var claim in Model.Claims)
+                {
+                    <div class="border rounded p-3 mb-3">
+
+                        <div class="d-flex justify-content-between flex-wrap gap-2">
+                            <strong>@claim.ClaimantName</strong>
+                            <span class="badge bg-secondary">@claim.Status</span>
+                        </div>
+
+                        <p class="mt-3 mb-2">
+                            <strong>Claim Details:</strong><br />
+                            @claim.ClaimDetails
+                        </p>
+
+                        @if (!string.IsNullOrWhiteSpace(claim.ProofDetails))
+                        {
+                            <p class="mb-2">
+                                <strong>Proof Details:</strong><br />
+                                @claim.ProofDetails
+                            </p>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(claim.ReviewNote))
+                        {
+                            <p class="mb-2">
+                                <strong>Admin Review Note:</strong><br />
+                                @claim.ReviewNote
+                            </p>
+                        }
+
+                        <small class="text-muted">
+                            Submitted: @claim.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                        </small>
+
+                    </div>
+                }
+            }
+
+        </div>
+    </div>
+
+    <div class="card border-0 shadow-sm">
+        <div class="card-header bg-light">
+            <h5 class="mb-0">Activity History</h5>
+        </div>
+
+        <div class="card-body">
+
+            @if (Model.Activities.Count == 0)
+            {
+                <p class="text-muted mb-0">No activity recorded yet.</p>
+            }
+            else
+            {
+                <div class="list-group list-group-flush">
+
+                    @foreach (var activity in Model.Activities)
+                    {
+                        <div class="list-group-item px-0">
+
+                            <strong>@activity.Action</strong>
+
+                            <p class="mb-1">
+                                @activity.Details
+                            </p>
+
+                            <small class="text-muted">
+                                @activity.ActorName ·
+                                @activity.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                            </small>
+
+                        </div>
+                    }
+
+                </div>
+            }
+
+        </div>
+    </div>
+
+</div>

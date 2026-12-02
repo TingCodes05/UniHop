@@ -1,0 +1,101 @@
+@model IEnumerable<UniHop.Models.LostFoundClaimItemVm>
+
+@{
+    ViewData["Title"] = "Manage Lost & Found Claims";
+}
+
+<div class="container py-4">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-4">
+        <div>
+            <h2>Manage Claim Applications</h2>
+            <p class="text-muted mb-0">
+                Review and manage all Lost & Found claim applications.
+            </p>
+        </div>
+
+        <a asp-action="Index" class="btn btn-outline-primary">
+            Back to Lost & Found
+        </a>
+    </div>
+
+    @if (Model == null || !Model.Any())
+    {
+        <div class="card border-0 shadow-sm">
+            <div class="card-body text-center py-5">
+                <h5>No Claim Applications</h5>
+                <p class="text-muted mb-0">
+                    There are currently no claim applications to review.
+                </p>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="card border-0 shadow-sm">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Claim ID</th>
+                            <th>Item</th>
+                            <th>Claimant</th>
+                            <th>Claim Details</th>
+                            <th>Status</th>
+                            <th>Submitted On</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var claim in Model)
+                        {
+                            <tr>
+                                <td>#@claim.Id</td>
+                                <td>@claim.ItemName</td>
+                                <td>@claim.ClaimantName</td>
+                                <td style="min-width:200px;">
+                                    @(claim.ClaimDetails.Length > 100
+                                        ? claim.ClaimDetails.Substring(0, 100) + "..."
+                                        : claim.ClaimDetails)
+                                </td>
+                                <td>
+                                    @{
+                                        var statusClass = claim.Status switch
+                                        {
+                                            "Approved" => "bg-success",
+                                            "Rejected" => "bg-danger",
+                                            _ => "bg-warning text-dark"
+                                        };
+                                    }
+                                    <span class="badge @statusClass">
+                                        @claim.Status
+                                    </span>
+                                </td>
+                                <td>
+                                    @claim.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")
+                                </td>
+                                <td>
+                                    @if (claim.Status == "Pending")
+                                    {
+                                        <a asp-action="ReviewClaim"
+                                           asp-route-id="@claim.Id"
+                                           class="btn btn-sm btn-primary">
+                                            Review
+                                        </a>
+                                    }
+                                    else
+                                    {
+                                        <a asp-action="Details"
+                                           asp-route-id="@claim.ReportId"
+                                           class="btn btn-sm btn-outline-secondary">
+                                            View Report
+                                        </a>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    }
+</div>

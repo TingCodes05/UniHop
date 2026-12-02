@@ -1,0 +1,77 @@
+@model UniHop.Models.LostFoundClaimCreateVm
+
+@{
+    ViewData["Title"] = "Submit Claim";
+}
+
+<div class="container py-4">
+    <div class="mb-4">
+        <a asp-action="Details"
+           asp-route-id="@Model.ReportId"
+           class="text-decoration-none">
+            &larr; Back to Report
+        </a>
+        <h2 class="mt-3">Submit a Claim</h2>
+        <p class="text-muted">
+            Provide enough information to help verify that the item belongs to you.
+        </p>
+    </div>
+
+    <div class="card shadow-sm border-0">
+        <div class="card-body p-4">
+            <form asp-action="Claim"
+                  asp-route-id="@Model.ReportId"
+                  method="post">
+
+                @Html.AntiForgeryToken()
+
+                <input type="hidden" asp-for="ReportId" />
+
+                <div asp-validation-summary="ModelOnly"
+                     class="alert alert-danger"></div>
+
+                <div class="mb-3">
+                    <label asp-for="ClaimDetails" class="form-label">
+                        Why do you believe this item belongs to you?
+                    </label>
+                    <textarea asp-for="ClaimDetails"
+                              class="form-control"
+                              rows="5"
+                              placeholder="Describe the item and explain why you believe it is yours."></textarea>
+                    <span asp-validation-for="ClaimDetails" class="text-danger"></span>
+                </div>
+
+                <div class="mb-4">
+                    <label asp-for="ProofDetails" class="form-label">
+                        Additional Proof (Optional)
+                    </label>
+                    <textarea asp-for="ProofDetails"
+                              class="form-control"
+                              rows="4"
+                              placeholder="For example: unique marks, serial number, contents, or other details that can verify ownership."></textarea>
+                    <span asp-validation-for="ProofDetails" class="text-danger"></span>
+                </div>
+
+                <div class="alert alert-info">
+                    <strong>Important:</strong>
+                    Please provide truthful information. Your claim will be reviewed before any handover is arranged.
+                </div>
+
+                <div class="d-flex gap-2">
+                    <button type="submit" class="btn btn-primary">
+                        Submit Claim
+                    </button>
+                    <a asp-action="Details"
+                       asp-route-id="@Model.ReportId"
+                       class="btn btn-outline-secondary">
+                        Cancel
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}
