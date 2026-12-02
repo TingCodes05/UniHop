@@ -28,9 +28,28 @@
   <div class="stat-card"><div><span>Selected month</span><strong>RM @Model.MonthlyEarnings.ToString("0.00")</strong></div></div>
   <div class="stat-card"><div><span>Paid completed bookings (all time)</span><strong>@Model.CompletedPaidBookings</strong></div></div>
 </div>
+
+@{
+ var groupedDays = Model.Rows.GroupBy(x => x.RecordedAt.Date).OrderBy(x => x.Key).TakeLast(6).Select(x => new { Day=x.Key, Gross=x.Sum(y => y.GrossFare), Net=x.Sum(y => y.Amount) }).ToList();
+ var highest = groupedDays.Select(x => x.Gross).DefaultIfEmpty(1m).Max();
+ if(highest <= 0) highest = 1m;
+}
+<section class="panel uh-chart" aria-label="Earnings chart">
+  <h3>Daily earnings — selected month</h3><p class="uh-chart-subtitle">Recorded gross fares and the driver's 90% share, grouped by payment date.</p>
+  @if(groupedDays.Count == 0) { <div class="empty-state">No completed, paid ride records in this month.</div> }
+  else { <div class="uh-bar-chart" style="grid-template-columns:repeat(@(groupedDays.Count),minmax(0,1fr))">
+    @foreach(var item in groupedDays) {
+      <div class="uh-bar-group"><strong>RM @item.Net.ToString("0.00")</strong><div class="uh-bar-tracks">
+        <div class="uh-bar secondary" title="Gross RM @item.Gross.ToString("0.00")" style="height:@((item.Gross/highest*100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+        <div class="uh-bar" title="Driver RM @item.Net.ToString("0.00")" style="height:@((item.Net/highest*100m).ToString("0.##", System.Globalization.CultureInfo.InvariantCulture))%"></div>
+      </div><small>@item.Day.ToString("dd MMM")</small></div>
+    }
+  </div><div class="uh-chart-legend"><span><i class="uh-dot secondary"></i> Gross fare</span><span><i class="uh-dot"></i> Driver share</span></div> }
+</section>
+
 <div class="panel padded-table top-gap">
  <div class="panel-head"><h3>Monthly calculated share</h3>
-@if (User.IsInRole("Admin"))
+@if (User.IsInRole("Driver"))
 {
     <a class="btn subtle"
        href="/DriverEarnings/Export?year=@Model.Year&amp;month=@Model.Month">

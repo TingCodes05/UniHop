@@ -38,7 +38,38 @@
       action="@(Model.Id.HasValue?$"/m/{Model.Slug}/edit/{Model.Id}":$"/m/{Model.Slug}/create")"
       autocomplete="off">@Html.AntiForgeryToken()
 @if(Model.Slug=="rides" && !Model.Readonly)
-{<div class="highlight-bar" style="margin-bottom:16px"><div><strong>Google Maps route estimate</strong><span>Calculated from driving distance and traffic-aware travel time, when Google Routes API is configured. Quoted fare is divided by seats offered.</span><p id="fareQuoteResult" class="input-help"></p></div><button class="btn subtle" type="button" id="calculateRouteFare">Calculate Fare</button></div>}
+{<div class="highlight-bar" style="margin-bottom:16px"><div><strong>OpenStreetMap route estimate</strong><span>RM 1.50 per driving kilometre using OpenStreetMap/OSRM. Long shop-lot addresses may not be searchable: use the free map to place an exact pin. Driver cannot change the amount. ETA is an estimate without live congestion. © OpenStreetMap contributors.</span><p id="fareQuoteResult" class="input-help"></p></div><button class="btn subtle" type="button" id="calculateRouteFare">Recalculate Fare</button></div>
+
+ <dialog id="unihopFreeMapDialog" class="unihop-free-map-dialog" aria-label="Select a location on free map">
+  <div class="unihop-free-map-header"><h3 id="unihopFreeMapTitle">Choose a location</h3><button type="button" class="btn subtle" id="unihopFreeMapClose">Close</button></div>
+  <p>Search for a place such as <strong>Damai Plaza, Kota Kinabalu</strong> or <strong>Alam Mesra, Kota Kinabalu</strong>. You can search by place name, use your current GPS location, or tap the map to place a pin. Confirm the correct road-accessible location before saving.</p>
+  <div class="unihop-location-search" role="search">
+   <label for="unihopFreeMapSearch">Search Location</label>
+   <div class="unihop-location-search-row"><input id="unihopFreeMapSearch" type="search" placeholder="e.g. Damai Plaza, Kota Kinabalu" autocomplete="off"/><button type="button" class="btn primary" id="unihopFreeMapSearchButton">Search</button><button type="button" class="btn subtle" id="unihopFreeMapCurrentLocation">Current Location</button></div>
+   <div id="unihopFreeMapSearchFeedback" class="input-help" role="status" aria-live="polite"></div>
+   <div id="unihopFreeMapSearchResults" class="unihop-location-results" aria-label="Location search results"></div>
+  </div>
+  <div id="unihopFreeMapCanvas" style="height:min(57vh,510px);min-height:320px;border-radius:10px;background:#dfe5e7"></div>
+  <div class="unihop-free-map-footer"><span id="unihopFreeMapSelected">Search, use Current Location, or click the map to choose a point.</span><button type="button" class="btn primary" id="unihopFreeMapConfirm" disabled>Use This Location</button></div>
+ </dialog>
+ <style>
+ .unihop-free-map-dialog{width:min(94vw,920px);max-width:920px;border:1px solid #d7d7df;border-radius:16px;padding:20px;color:#20232c;background:#fff;box-shadow:0 20px 80px #0005}
+ .unihop-free-map-dialog::backdrop{background:rgba(9,12,23,.68)}
+ .unihop-free-map-header,.unihop-free-map-footer{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:12px}
+ .unihop-free-map-footer{margin-top:16px;margin-bottom:0;flex-wrap:wrap}
+ .unihop-free-map-dialog p{font-size:14px;color:#4c5262}
+ .unihop-location-search{margin:12px 0 14px}
+ .unihop-location-search label{display:block;font-size:13px;font-weight:700;margin-bottom:7px}
+ .unihop-location-search-row{display:flex;gap:9px}
+ .unihop-location-search-row{flex-wrap:wrap;align-items:stretch}.unihop-location-search-row input{min-width:180px;flex:1;border:1px solid #cbd2dc;border-radius:9px;padding:11px 12px;background:#fff;color:#1c2636}
+ .unihop-location-search-row button{white-space:nowrap}
+ .unihop-location-results{max-height:154px;overflow:auto;margin-top:5px}
+ .unihop-location-result{display:block;width:100%;border:0;border-bottom:1px solid #edf0f4;text-align:left;padding:10px;background:#fff;color:#253145;cursor:pointer}
+ .unihop-location-result:hover,.unihop-location-result:focus-visible{background:#f7edf3}
+ .unihop-location-result small{display:block;color:#637187;margin-top:3px}
+ @@media (max-width:600px){.unihop-location-search-row{flex-wrap:wrap}.unihop-location-search-row button{width:100%}}
+ </style>
+}
 <div class="form-grid">
  @foreach(var f in Model.Fields)
  {<div class="form-group @(f.Type=="textarea"?"wide-field":"")"><label for="field_@f.Name">@f.Label @if(f.Required&&!Model.Readonly){<span class="req">*</span>}</label>
@@ -46,7 +77,15 @@
  else if(isPassengerBooking && f.Name=="RideOfferId") {<input type="hidden" name="RideOfferId" value="@f.Value" /><div class="fixed-ride-label">Ride R-@f.Value · selected from Find a Ride</div>}
  else if(f.Type=="select") {<select id="field_@f.Name" name="@f.Name" disabled="@Model.Readonly" required="@(f.Required&&!Model.Readonly)"><option value="">-- Select --</option>@foreach(var choice in f.Options){<option value="@choice.Value" selected="@(choice.Value==f.Value)">@choice.Label</option>}</select>}
  else if(f.Type=="textarea"){<textarea id="field_@f.Name" name="@f.Name" rows="4" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)">@f.Value</textarea>}
- else {<input id="field_@f.Name" name="@f.Name" type="@f.Type" value="@f.Value" step="@(f.Type=="number"?"any":null)" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)" />}
+ else if(f.Name=="EstimatedTripCost" && Model.Slug=="rides") {<input id="field_EstimatedTripCost" name="EstimatedTripCost" type="number" min="0.01" max="10000" step="0.01" value="@f.Value" readonly required="@(!Model.Readonly)" /><small class="input-help">Automatically calculated from the road distance; drivers cannot edit this amount.</small>}
+ else {<input id="field_@f.Name" name="@f.Name" type="@f.Type" value="@f.Value" step="@(f.Type=="number"?"any":null)" readonly="@(Model.Readonly || (Model.Slug=="rides" && f.Name=="EstimatedTripCost"))" required="@(f.Required&&!Model.Readonly && !(Model.Slug=="rides" && f.Name=="EstimatedTripCost"))" />}
+  @if(Model.Slug=="rides" && !Model.Readonly && (f.Name=="Origin" || f.Name=="Destination"))
+  {
+   <div class="ride-free-map-field-action" style="margin-top:9px">
+    <button type="button" class="btn subtle" data-free-map-target="@f.Name">@(f.Name=="Origin" ? "Choose Pickup on Map" : "Choose Destination on Map")</button>
+    <small class="input-help" style="display:block;margin-top:6px">Search a location, use Current Location, or select a point in the free map.</small>
+   </div>
+  }
  @if(f.Help!=""){<small class="input-help">@f.Help</small>}
  </div>}
 </div>
@@ -176,21 +215,194 @@
  const btn=document.getElementById('calculateRouteFare');
  const result=document.getElementById('fareQuoteResult');
  if(!btn||!result)return;
- btn.addEventListener('click',async()=>{
+ async function requestQuote(){
    const form=btn.closest('.panel')?.querySelector('form')||document.querySelector('form[action^="/m/rides"]');
    const data=new FormData();
    for(const k of ['Origin','Destination'])data.set(k.toLowerCase(),form?.querySelector(`[name="${k}"]`)?.value||'');
    data.set('payers',form?.querySelector('[name="SeatsOffered"]')?.value||'0');
    data.set('__RequestVerificationToken',form?.querySelector('[name="__RequestVerificationToken"]')?.value||'');
-   result.textContent='Requesting Google Maps route…';btn.disabled=true;
+   result.textContent='Calculating free road route…';btn.disabled=true;
    try{
      const response=await fetch('/FareQuote',{method:'POST',body:data,credentials:'same-origin'});
      const q=await response.json();
      if(!response.ok)throw new Error(q.error||'Could not calculate a fare');
-     result.textContent=`${q.kilometres} km · ${q.minutes} min (traffic delay ${q.congestionMinutes} min) · RM ${Number(q.totalFare).toFixed(2)} total · RM ${Number(q.farePerSeat).toFixed(2)} per seat`;
+     result.textContent=`${q.kilometres} km × RM 1.50/km = RM ${Number(q.totalFare).toFixed(2)} total · RM ${Number(q.farePerSeat).toFixed(2)} per seat (${q.payingSeats} seats) · Estimated drive ${q.minutes} min (no live traffic)`;
      const amount=form?.querySelector('[name="EstimatedTripCost"]');if(amount)amount.value=Number(q.totalFare).toFixed(2);
-   }catch(err){result.textContent=err.message||'Route estimate unavailable.';}
+   }catch(err){result.textContent=err.message||'Route estimate unavailable.';const amount=form?.querySelector('[name="EstimatedTripCost"]');if(amount)amount.value='';}
    finally{btn.disabled=false;}
- });
+ }
+ btn.addEventListener('click',requestQuote);
+ // On a completed route form, calculate automatically when page loads.
+ const initialForm=btn.closest('.panel')?.querySelector('form')||document.querySelector('form[action^="/m/rides"]');
+ if(!@(Model.Id.HasValue ? "true" : "false") && initialForm?.querySelector('[name="Origin"]')?.value?.trim() && initialForm?.querySelector('[name="Destination"]')?.value?.trim() && Number(initialForm?.querySelector('[name="SeatsOffered"]')?.value)>0)requestQuote();
+ let throttle; const watchForm=btn.closest('.panel')?.querySelector('form')||document.querySelector('form[action^="/m/rides"]');
+ const originField=watchForm?.querySelector('[name="Origin"]');
+ const destinationField=watchForm?.querySelector('[name="Destination"]');
+ const seatsField=watchForm?.querySelector('[name="SeatsOffered"]');
+ let previous=[originField?.value||'',destinationField?.value||'',seatsField?.value||''].join('|');
+ function scheduleQuote(){
+   clearTimeout(throttle);
+   const origin=originField?.value?.trim(); const destination=destinationField?.value?.trim();
+   const seats=Number(seatsField?.value);
+   const cost=watchForm?.querySelector('[name="EstimatedTripCost"]'); if(cost) cost.value='';
+   if(origin&&destination&&seats>0) throttle=setTimeout(requestQuote,1500);
+ }
+ for(const field of [originField,destinationField,seatsField]){
+   field?.addEventListener('change',scheduleQuote);
+   field?.addEventListener('blur',scheduleQuote);
+ }
+ // The existing Google map picker sometimes sets .value without raising 'change'.
+ // Detect that one completed value change; do not request on every keystroke.
+ setInterval(()=>{
+   const current=[originField?.value||'',destinationField?.value||'',seatsField?.value||''].join('|');
+   if(current!==previous){ previous=current; scheduleQuote(); }
+ },1000);
 })();
 </script>}
+
+@if(Model.Slug=="rides" && !Model.Readonly)
+{
+<script>
+(function(){
+ const dialog=document.getElementById('unihopFreeMapDialog');
+ const mapEl=document.getElementById('unihopFreeMapCanvas');
+ if(!dialog||!mapEl)return;
+ let map=null, marker=null, target=null, point=null;
+ const confirm=document.getElementById('unihopFreeMapConfirm');
+ const selected=document.getElementById('unihopFreeMapSelected');
+ const searchInput=document.getElementById('unihopFreeMapSearch');
+ const searchButton=document.getElementById('unihopFreeMapSearchButton');
+ const gpsButton=document.getElementById('unihopFreeMapCurrentLocation');
+ const searchFeedback=document.getElementById('unihopFreeMapSearchFeedback');
+ const searchResults=document.getElementById('unihopFreeMapSearchResults');
+ let lastSearchAt=0, searching=false, locating=false, openVersion=0;
+ function setPoint(lat,lng,label){
+   point=L.latLng(lat,lng);
+   if(marker)marker.setLatLng(point);else marker=L.marker(point).addTo(map);
+   map.setView(point,Math.max(map.getZoom(),16));
+   confirm.disabled=false;
+   selected.textContent=(label?label+' · ':'')+point.lat.toFixed(6)+', '+point.lng.toFixed(6);
+ }
+ async function searchLocation(){
+   const q=searchInput.value.trim();
+   if(q.length<3){searchFeedback.textContent='Enter at least 3 characters.';return;}
+   if(searching)return;
+   const delay=1000-(Date.now()-lastSearchAt);
+   if(delay>0){searchFeedback.textContent='Search is limited to one request per second. Please try again.';return;}
+   searching=true;lastSearchAt=Date.now();searchButton.disabled=true;
+   searchFeedback.textContent='Searching...';searchResults.replaceChildren();
+   try{
+     // Nominatim requires explicit, user-initiated searches, not live autocomplete.
+     const params=new URLSearchParams({q,format:'jsonv2',limit:'5',addressdetails:'1',countrycodes:'my'});
+     const response=await fetch('https://nominatim.openstreetmap.org/search?'+params.toString(),{headers:{Accept:'application/json'}});
+     if(!response.ok)throw new Error('Search service unavailable ('+response.status+').');
+     const results=await response.json();
+     if(!results.length){searchFeedback.textContent='No results found. Try a shorter landmark name or tap the exact point on the map.';return;}
+     searchFeedback.textContent='Select a location below, then adjust the pin if necessary.';
+     for(const result of results){
+       const b=document.createElement('button');b.type='button';b.className='unihop-location-result';
+       const name=document.createElement('span');name.textContent=result.name||result.display_name.split(',')[0];
+       const detail=document.createElement('small');detail.textContent=result.display_name;
+       b.append(name,detail);
+       b.addEventListener('click',()=>{
+         if(!map)return;
+         const lat=Number(result.lat),lng=Number(result.lon);
+         if(!Number.isFinite(lat)||!Number.isFinite(lng))return;
+         setPoint(lat,lng,result.name||'Search result');searchResults.replaceChildren();
+         searchFeedback.textContent='Pin placed. Click the map to adjust it, then choose Use This Location.';
+       });
+       searchResults.append(b);
+     }
+   }catch(err){searchFeedback.textContent=err.message||'Search failed. Try again or choose a point on the map.';}
+   finally{searching=false;searchButton.disabled=false;}
+ }
+ async function useCurrentLocation(){
+   if(locating)return;
+   if(!window.isSecureContext || !navigator.geolocation){
+     searchFeedback.textContent='Current Location needs HTTPS (localhost is supported) and a browser with location access.';
+     return;
+   }
+   const requestVersion=openVersion;
+   locating=true;gpsButton.disabled=true;gpsButton.textContent='Locating...';
+   searchFeedback.textContent='Allow location access in your browser to select your current position.';
+   navigator.geolocation.getCurrentPosition(
+     position=>{
+       locating=false;gpsButton.disabled=false;gpsButton.textContent='Current Location';
+       if(requestVersion!==openVersion || !dialog.open || !map)return;
+       const {latitude,longitude,accuracy}=position.coords;
+       if(!Number.isFinite(latitude)||!Number.isFinite(longitude)){
+         searchFeedback.textContent='Location coordinates are unavailable. Search or tap the map instead.';
+         return;
+       }
+       setPoint(latitude,longitude,'Current GPS location');
+       searchResults.replaceChildren();
+       const accuracyMeters=Number.isFinite(accuracy)?Math.round(accuracy):null;
+       searchFeedback.textContent='Current location selected'+(accuracyMeters===null?'':` (approximately ±${accuracyMeters} m)`)+'. Check the pin on the map and adjust it if needed.';
+     },
+     error=>{
+       locating=false;gpsButton.disabled=false;gpsButton.textContent='Current Location';
+       if(requestVersion!==openVersion || !dialog.open)return;
+       const messages={1:'Location permission denied. Allow it in your browser settings, or search/tap the map.',2:'Your current location could not be determined. Try again or search/tap the map.',3:'Location request timed out. Try again or search/tap the map.'};
+       searchFeedback.textContent=messages[error.code]||'Could not get current location. Search or tap the map instead.';
+     },
+     {enableHighAccuracy:true,timeout:15000,maximumAge:30000}
+   );
+ }
+ gpsButton.addEventListener('click',useCurrentLocation);
+ searchButton.addEventListener('click',searchLocation);
+ searchInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();searchLocation();}});
+ function loadLeaflet(){
+  if(window.L)return Promise.resolve();
+  if(!document.getElementById('unihopLeafletCss')){
+   const css=document.createElement('link');css.id='unihopLeafletCss';css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+  }
+  return new Promise((resolve,reject)=>{
+   const existing=document.getElementById('unihopLeafletJs');
+   if(existing){if(window.L)resolve();else existing.addEventListener('load',resolve,{once:true});return;}
+   const js=document.createElement('script');js.id='unihopLeafletJs';
+   js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+   js.onload=resolve;js.onerror=()=>reject(new Error('Cannot load the free map. Check internet connection.'));
+   document.head.appendChild(js);
+  });
+ }
+ async function openMap(which){
+  openVersion++;target=which;point=null;confirm.disabled=true;selected.textContent='Search, use Current Location, or click the map to choose a point.';
+  searchResults.replaceChildren();searchFeedback.textContent='';
+  searchInput.value=(document.querySelector('[name="'+which+'"]')?.value||'').replace(/^\s*-?\d+\.\d+\s*,\s*-?\d+\.\d+\s*$/,'');
+  document.getElementById('unihopFreeMapTitle').textContent='Choose '+(which==='Origin'?'Pickup':'Destination')+' on Map';
+  dialog.showModal();
+  try{
+   await loadLeaflet();
+   if(!map){
+    map=L.map(mapEl).setView([5.9804,116.0735],13);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{
+       maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+    }).addTo(map);
+    map.on('click',e=>{
+      setPoint(e.latlng.lat,e.latlng.lng,'Selected');
+    });
+   }
+   setTimeout(()=>map.invalidateSize(),100);
+   const existingValue=document.querySelector('[name="'+which+'"]')?.value||'';
+   const coordinates=existingValue.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+   if(coordinates){
+     const lat=Number(coordinates[1]),lng=Number(coordinates[2]);
+     if(lat>=-90&&lat<=90&&lng>=-180&&lng<=180)setPoint(lat,lng,'Saved location');
+   }
+
+  }catch(err){selected.textContent=err.message||'Free map unavailable';}
+ }
+ document.querySelectorAll('[data-free-map-target]').forEach(btn=>btn.addEventListener('click',()=>openMap(btn.dataset.freeMapTarget)));
+ document.getElementById('unihopFreeMapClose').addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('close',()=>{openVersion++;});
+ confirm.addEventListener('click',()=>{
+  if(!point||!target)return;
+  const input=document.querySelector('[name="'+target+'"]');if(!input)return;
+  input.value=point.lat.toFixed(7)+','+point.lng.toFixed(7);
+  input.dispatchEvent(new Event('change',{bubbles:true}));
+  dialog.close();
+  // Existing automatic quote listener responds to the change event.
+ });
+})();
+</script>
+}

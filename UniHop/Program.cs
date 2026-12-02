@@ -100,5 +100,8 @@ app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
-app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Landing}/{id?}");
+// Only the root URL should use the public Landing action.
+// All ordinary /Controller URLs must resolve to Index by default.
+app.MapControllerRoute(name: "landing-root", pattern: "", defaults: new { controller = "Home", action = "Landing" });
+app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
 app.Run();

@@ -1,0 +1,21 @@
+@model UniHop.Models.Booking
+@{
+ ViewData["Title"]="Share Ride";
+ var token=ViewBag.Token as string;
+ var link=token==null?"":Url.Action("Watch","TripShare",new {token},Context.Request.Scheme);
+ var ride=ViewBag.Ride as UniHop.Models.RideOffer;
+}
+<div class="section-head"><div><div class="eyebrow blue">PASSENGER · SAFETY</div><h1>Share this ride</h1><p>Booking B-@Model.Id · @ride?.Origin → @ride?.Destination</p></div><a class="btn subtle" href="/Features/Safety">Back to Safety</a></div>
+<section class="panel form-panel"><h2>Private tracking link</h2>
+<p>Generate a 24-hour link to send to a trusted person. The driver must open their location sharing page and explicitly enable GPS updates; no location is collected automatically.</p>
+@if(token==null){<form method="post" action="/TripShare/Create">@Html.AntiForgeryToken()<input type="hidden" name="bookingId" value="@Model.Id"/><button type="submit" class="btn primary">Generate link</button></form>}
+else{
+  <label for="shareLink">Shareable tracking URL</label><div class="uh-tracking-number" id="shareLink">@link</div>
+  <p>Expires @(((DateTime)ViewBag.ExpiresUtc).ToLocalTime().ToString("dd MMM yyyy, HH:mm"))</p>
+  <button type="button" class="btn primary" id="copyTripLink">Copy link</button>
+  <a class="btn subtle" href="@link" target="_blank" rel="noopener noreferrer">Preview</a>
+  <form method="post" action="/TripShare/Revoke" style="margin-top:20px">@Html.AntiForgeryToken()<input type="hidden" name="bookingId" value="@Model.Id"/><button type="submit" class="btn subtle">Revoke link</button></form>
+  <script>document.getElementById('copyTripLink').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(document.getElementById('shareLink').textContent.trim());document.getElementById('copyTripLink').textContent='Copied';}catch(e){alert('Copy the link manually.');}})</script>
+}
+<p class="input-help">A localhost URL will only work on this computer. Other people need a securely deployed, accessible UniHop web address. Sharing the link grants temporary access to the trip route and the driver's volunteered current location.</p>
+</section>

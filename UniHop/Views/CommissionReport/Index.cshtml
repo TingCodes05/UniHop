@@ -8,6 +8,22 @@
 <div class="stat-card"><div><span>UniHop commission (10%)</span><strong>RM @Model.TotalCommission.ToString("0.00")</strong></div></div>
 <div class="stat-card"><div><span>Drivers' share (90%)</span><strong>RM @Model.TotalDriverShare.ToString("0.00")</strong></div></div>
 </div>
+
+@{
+ var months = Enumerable.Range(0,6).Select(i=>new DateTime(DateTime.Today.Year,DateTime.Today.Month,1).AddMonths(i-5)).ToList();
+ var monthly = months.Select(d=>new { Month=d, Gross=Model.Rows.Where(x=>x.RecordedAt.Year==d.Year && x.RecordedAt.Month==d.Month).Sum(x=>x.Gross), Commission=Model.Rows.Where(x=>x.RecordedAt.Year==d.Year && x.RecordedAt.Month==d.Month).Sum(x=>x.Commission) }).ToList();
+ var maxFare=monthly.Select(x=>x.Gross).DefaultIfEmpty(1m).Max();
+ if(maxFare<=0)maxFare=1m;
+}
+<section class="panel uh-chart" aria-label="Commission performance graph">
+<h3>Payment & commission trend</h3><p class="uh-chart-subtitle">Last six months, from locally recorded paid and completed bookings.</p>
+<div class="uh-bar-chart">@foreach(var item in monthly){
+<div class="uh-bar-group"><strong>RM @item.Commission.ToString("0.00")</strong><div class="uh-bar-tracks">
+<div class="uh-bar secondary" title="Gross RM @item.Gross.ToString("0.00")" style="height:@((item.Gross/maxFare*100m).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture))%"></div>
+<div class="uh-bar" title="Commission RM @item.Commission.ToString("0.00")" style="height:@((item.Commission/maxFare*100m).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture))%"></div></div><small>@item.Month.ToString("MMM yy")</small></div>
+}</div><div class="uh-chart-legend"><span><i class="uh-dot secondary"></i> Gross fare</span><span><i class="uh-dot"></i> 10% commission</span></div>
+</section>
+
 <div class="panel padded-table top-gap"><div class="panel-head"><h3>Commission breakdown</h3></div>
 <div class="table-scroll"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th><th>Driver</th><th>Route</th><th>Gross</th><th>UniHop 10%</th><th>Driver 90%</th></tr></thead><tbody>
 @foreach (var x in Model.Rows) { <tr><td>P-@x.PaymentId</td><td>B-@x.BookingId</td><td>@x.Driver</td><td>@x.Route</td><td>RM @x.Gross.ToString("0.00")</td><td>RM @x.Commission.ToString("0.00")</td><td>RM @x.DriverShare.ToString("0.00")</td></tr> }

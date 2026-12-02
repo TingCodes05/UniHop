@@ -321,7 +321,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 m.Fields.AddRange([F("PlateNumber","Registration plate",v.PlateNumber),F("Make","Make",v.Make),F("Model","Model",v.Model),F("Colour","Colour",v.Colour,req:false),F("PassengerCapacity","Passenger seats",v.PassengerCapacity,"number"),F("InsuranceExpiry","Insurance expiry",DateInput(v.InsuranceExpiry),"date"),F("RoadTaxExpiry","Road tax expiry",DateInput(v.RoadTaxExpiry),"date")]);break;
             case "rides":
                 var ride=id.HasValue?db.RideOffers.Find(id.Value):new RideOffer();if(ride==null)break;
-                m.Fields=[Options("VehicleId","Vehicle",ride.VehicleId>0?ride.VehicleId.ToString():"",VehicleOptions(uid,role)),F("Origin","Pickup / origin",ride.Origin),F("Destination","Destination",ride.Destination),F("Departure","Departure date and time",DateTimeInput(ride.Departure),"datetime-local"),F("SeatsOffered","Seats offered",ride.SeatsOffered,"number"),F("EstimatedTripCost","Estimated trip cost (RM)",ride.EstimatedTripCost,"number",true,"Automatically divided by offered seats."),Choose("Status","Ride status",ride.Status,"Scheduled","Completed","Cancelled"),F("Notes","Driver notes",ride.Notes,"textarea",false)];break;
+                m.Fields=[Options("VehicleId","Vehicle",ride.VehicleId>0?ride.VehicleId.ToString():"",VehicleOptions(uid,role)),F("Origin","Pickup / origin",ride.Origin),F("Destination","Destination",ride.Destination),F("Departure","Departure date and time",DateTimeInput(ride.Departure),"datetime-local"),F("SeatsOffered","Seats offered",ride.SeatsOffered,"number"),F("EstimatedTripCost","Automatic trip fare (RM 1.50/km)",id.HasValue?ride.EstimatedTripCost:0m,"number",false,"Automatically calculated from driving distance. Driver cannot set the fare. Split equally by offered seats."),Choose("Status","Ride status",ride.Status,"Scheduled","Completed","Cancelled"),F("Notes","Driver notes",ride.Notes,"textarea",false)];break;
             case "bookings":
                 var booking=id.HasValue?db.Bookings.Find(id.Value):new Booking();if(booking==null)break;
                 int rideChoice=id.HasValue?booking.RideOfferId:(selectedRideId??0);
@@ -556,11 +556,19 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     Need(r.Origin,"Origin");Need(r.Destination,"Destination");Check(!r.Origin.Equals(r.Destination,StringComparison.OrdinalIgnoreCase),"Origin and destination must be different.");
                     r.Departure=When(f,"Departure");Check(r.Departure!=DateTime.MinValue,"Enter a valid departure date.");
                     r.SeatsOffered=Int(f,"SeatsOffered");Check(r.SeatsOffered>0&&r.SeatsOffered<=vehicle.PassengerCapacity,"Seat capacity exceeds the selected vehicle's passenger seats.");
-                    r.EstimatedTripCost=Amount(f,"EstimatedTripCost");
-                    if(fareService.IsConfigured && (!id.HasValue || !db.Bookings.Any(x=>x.RideOfferId==r.Id && x.Status!="Cancelled")))
+                    // Server-controlled fare: never accept submitted/manual EstimatedTripCost.
+                    // Preserve locked price when bookings already exist, so historic receipts do not change.
+                    bool hasBookings=id.HasValue && db.Bookings.Any(x=>x.RideOfferId==r.Id && x.Status!="Cancelled");
+                    if(!hasBookings)
                     {
+                        Check(fareService.IsConfigured,
+                            "Automatic route fare service is unavailable; drivers cannot enter prices manually.");
                         var fareQuote=await fareService.Quote(r.Origin,r.Destination,r.SeatsOffered);
                         r.EstimatedTripCost=fareQuote.TotalFare;
+                    }
+                    else
+                    {
+                        r.EstimatedTripCost=originalCost;
                     }
                     Check(r.EstimatedTripCost>0&&r.EstimatedTripCost<=10000,"Estimated trip cost must be greater than RM0 and at most RM10,000.");
                     r.Status=Get(f,"Status");Check(new[]{"Scheduled","Cancelled"}.Contains(r.Status),"Complete a ride using the Complete Trip action after boarding and payment verification.");r.Notes=Get(f,"Notes");
@@ -746,8 +754,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             await db.SaveChangesAsync();
             return (true,id.HasValue?"Record updated successfully.":"New record created successfully.");
         }
-        catch(Exception e) when(e is InvalidOperationException or ValidationException or DbUpdateException)
-        {return(false,e is DbUpdateException?"Database constraint prevented this action. Check linked records and try again.":e.Message);}
+        catch(Exception e) when(e is InvalidOperationException or HttpRequestException or ValidationException or DbUpdateException)
+        {return(false,e is DbUpdateException?"Database constraint prevented this action. Check linked records and try again.":e is HttpRequestException?"Google Routes could not be reached. Check the network and API access.":e.Message);}
     }
     // A local manual status update only; no real payment gateway is used.
     // Fare-based points: RM1 of confirmed paid ride fare = 1 point, fractions rounded down.
@@ -953,7 +961,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             }
             await db.SaveChangesAsync();return(true,"Delete / cancellation action completed.");
         }
-        catch(Exception e) when(e is InvalidOperationException or ValidationException or DbUpdateException)
+        catch(Exception e) when(e is InvalidOperationException or HttpRequestException or ValidationException or DbUpdateException)
         {return(false,e is DbUpdateException?"Linked records prevent deletion.":e.Message);}
     }
 }

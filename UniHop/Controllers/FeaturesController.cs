@@ -43,6 +43,7 @@ public class FeaturesController(UniHopDb db):Controller
     public IActionResult Safety()
     {
         ViewBag.Bookings=db.Bookings.Where(x=>x.PassengerId==Uid&&x.Status!="Cancelled").OrderByDescending(x=>x.Id).ToList();
+        ViewBag.DriverBookings=db.Bookings.Where(x=>x.Status=="Confirmed" || x.Status=="Boarded").Where(x=>db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==Uid)).OrderByDescending(x=>x.Id).ToList();
         ViewBag.AlertCount=db.SosRecords.Count(x=>x.ReporterId==Uid);
         ViewBag.SafetyReports=db.SafetyReports.Where(x=>Role=="Admin"||x.ReporterId==Uid).OrderByDescending(x=>x.Id).Take(20).ToList();
         ViewBag.Rides=db.RideOffers.OrderByDescending(x=>x.Id).Take(50).ToList();
@@ -85,7 +86,7 @@ public class FeaturesController(UniHopDb db):Controller
     {
         var booking=db.Bookings.FirstOrDefault(x=>x.Id==bookingId&&x.PassengerId==Uid);
         if(booking==null)return RedirectToAction("Denied","Home");
-        ViewBag.Ride=db.RideOffers.Find(booking.RideOfferId);return View(booking);
+        return RedirectToAction("Manage", "TripShare", new { bookingId });
     }
     public IActionResult Referrals()
     {

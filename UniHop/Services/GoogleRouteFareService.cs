@@ -1,59 +1,167 @@
+using System.Collections.Concurrent;
 using System.Globalization;
-using System.Net.Http.Json;
+using System.Net;
+using System.Net.Http.Headers;
 using System.Text.Json;
 
 namespace UniHop.Services;
 
+// The record name and constructor signature are retained to avoid changing the rest of UniHop.
 public sealed record GoogleFareQuote(decimal TotalFare, decimal Kilometres, decimal Minutes,
     decimal CongestionMinutes, decimal FarePerSeat, int PayingSeats);
 
-// Uses the configured Google Routes API. No fabricated distance, ETA or congestion.
-// This is UniHop's configurable cost sharing estimate, NOT Grab's proprietary pricing.
-public sealed class GoogleRouteFareService(HttpClient http, IConfiguration configuration)
+// Free OSM/Nominatim geocoding + public OSRM routing for low-volume educational use.
+// No API key, billing account or live-traffic information is needed or provided.
+// Public services can be unavailable or throttled; never fabricate a route or fare.
+public sealed class GoogleRouteFareService(HttpClient http)
 {
-    public bool IsConfigured => !string.IsNullOrWhiteSpace(configuration["GoogleMaps:RoutesApiKey"]);
+    private const decimal RatePerKm = 1.50m;
+    // Shared across all users/requests, respecting public Nominatim's 1 req/sec maximum.
+    private static readonly SemaphoreSlim PublicApiGate = new(1, 1);
+    private static DateTimeOffset _lastPublicRequest = DateTimeOffset.MinValue;
+    private static readonly ConcurrentDictionary<string, (double Lat, double Lon, DateTimeOffset Expires)> GeocodingCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, (double Metres, double Seconds, DateTimeOffset Expires)> RouteCache = new(StringComparer.OrdinalIgnoreCase);
 
-    public async Task<GoogleFareQuote> Quote(string origin,string destination,int payers)
+    // ModuleService already checks IsConfigured; the free provider needs no credentials.
+    public bool IsConfigured => true;
+
+    private static string Normalise(string s) => string.Join(' ', s.Trim().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    private async Task<JsonDocument> GetJson(string url, CancellationToken cancellationToken)
     {
-        if(!IsConfigured) throw new InvalidOperationException("Google Routes API key is not configured.");
-        if(string.IsNullOrWhiteSpace(origin)||string.IsNullOrWhiteSpace(destination))
-            throw new InvalidOperationException("Pickup and destination are required.");
-        if(payers<1||payers>10)throw new InvalidOperationException("Invalid number of paying seats.");
-        using var request = new HttpRequestMessage(HttpMethod.Post,
-            "https://routes.googleapis.com/directions/v2:computeRoutes");
-        request.Headers.TryAddWithoutValidation("X-Goog-Api-Key",configuration["GoogleMaps:RoutesApiKey"]);
-        request.Headers.TryAddWithoutValidation("X-Goog-FieldMask","routes.distanceMeters,routes.duration,routes.staticDuration");
-        request.Content=JsonContent.Create(new {
-            origin=new {address=origin},destination=new {address=destination},
-            travelMode="DRIVE",routingPreference="TRAFFIC_AWARE_OPTIMAL",
-            computeAlternativeRoutes=false
-        });
-        using var response=await http.SendAsync(request);
-        if(!response.IsSuccessStatusCode)
-            throw new InvalidOperationException("Google Routes could not calculate this journey. Check API access, billing and locations.");
-        using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        if(!json.RootElement.TryGetProperty("routes",out var routes)||routes.GetArrayLength()==0)
-            throw new InvalidOperationException("No driving route found for these locations.");
-        var route=routes[0];
-        var km=route.GetProperty("distanceMeters").GetDecimal()/1000m;
-        static decimal Seconds(JsonElement e,string name)
+        await PublicApiGate.WaitAsync(cancellationToken);
+        try
         {
-            var s=e.GetProperty(name).GetString()??"0s";
-            if(!s.EndsWith('s') || !decimal.TryParse(s[..^1],NumberStyles.Number,CultureInfo.InvariantCulture,out var sec))
-                throw new InvalidOperationException("Google returned an invalid route duration.");
-            return sec;
+            var delay = _lastPublicRequest + TimeSpan.FromMilliseconds(1150) - DateTimeOffset.UtcNow;
+            if (delay > TimeSpan.Zero) await Task.Delay(delay, cancellationToken);
+            _lastPublicRequest = DateTimeOffset.UtcNow;
+
+            using var req = new HttpRequestMessage(HttpMethod.Get, url);
+            req.Headers.UserAgent.ParseAdd("UniHopCampusCarpooling/1.0 (+https://github.com/TingCodes05/UniHop; academic route-fare demo)");
+            req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+            using var response = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                throw new InvalidOperationException("Free map server is busy (rate limit). Please try again shortly.");
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException("Free map server could not calculate this route. Please try again.");
+            await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
+            return await JsonDocument.ParseAsync(stream, cancellationToken: cancellationToken);
         }
-        var mins=Seconds(route,"duration")/60m;
-        var staticMins=route.TryGetProperty("staticDuration",out _) ? Seconds(route,"staticDuration")/60m : mins;
-        var delay=Math.Max(0m,mins-staticMins);
-        // Transparent UniHop policy; starting example rates, NOT comparable to Grab's private fares.
-        var baseFare=3.00m;var kilometreRate=1.00m;var minuteRate=.08m;var congestionRate=.20m;
-        var gross=Math.Max(5.00m,baseFare+km*kilometreRate+mins*minuteRate+delay*congestionRate);
-        gross=decimal.Round(gross,2,MidpointRounding.AwayFromZero);
-        var perSeat=decimal.Round(gross/payers,2,MidpointRounding.AwayFromZero);
-        // Chargeable total is the sum of the advertised per-seat price (exactly how RideOffer calculates it).
-        gross=perSeat*payers;
-        return new GoogleFareQuote(gross,decimal.Round(km,2),decimal.Round(mins,1),
-            decimal.Round(delay,1),perSeat,payers);
+        catch (OperationCanceledException)
+        {
+            throw new InvalidOperationException("Free route service timed out. Please retry.");
+        }
+        catch (HttpRequestException)
+        {
+            throw new InvalidOperationException("Cannot connect to the free route service. Check internet access and try again.");
+        }
+        finally { PublicApiGate.Release(); }
+    }
+
+    private async Task<(double Lat, double Lon)> Locate(string address, CancellationToken cancellationToken)
+    {
+        var text = Normalise(address);
+        if (GeocodingCache.TryGetValue(text, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
+            return (cached.Lat, cached.Lon);
+
+        // Support a map picker storing raw latitude,longitude (if present).
+        var parts = text.Split(',', StringSplitOptions.TrimEntries);
+        if (parts.Length == 2 &&
+            double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat0) &&
+            double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon0) &&
+            lat0 is >= -90 and <= 90 && lon0 is >= -180 and <= 180)
+            return (lat0, lon0);
+
+        // Some Malaysian postal addresses begin with unit and floor identifiers that
+        // public Nominatim cannot resolve. Search the original address first, then
+        // landmark-based variants; never fall back to an entire city (wrong fares).
+        var candidates = AddressCandidates(text);
+        foreach (var candidate in candidates)
+        {
+            var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=my&q=" + Uri.EscapeDataString(candidate);
+            using var response = await GetJson(url, cancellationToken);
+            if (response.RootElement.ValueKind != JsonValueKind.Array || response.RootElement.GetArrayLength() == 0)
+                continue;
+            var point = response.RootElement[0];
+            if (!double.TryParse(point.GetProperty("lat").GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
+                !double.TryParse(point.GetProperty("lon").GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lon))
+                continue;
+            GeocodingCache[text] = (lat, lon, DateTimeOffset.UtcNow.AddDays(14));
+            return (lat, lon);
+        }
+        throw new InvalidOperationException("Address could not be found precisely. Click 'Choose on Free Map' and select the exact pickup or destination point. The fare will then be calculated using road distance.");
+    }
+
+    // Limit retries (and cache the successful exact original). Avoid misleading city-only matches.
+    private static IReadOnlyList<string> AddressCandidates(string address)
+    {
+        var variants = new List<string> { address };
+        var pieces = address.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).ToList();
+        bool unitLike(string s) => System.Text.RegularExpressions.Regex.IsMatch(s,
+            @"^(?:lot|no\.?|unit|ground floor|floor|level|block|dbkk|ph\s*\d+|\d+[-/])\b",
+            System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        var important = pieces.Where(x => !unitLike(x) &&
+            !System.Text.RegularExpressions.Regex.IsMatch(x, @"^\d{5}\s+", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
+            .ToList();
+        var city = address.Contains("Kota Kinabalu", StringComparison.OrdinalIgnoreCase)
+            ? "Kota Kinabalu, Sabah, Malaysia"
+            : address.Contains("Sandakan", StringComparison.OrdinalIgnoreCase)
+                ? "Sandakan, Sabah, Malaysia"
+                : address.Contains("Tawau", StringComparison.OrdinalIgnoreCase)
+                    ? "Tawau, Sabah, Malaysia" : "Sabah, Malaysia";
+        foreach (var piece in important)
+        {
+            var landmark = piece.Trim();
+            if (landmark.Length < 5 || landmark.Equals("Malaysia", StringComparison.OrdinalIgnoreCase) ||
+                landmark.Equals("Sabah", StringComparison.OrdinalIgnoreCase) ||
+                landmark.Contains("Kota Kinabalu", StringComparison.OrdinalIgnoreCase) ||
+                landmark.Equals("Luyang", StringComparison.OrdinalIgnoreCase)) continue;
+            variants.Add(landmark + ", " + city);
+            if (variants.Count >= 5) break;
+        }
+        return variants.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
+    public async Task<GoogleFareQuote> Quote(string origin, string destination, int payers)
+    {
+        if (string.IsNullOrWhiteSpace(origin) || string.IsNullOrWhiteSpace(destination))
+            throw new InvalidOperationException("Select both pickup and destination before calculating the fare.");
+        if (payers < 1 || payers > 10)
+            throw new InvalidOperationException("Seats offered must be between 1 and 10.");
+        if (Normalise(origin).Equals(Normalise(destination), StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Pickup and destination must be different.");
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var start = await Locate(origin, timeout.Token);
+        var end = await Locate(destination, timeout.Token);
+        string coords(double lon, double lat) => lon.ToString("G17", CultureInfo.InvariantCulture) + "," + lat.ToString("G17", CultureInfo.InvariantCulture);
+        var routeKey = coords(start.Lon, start.Lat) + ";" + coords(end.Lon, end.Lat);
+
+        double metres, seconds;
+        if (RouteCache.TryGetValue(routeKey, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
+            (metres, seconds) = (cached.Metres, cached.Seconds);
+        else
+        {
+            var url = "https://router.project-osrm.org/route/v1/driving/" + routeKey + "?overview=false&steps=false";
+            using var response = await GetJson(url, timeout.Token);
+            var root = response.RootElement;
+            if (!root.TryGetProperty("code", out var code) || code.GetString() != "Ok" ||
+                !root.TryGetProperty("routes", out var routes) || routes.GetArrayLength() == 0)
+                throw new InvalidOperationException("No drivable road route found for the selected places.");
+            metres = routes[0].GetProperty("distance").GetDouble();
+            seconds = routes[0].GetProperty("duration").GetDouble();
+            RouteCache[routeKey] = (metres, seconds, DateTimeOffset.UtcNow.AddMinutes(30));
+        }
+        if (!double.IsFinite(metres) || !double.IsFinite(seconds) || metres <= 0 || seconds < 0)
+            throw new InvalidOperationException("Route service returned an invalid distance.");
+
+        decimal km = (decimal)metres / 1000m;
+        var routeFare = decimal.Round(km * RatePerKm, 2, MidpointRounding.AwayFromZero);
+        if (routeFare <= 0 || routeFare > 10000m)
+            throw new InvalidOperationException("Calculated fare is outside UniHop's supported range.");
+        // Match existing RideOffer.FarePerSeat: every occupied seat pays the same 2dp amount.
+        var each = decimal.Round(routeFare / payers, 2, MidpointRounding.AwayFromZero);
+        var total = each * payers;
+        return new GoogleFareQuote(total, decimal.Round(km, 2),
+            decimal.Round((decimal)seconds / 60m, 1), 0m, each, payers);
     }
 }

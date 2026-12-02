@@ -48,8 +48,10 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         }
         var claims=new[]{new Claim(ClaimTypes.NameIdentifier,user.Id.ToString()),new Claim(ClaimTypes.Name,user.FullName),new Claim(ClaimTypes.Email,user.Email),new Claim(ClaimTypes.Role,user.Role)};
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,new ClaimsPrincipal(new ClaimsIdentity(claims,CookieAuthenticationDefaults.AuthenticationScheme)));
-        if(!string.IsNullOrEmpty(returnUrl)&&Url.IsLocalUrl(returnUrl))return LocalRedirect(returnUrl);
-        return RedirectToAction("Index","Home");
+        // Always open the authenticated dashboard after successful sign-in.
+        // A stale ReturnUrl such as /Home/Denied must never redirect the user
+        // back into the access-denied page after correct credentials.
+        return Redirect("/Home/Index");
     }
     [HttpGet] [AllowAnonymous] public IActionResult Register()=>View();
     [HttpPost] [AllowAnonymous] [ValidateAntiForgeryToken]

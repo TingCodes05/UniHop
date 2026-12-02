@@ -8,7 +8,7 @@ namespace UniHop.Controllers;
 /// authenticated browser. Restrict it to approved HTTP referrers and to the
 /// Maps JavaScript API in Google Cloud Console.
 /// </summary>
-[Authorize]
+[Authorize(Roles = "Passenger,Driver,Admin")]
 public class CampusMapController(IConfiguration configuration) : Controller
 {
     [HttpGet]

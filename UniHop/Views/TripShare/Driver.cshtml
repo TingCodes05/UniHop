@@ -1,0 +1,16 @@
+@model UniHop.Models.Booking
+@{ ViewData["Title"]="Driver GPS Sharing";var ride=ViewBag.Ride as UniHop.Models.RideOffer; }
+<div class="section-head"><div><div class="eyebrow blue">DRIVER · LOCATION SHARING</div><h1>Share live ride location</h1><p>B-@Model.Id · @ride?.Origin → @ride?.Destination</p></div><a href="/m/bookings" class="btn subtle">Bookings</a></div>
+<section class="panel form-panel"><h2>Driver consent</h2><p>Only press Start when you are driving this passenger. Your browser will request GPS permission and share updates with people who have the passenger's active link. The tracking ends when you stop, close this page or browser permissions end. This does not run in the background.</p>
+<form id="gps-form">@Html.AntiForgeryToken()<input type="hidden" name="bookingId" value="@Model.Id"/></form>
+<div class="table-tools"><button class="btn primary" id="gps-start" type="button">Start location sharing</button><button class="btn subtle" id="gps-stop" type="button">Stop sharing</button></div><p id="gps-status" role="status" class="uh-track-status">Location sharing is off.</p>
+<p class="input-help">Keep this tab open while sharing. Only accepted/boarded bookings are eligible. Do not use location sharing while operating a vehicle.</p>
+</section>
+@section Scripts{<script>
+(()=>{const id=@Model.Id;let watcher=null,lastSent=0;const status=document.getElementById('gps-status');
+async function post(path,data){const body=new FormData(document.getElementById('gps-form'));for(const [k,v] of Object.entries(data))body.set(k,String(v));const r=await fetch(path,{method:'POST',body,credentials:'same-origin'});if(!r.ok)throw Error('Server rejected the update ('+r.status+').');return r.json();}
+function stop(){if(watcher!==null){navigator.geolocation.clearWatch(watcher);watcher=null;}status.textContent='Location sharing stopped.';post('/TripShare/StopLocation',{bookingId:id}).catch(()=>{});}
+document.getElementById('gps-start').addEventListener('click',()=>{if(!navigator.geolocation){status.textContent='Geolocation is not supported by this browser.';return;}if(watcher!==null)return;status.textContent='Requesting location permission…';watcher=navigator.geolocation.watchPosition(async pos=>{if(Date.now()-lastSent<10000)return;lastSent=Date.now();try{const r=await post('/TripShare/UpdateLocation',{bookingId:id,latitude:pos.coords.latitude,longitude:pos.coords.longitude});status.textContent=r.updated?'Sharing current GPS location. Keep this tab open.':'No active passenger sharing link; ask the passenger to generate one.';}catch(e){status.textContent=e.message;stop();} },err=>{status.textContent='Location permission/error: '+err.message;stop();},{enableHighAccuracy:true,maximumAge:10000,timeout:20000});});
+document.getElementById('gps-stop').addEventListener('click',stop);
+window.addEventListener('pagehide',()=>{if(watcher!==null){navigator.geolocation.clearWatch(watcher);navigator.sendBeacon('/TripShare/StopLocation',new FormData(document.getElementById('gps-form')));}});
+})();</script>}

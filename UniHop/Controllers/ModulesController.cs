@@ -21,22 +21,23 @@ public class ModulesController(ModuleService service):Controller
     [HttpGet("export")]
     public IActionResult Export(string module)
     {
-        // Only Admin can export Rating and Review records.
-        if (Role != "Admin")
-        {
-            return Denied();
-        }
-
-        // Check whether the user has permission to access the module.
-        if (!ModuleService.CanSee(module, Role))
+        // Export the same role-scoped rows visible in the module list.
+        // Reviews remain an administrator-only export to protect private feedback.
+        if ((module.Equals("reviews", StringComparison.OrdinalIgnoreCase) && Role != "Admin")
+            || !ModuleService.CanSee(module, Role))
         {
             return Denied();
         }
 
         var data = service.List(module, Uid, Role);
 
-        string Escape(string value) =>
-            "\"" + (value ?? "").Replace("\"", "\"\"") + "\"";
+        string Escape(string value)
+        {
+            var safe = value ?? "";
+            // Avoid CSV formula injection when opened in spreadsheet applications.
+            if (safe.Length > 0 && "=+-@\t\r".Contains(safe[0])) safe = "'" + safe;
+            return "\"" + safe.Replace("\"", "\"\"") + "\"";
+        }
 
         var csv = new StringBuilder();
 

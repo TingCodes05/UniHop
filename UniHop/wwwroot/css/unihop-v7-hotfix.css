@@ -1,0 +1,23 @@
+/* V7 login, overview and SOS correction. Loaded last, no interference with workspace modules. */
+/* Keep all supplied photographs at their original colours and proportions. */
+body.guest-layout .auth-left, html[data-theme="dark"] body.guest-layout .auth-left {
+ background-image:url('/images/unihop-main-background.png')!important;
+ background-position:center center!important;
+ background-size:cover!important;
+ background-blend-mode:normal!important;
+ min-height:100vh;
+}
+body.guest-layout .auth-left::before,body.guest-layout .auth-left::after {display:none!important}
+body.guest-layout .auth-mark{background:rgba(15,19,35,.38);padding:22px 24px;border-radius:14px;max-width:650px;text-shadow:0 2px 6px rgba(0,0,0,.35)}
+body.guest-layout .auth-mark p,body.guest-layout .auth-mark .auth-eyebrow{color:#fff!important}
+/* Register: photo occupies a balanced 43% to sit directly beside the wider form. */
+body.guest-layout .auth-wrap:has(.register-panel){grid-template-columns:minmax(330px,43%) minmax(0,57%)!important;align-items:stretch}
+body.guest-layout .auth-wrap:has(.register-panel) .auth-left{padding:40px clamp(24px,4.5vw,75px)!important}
+body.guest-layout .auth-wrap:has(.register-panel) .auth-right{padding:52px clamp(24px,4.2vw,74px)!important}
+/* Login: photo takes about half the desktop screen with its original color. */
+body.guest-layout .auth-wrap:not(:has(.register-panel)){grid-template-columns:minmax(370px,50%) minmax(0,50%)!important}
+body.guest-layout .auth-wrap:not(:has(.register-panel)) .auth-left{padding:50px clamp(28px,4.5vw,85px)!important}
+/* Keep buttons coordinated across all signed-in roles without changing links. */
+body.app-layout .btn.primary,body.app-layout button.btn.primary,body.app-layout .uh-action-primary{background:#af527f!important;border-color:#af527f!important;color:#fff!important}
+body.app-layout .btn.primary:hover,body.app-layout .uh-action-primary:hover{background:#913b69!important}
+@media(max-width:850px){body.guest-layout .auth-wrap:has(.register-panel),body.guest-layout .auth-wrap:not(:has(.register-panel)){grid-template-columns:1fr!important}body.guest-layout .auth-left{min-height:240px!important}body.guest-layout .auth-mark{margin:30px 0 8px;padding:16px}body.guest-layout .auth-mark h1{font-size:28px}}

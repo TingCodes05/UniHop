@@ -1,4 +1,4 @@
-﻿
+
 * {
     margin: 0;
     padding: 0;
@@ -627,3 +627,54 @@ html {
 }
 
 
+
+/* V7 matched purple-rose brand actions; preserve original hero photograph. */
+.landing-nav nav .nav-button, .btn-orange {background:#b64d82!important;color:#fff!important;border-color:#b64d82!important}
+.btn-outline {border-color:#744687!important;color:#55316b!important;background:#fff!important}
+.landing-nav nav .nav-button:hover,.btn-orange:hover{background:#963e6b!important}
+.hero{background-image:url('/images/unihop-main-background.png')!important;background-position:center center!important;background-size:cover!important}
+
+/* UniHop landing: requested banner photograph and side-by-side account actions. */
+.landing-nav nav .nav-login {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 22px;
+    border: 1px solid #cfa4b8;
+    border-radius: 26px;
+    color: #7c365a;
+    background: #fff;
+    font-weight: 700;
+    white-space: nowrap;
+    transition: background-color .18s, border-color .18s;
+}
+.landing-nav nav .nav-login:hover {
+    background: #fbedf3;
+    border-color: #b64d82;
+    color: #833455;
+}
+/* Only the banner changes. The photograph itself is not recolored. */
+.hero {
+    background: url('/images/unihop-main-dashboardbg.png') center center / cover no-repeat !important;
+}
+/* Neutral translucent text panel: no pink/purple tint over the picture. */
+.hero-content {
+    padding: 28px 32px;
+    margin-left: -32px;
+    border-radius: 18px;
+    background: linear-gradient(90deg, rgba(10,18,36,.74), rgba(10,18,36,.53) 80%, rgba(10,18,36,.08));
+    color: #fff;
+}
+.hero h1 span {color: #fff;}
+.hero h1 strong {color: #ff9e39;}
+.hero .welcome,.hero h2,.hero-description {color:#fff;}
+@media(max-width:900px){
+    .landing-nav nav {gap: 10px;}
+    .landing-nav nav .nav-login {padding: 10px 16px;}
+    .hero-content {margin-left:0; padding: 20px 22px; max-width: min(100%,550px);}
+}
+@media(max-width:600px){
+    .landing-nav nav .nav-login {padding: 9px 13px;}
+    .hero {background-position: 59% center !important;}
+    .hero-content {padding: 18px;}
+}

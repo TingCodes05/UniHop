@@ -12,7 +12,7 @@ public class HomeController(UniHopDb db):Controller
     {
         if (User.Identity?.IsAuthenticated == true)
         {
-            return RedirectToAction(nameof(Index));
+            return Redirect("/Home/Index");
         }
 
         return View();
@@ -34,7 +34,7 @@ public class HomeController(UniHopDb db):Controller
         var vehiclesForExpiry=db.Vehicles.Where(x=>role=="Admin"||x.OwnerId==uid).ToList();
         var driverIdsForExpiry=vehiclesForExpiry.Select(x=>x.OwnerId).Distinct().ToList();
         var licenceExpiryByVehicle=db.DriverApplications.Where(x=>driverIdsForExpiry.Contains(x.DriverId))
-            .ToDictionary(x=>x.VehicleId,x=>x.LicenceExpiry);
+            .GroupBy(x=>x.VehicleId).ToDictionary(g=>g.Key,g=>g.Max(a=>a.LicenceExpiry));
         ViewBag.Alerts=role is "Driver" or "Admin"
             ? vehiclesForExpiry.Count(vehicle=>vehicle.InsuranceExpiry<=expiryThreshold ||
                 vehicle.RoadTaxExpiry<=expiryThreshold ||

@@ -1,0 +1,59 @@
+/* UniHop V7 — photographic background and layered content; load this after existing CSS */
+:root{--uh-photo-rose:#b64f86;--uh-ink:#201a27}
+body.app-layout:has(.uh-dashboard){background:#f4e9f1}
+body.app-layout:has(.uh-dashboard) .content-shell{position:relative;min-height:100vh;background:transparent!important;isolation:isolate}
+body.app-layout:has(.uh-dashboard) .content-shell::before{content:"";position:fixed;z-index:-1;top:0;bottom:0;left:var(--sidebar-width,274px);right:0;background:linear-gradient(115deg,rgba(71,22,81,.64),rgba(183,63,133,.35) 58%,rgba(39,17,63,.64)),url('/images/unihop-main-dashboardbg.png') center center/cover no-repeat;pointer-events:none}
+body.app-layout:has(.uh-dashboard) .page-wrap{background:transparent!important;min-height:calc(100vh - 100px)}
+body.app-layout:has(.uh-dashboard) .uh-dashboard{position:relative;z-index:1;max-width:1460px;margin:auto;padding:26px 28px 36px;border-radius:20px;background:rgba(255,250,253,.88);border:1px solid rgba(255,255,255,.6);box-shadow:0 14px 44px rgba(42,16,58,.16);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px)}
+body.app-layout:has(.uh-dashboard) .topbar{background:rgba(255,255,255,.93)!important;backdrop-filter:blur(15px)}
+body.app-layout:has(.uh-dashboard) .site-footer{background:transparent!important;color:#fff}
+body.guest-layout:has(.auth-left) .auth-left{background:linear-gradient(120deg,rgba(67,25,76,.74),rgba(182,62,137,.33)),url('/images/unihop-main-background.png') center/cover no-repeat!important}
+body.guest-layout:has(.auth-left) .auth-left:before,body.guest-layout:has(.auth-left) .auth-left:after{display:none!important}
+body.guest-layout:has(.auth-left) .auth-mark{position:relative;z-index:1;text-shadow:0 2px 14px rgba(15,8,30,.35)}
+html[data-theme=dark] body.app-layout:has(.uh-dashboard){background:#130d19}
+html[data-theme=dark] body.app-layout:has(.uh-dashboard) .content-shell::before{background:linear-gradient(110deg,rgba(19,9,30,.8),rgba(86,29,85,.62)),url('/images/unihop-main-dashboardbg.png') center/cover no-repeat}
+html[data-theme=dark] body.app-layout:has(.uh-dashboard) .uh-dashboard{background:rgba(25,21,34,.91);border-color:#4c384e;color:#eee2ef}
+html[data-theme=dark] body.app-layout:has(.uh-dashboard) .topbar{background:rgba(31,25,37,.95)!important}
+html[data-theme=dark] body.guest-layout:has(.auth-left) .auth-left{background:linear-gradient(120deg,rgba(17,9,27,.86),rgba(72,23,66,.62)),url('/images/unihop-main-background.png') center/cover no-repeat!important}
+.uh-chart{padding:24px;margin-top:20px}.uh-chart h3{margin:0 0 7px}.uh-chart-subtitle{font-size:13px;color:#7c6b7f;margin:0 0 22px}
+.uh-bar-chart{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));align-items:end;gap:13px;min-height:205px}.uh-bar-group{display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}.uh-bar-tracks{width:100%;height:142px;display:flex;align-items:flex-end;justify-content:center;gap:5px;border-bottom:1px solid #cbbbc9}.uh-bar{min-width:9px;width:32%;max-width:33px;min-height:3px;border-radius:6px 6px 0 0;background:#b85386;transition:height .2s}.uh-bar.secondary{background:#655477}.uh-bar-group small{font-size:11px;color:#716574}.uh-bar-group strong{font-size:12px;color:inherit;font-weight:650}.uh-chart-legend{display:flex;gap:22px;margin-top:13px;font-size:12px}.uh-dot{display:inline-block;width:9px;height:9px;border-radius:2px;background:#b85386;margin-right:5px}.uh-dot.secondary{background:#655477}
+html[data-theme=dark] .uh-chart-subtitle,html[data-theme=dark] .uh-bar-group small{color:#c7b4c6}html[data-theme=dark] .uh-bar-tracks{border-color:#544254}
+.uh-share-form{display:flex;gap:10px;align-items:end;flex-wrap:wrap}.uh-share-form select{min-width:230px}.uh-tracking-number{padding:14px;border:1px solid #dfccd8;border-radius:10px;background:#fdf7fb;overflow-wrap:anywhere}.uh-track-status{padding:14px;border:1px solid #e5d5de;border-radius:12px;margin:15px 0}.uh-track-maplink{display:inline-block;margin-top:12px}
+@media(max-width:950px){body.app-layout:has(.uh-dashboard) .content-shell::before{left:0}body.app-layout:has(.uh-dashboard) .uh-dashboard{padding:18px 12px}.uh-bar-chart{gap:7px}}
+@media(prefers-reduced-motion:reduce){.uh-bar{transition:none}}
+
+/* Photo remains genuinely visible between independently layered functional panels. */
+body.app-layout:has(.uh-dashboard) .uh-dashboard{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+body.app-layout:has(.uh-dashboard) .uh-dashboard-head{background:rgba(255,250,254,.88)!important;border:1px solid rgba(255,255,255,.75);border-radius:16px;padding:22px;backdrop-filter:blur(10px);margin-bottom:16px}
+body.app-layout:has(.uh-dashboard) .v3-operations-hero{background:rgba(255,249,253,.89)!important;border:1px solid rgba(255,255,255,.75);border-radius:17px;backdrop-filter:blur(14px);padding:22px;margin-bottom:18px}
+body.app-layout:has(.uh-dashboard) .uh-main-grid .uh-block{background:rgba(255,252,254,.92)!important;border:1px solid rgba(255,255,255,.8);backdrop-filter:blur(12px)}
+html[data-theme=dark] body.app-layout:has(.uh-dashboard) .uh-dashboard-head,html[data-theme=dark] body.app-layout:has(.uh-dashboard) .v3-operations-hero,html[data-theme=dark] body.app-layout:has(.uh-dashboard) .uh-main-grid .uh-block{background:rgba(31,23,38,.93)!important;border-color:#503c50;color:#f3e9f3}
+
+/* V7 critical correction: background images are shown at original colours. */
+body.guest-layout:has(.auth-left) .auth-left,
+html[data-theme="dark"] body.guest-layout:has(.auth-left) .auth-left {
+ background-image:url('/images/unihop-main-background.png') !important;
+ background-position:center center !important;
+ background-size:cover !important;
+ filter:none !important;
+}
+body.app-layout:has(.uh-dashboard) .content-shell::before,
+html[data-theme="dark"] body.app-layout:has(.uh-dashboard) .content-shell::before {
+ background-image:url('/images/unihop-main-dashboardbg.png') !important;
+ background-position:center center !important;
+ background-size:cover !important;
+ filter:none !important;
+ opacity:1 !important;
+}
+/* Make actions consistently rose/purple, without changing navigation or behavior. */
+body.app-layout .btn.primary, body.guest-layout .btn.primary,
+body.app-layout button.btn.primary, body.guest-layout button.btn.primary,
+body.app-layout .nav-links a.active {
+ background:#ac527e !important; color:#fff !important;
+}
+body.app-layout .btn.primary:hover, body.guest-layout .btn.primary:hover {
+ background:#904266 !important;
+}
+body.app-layout :is(a,button,input,select,textarea):focus-visible {
+ outline:2px solid #9255a6; outline-offset:2px;
+}

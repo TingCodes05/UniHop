@@ -13,6 +13,6 @@ public sealed class FareQuoteController(GoogleRouteFareService service) : Contro
     {
         try{return Json(await service.Quote(origin,destination,payers));}
         catch(InvalidOperationException e){return BadRequest(new {error=e.Message});}
-        catch(HttpRequestException){return StatusCode(502,new {error="Unable to reach Google Routes API."});}
+        catch(HttpRequestException){return StatusCode(502,new {error="Free route service is unavailable. Please try again."});}
     }
 }

@@ -120,6 +120,8 @@
   }
 
   function initForms() {
+    // The ride search page uses the free OpenStreetMap picker instead.
+    if (document.querySelector('[data-ride-search-map]')) return;
     // /m/rides/create: Origin, Destination
     // /m/bookings/create: PickupPoint
     // /Home/Explore: origin, destination
@@ -154,6 +156,10 @@
 
     for (const input of fields) {
       const fieldName = input.name;
+      // Ride offer form uses its own OpenStreetMap modal for both fields.
+      // Leave Google Map links and the outside GPS button on other forms only.
+      if (document.getElementById('unihopFreeMapDialog') &&
+          (fieldName === 'Origin' || fieldName === 'Destination')) continue;
       const wrapper = document.createElement('div');
       wrapper.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
       const link = document.createElement('a');
