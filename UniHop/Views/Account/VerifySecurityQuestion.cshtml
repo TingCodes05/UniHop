@@ -1,0 +1,27 @@
+@{ ViewData["Title"] = "Security Question"; }
+<link rel="stylesheet" href="~/css/unihop-password-recovery.css" asp-append-version="true" />
+<section class="unihop-recovery-page">
+  <header class="recovery-header">
+    <a href="/" class="recovery-brand"><img src="~/images/unihop-logo.jpg" alt="UniHop" /><strong>UniHop</strong></a>
+    <nav aria-label="Guest navigation"><a href="/">Home</a><a href="/Account/Login">Login</a><a href="/Account/Register">Register</a></nav>
+  </header>
+  <div class="recovery-center">
+    <article class="recovery-card">
+      <div class="recovery-symbol" aria-hidden="true">🔐</div>
+      <div class="recovery-step">STEP 2 OF 3</div>
+      <h1>Security Question</h1>
+      <p class="recovery-lead">Answer the question you selected when you created your account.</p>
+      @if(ViewBag.Error != null){<div class="recovery-notice error" role="alert">@ViewBag.Error</div>}
+      <form method="post" action="/Account/VerifySecurityQuestion">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="studentId" value="@ViewBag.StudentId" />
+        <div class="form-group"><label>Student ID</label><input value="@ViewBag.StudentId" readonly tabindex="-1" /></div>
+        <div class="recovery-question"><strong>Your Security Question</strong><p>@(ViewBag.Question ?? "Unable to load security question.")</p></div>
+        <div class="form-group"><label for="recoveryAnswer">Security Answer</label><input type="password" id="recoveryAnswer" name="answer" required maxlength="100" placeholder="Enter your answer" autocomplete="off" /></div>
+        <button class="recovery-primary" type="submit">Verify &amp; Continue →</button>
+      </form>
+      <div class="recovery-links"><a href="/Account/ForgotPassword">← Change Student ID</a><a href="/Account/Login">Back to Login</a></div>
+      <div class="recovery-footer">For coursework use: security questions are less secure than verified email or SMS recovery.</div>
+    </article>
+  </div>
+</section>

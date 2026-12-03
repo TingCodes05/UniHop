@@ -63,3 +63,14 @@ body.app-layout :is(a,button,input,select,textarea):focus-visible {
     position: relative;
     left: 12px;
 }
+
+
+/* UniHop V9: prevent a second dashboard photo from covering the shared
+   workspace background. The top-navigation stylesheet already paints the
+   single campus-road photo on body.app-layout. This changes backgrounds only;
+   dashboard cards, links and navigation are untouched. */
+body.app-layout:has(.uh-dashboard) .content-shell::before,
+html[data-theme="dark"] body.app-layout:has(.uh-dashboard) .content-shell::before {
+    content: none !important;
+    background: none !important;
+}

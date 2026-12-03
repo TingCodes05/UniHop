@@ -39,6 +39,12 @@ builder.Services.AddScoped<DriverDocumentStore>();
 builder.Services.AddScoped<DriverApprovalEmailService>();
 builder.Services.AddRateLimiter(options =>
 {
+    options.AddPolicy("password-recovery", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 8, Window = TimeSpan.FromMinutes(10), QueueLimit = 0, AutoReplenishment = true
+        }));
     options.AddPolicy("driver-status", context => RateLimitPartition.GetFixedWindowLimiter(
         partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         factory: _ => new FixedWindowRateLimiterOptions
@@ -51,6 +57,7 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 });
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
+builder.Services.AddScoped<IPasswordHasher<PasswordRecovery>, PasswordHasher<PasswordRecovery>>();
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
@@ -88,6 +95,7 @@ using (var scope = app.Services.CreateScope())
     db.Database.EnsureCreated();
     PointsExpirySchemaUpgrade.Apply(db);
     StudentIdSchemaUpgrade.Apply(db);
+    PasswordRecoverySchemaUpgrade.Apply(db);
     DriverVerificationSchemaUpgrade.Apply(db);
     LostFoundSchemaUpgrade.Apply(db);
     DemoSeeder.Seed(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>());

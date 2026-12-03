@@ -5,6 +5,7 @@ namespace UniHop.Data;
 public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
 {
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<PasswordRecovery> PasswordRecoveries => Set<PasswordRecovery>();
     public DbSet<StudentIdDocument> StudentIdDocuments => Set<StudentIdDocument>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
     public DbSet<DriverApplication> DriverApplications => Set<DriverApplication>();
