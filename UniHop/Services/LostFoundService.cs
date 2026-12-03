@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Text;
 using Microsoft.EntityFrameworkCore;
 using UniHop.Data;
 using UniHop.Models;
@@ -50,7 +52,8 @@ public sealed class LostFoundService(
     {
         await ExpireReportsAsync();
 
-        IQueryable<LostFoundReport> query = db.LostFound.AsNoTracking();
+        IQueryable<LostFoundReport> query =
+            db.LostFound.AsNoTracking();
 
         if (myReportsOnly)
         {
@@ -127,8 +130,189 @@ public sealed class LostFoundService(
             TotalReports = reports.Count,
             OpenReports = reports.Count(x =>
                 x.Status == Open || x.Status == UnderReview),
-            MyReports = reports.Count(x => x.ReporterId == userId)
+            MyReports = reports.Count(x =>
+                x.ReporterId == userId)
         };
+    }
+
+    // =====================================================
+    // EXPORT REPORTS TO CSV
+    // Admin:
+    // - All Reports: export all reports.
+    // - My Reports: export only the admin's own reports.
+    //
+    // Student / Driver:
+    // - Always export own reports only.
+    // =====================================================
+
+    public async Task<byte[]> ExportReportsCsvAsync(
+        int userId,
+        string? search = null,
+        string? type = null,
+        string? category = null,
+        string? status = null,
+        bool isAdmin = false,
+        bool myReportsOnly = false)
+    {
+        await ExpireReportsAsync();
+
+        IQueryable<LostFoundReport> query =
+            db.LostFound.AsNoTracking();
+
+        // Non-admin users can only export their own reports.
+        // Admin can choose between all reports and own reports.
+        if (!isAdmin || myReportsOnly)
+        {
+            query = query.Where(x =>
+                x.ReporterId == userId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            string keyword = search.Trim();
+
+            query = query.Where(x =>
+                x.ItemName.Contains(keyword) ||
+                x.Description.Contains(keyword) ||
+                x.Location.Contains(keyword));
+        }
+
+        if (!string.IsNullOrWhiteSpace(type))
+        {
+            query = query.Where(x => x.Type == type);
+        }
+
+        if (!string.IsNullOrWhiteSpace(category))
+        {
+            query = query.Where(x => x.Category == category);
+        }
+
+        if (!string.IsNullOrWhiteSpace(status))
+        {
+            query = query.Where(x => x.Status == status);
+        }
+
+        var reports = await (
+            from report in query
+            join user in db.Users.AsNoTracking()
+                on report.ReporterId equals user.Id
+            orderby report.CreatedAt descending
+            select new
+            {
+                report.Id,
+                report.ReporterId,
+                ReporterName = user.FullName,
+                report.Type,
+                report.ItemName,
+                report.Category,
+                report.Description,
+                report.Location,
+                report.IncidentDate,
+                report.Status,
+                report.CreatedAt,
+                report.ExpiresAt,
+                report.ClosedAt,
+                ClaimCount = db.LostFoundClaims.Count(
+                    c => c.ReportId == report.Id)
+            })
+            .ToListAsync();
+
+        var csv = new StringBuilder();
+
+        string[] headers =
+        [
+            "Report ID",
+            "Reporter ID",
+            "Reporter Name",
+            "Report Type",
+            "Item Name",
+            "Category",
+            "Description",
+            "Location",
+            "Incident Date",
+            "Status",
+            "Published Date",
+            "Expiry Date",
+            "Closed Date",
+            "Claim Count"
+        ];
+
+        csv.AppendLine(
+            string.Join(",", headers.Select(CsvEscape)));
+
+        foreach (var report in reports)
+        {
+            string[] fields =
+            [
+                report.Id.ToString(
+                    CultureInfo.InvariantCulture),
+
+                report.ReporterId.ToString(
+                    CultureInfo.InvariantCulture),
+
+                report.ReporterName ?? "",
+                report.Type ?? "",
+                report.ItemName ?? "",
+                report.Category ?? "",
+                report.Description ?? "",
+                report.Location ?? "",
+
+                report.IncidentDate.ToString(
+                    "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture),
+
+                report.Status ?? "",
+
+                report.CreatedAt.ToString(
+                    "yyyy-MM-dd HH:mm:ss",
+                    CultureInfo.InvariantCulture),
+
+                FormatCsvDate(report.ExpiresAt),
+                FormatCsvDate(report.ClosedAt),
+
+                report.ClaimCount.ToString(
+                    CultureInfo.InvariantCulture)
+            ];
+
+            csv.AppendLine(
+                string.Join(",", fields.Select(CsvEscape)));
+        }
+
+        // UTF-8 BOM helps Microsoft Excel recognise UTF-8.
+        var encoding = new UTF8Encoding(true);
+
+        return encoding.GetPreamble()
+            .Concat(encoding.GetBytes(csv.ToString()))
+            .ToArray();
+    }
+
+    private static string FormatCsvDate(DateTime? date)
+    {
+        return date?.ToString(
+            "yyyy-MM-dd HH:mm:ss",
+            CultureInfo.InvariantCulture) ?? "";
+    }
+
+    private static string CsvEscape(string? value)
+    {
+        value ??= "";
+
+        // Reduce spreadsheet formula injection risks.
+        if (value.Length > 0 &&
+            (value[0] == '=' ||
+             value[0] == '+' ||
+             value[0] == '-' ||
+             value[0] == '@' ||
+             value[0] == '\t' ||
+             value[0] == '\r'))
+        {
+            value = "'" + value;
+        }
+
+        // Escape quotes and wrap every CSV field.
+        return "\"" +
+            value.Replace("\"", "\"\"") +
+            "\"";
     }
 
     // =====================================================
@@ -207,9 +391,11 @@ public sealed class LostFoundService(
         // Only the report owner, administrator and claimant
         // may see the claim records.
         var claims = isOwner || isAdmin
-            ? await claimsQuery.OrderByDescending(x => x.CreatedAt)
+            ? await claimsQuery
+                .OrderByDescending(x => x.CreatedAt)
                 .ToListAsync()
-            : await claimsQuery.Where(x => x.ClaimantId == userId)
+            : await claimsQuery
+                .Where(x => x.ClaimantId == userId)
                 .OrderByDescending(x => x.CreatedAt)
                 .ToListAsync();
 
@@ -239,7 +425,8 @@ public sealed class LostFoundService(
 
         bool canClaim =
             !isOwner &&
-            (report.Status == Open || report.Status == UnderReview) &&
+            (report.Status == Open ||
+             report.Status == UnderReview) &&
             !await db.LostFoundClaims.AnyAsync(c =>
                 c.ReportId == reportId &&
                 c.ClaimantId == userId &&
@@ -456,7 +643,8 @@ public sealed class LostFoundService(
 
         if (report is null ||
             report.ReporterId == userId ||
-            (report.Status != Open && report.Status != UnderReview))
+            (report.Status != Open &&
+             report.Status != UnderReview))
         {
             throw new InvalidOperationException(
                 "This report is not available for claiming.");
@@ -623,7 +811,8 @@ public sealed class LostFoundService(
             bool activeHandover =
                 await db.LostFoundHandovers.AnyAsync(h =>
                     h.ReportId == claim.ReportId &&
-                    (h.Status == Scheduled || h.Status == Completed));
+                    (h.Status == Scheduled ||
+                     h.Status == Completed));
 
             if (activeHandover)
             {
@@ -706,7 +895,8 @@ public sealed class LostFoundService(
         bool existingHandover =
             await db.LostFoundHandovers.AnyAsync(h =>
                 h.ReportId == report.Id &&
-                (h.Status == Scheduled || h.Status == Completed));
+                (h.Status == Scheduled ||
+                 h.Status == Completed));
 
         if (existingHandover)
         {
@@ -811,7 +1001,9 @@ public sealed class LostFoundService(
             report.Status = Returned;
             report.ClosedAt = now;
 
-            details = "Both parties confirmed. The item handover is complete.";
+            details =
+                "Both parties confirmed. The item handover is complete.";
+
             action = "Handover Completed";
         }
 
@@ -908,7 +1100,8 @@ public sealed class LostFoundService(
                 CompletedAt = h.CompletedAt,
                 CanConfirm =
                     h.Status == Scheduled &&
-                    (r.ReporterId == userId || c.ClaimantId == userId)
+                    (r.ReporterId == userId ||
+                     c.ClaimantId == userId)
             })
             .FirstOrDefaultAsync();
 
@@ -948,7 +1141,8 @@ public sealed class LostFoundService(
             .Where(x =>
                 x.ExpiresAt != null &&
                 x.ExpiresAt <= now &&
-                (x.Status == Open || x.Status == UnderReview))
+                (x.Status == Open ||
+                 x.Status == UnderReview))
             .ToListAsync();
 
         if (expiredReports.Count == 0)
@@ -996,7 +1190,8 @@ public sealed class LostFoundService(
     private static void ValidateReport(
         LostFoundReportFormVm model)
     {
-        if (model.Type != "Lost" && model.Type != "Found")
+        if (model.Type != "Lost" &&
+            model.Type != "Found")
         {
             throw new InvalidOperationException(
                 "Report type must be Lost or Found.");

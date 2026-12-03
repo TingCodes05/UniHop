@@ -36,9 +36,48 @@ public class LostFoundController(LostFoundService service) : Controller
             return Challenge();
 
         var model = await service.GetIndexAsync(
-            userId, search, type, category, status, mine, IsAdmin);
+            userId,
+            search,
+            type,
+            category,
+            status,
+            mine,
+            IsAdmin);
 
         return View(model);
+    }
+
+    // =====================================================
+    // EXPORT REPORTS TO CSV
+    // =====================================================
+
+    [HttpGet]
+    public async Task<IActionResult> ExportCsv(
+        string? search,
+        string? type,
+        string? category,
+        string? status,
+        bool mine = false)
+    {
+        if (CurrentUserId is not int userId)
+            return Challenge();
+
+        byte[] csv = await service.ExportReportsCsvAsync(
+            userId,
+            search,
+            type,
+            category,
+            status,
+            IsAdmin,
+            mine);
+
+        string fileName =
+            $"UniHop_LostFound_Reports_{DateTime.UtcNow:yyyyMMdd_HHmmss}.csv";
+
+        return File(
+            csv,
+            "text/csv; charset=utf-8",
+            fileName);
     }
 
     // =====================================================

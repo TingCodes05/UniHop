@@ -64,6 +64,13 @@
             font-size: 14px;
         }
 
+        .lf-header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 9px;
+        }
+
         .lf-btn {
             display: inline-flex;
             align-items: center;
@@ -547,6 +554,14 @@
             .lf-card-content {
                 padding: 14px;
             }
+
+            .lf-header-actions {
+                width: 100%;
+            }
+
+            .lf-header-actions .lf-btn {
+                flex: 1;
+            }
         }
     </style>
 
@@ -556,9 +571,21 @@
             <p>Report lost belongings, share found items and help reunite belongings with their owners.</p>
         </div>
 
-        <a asp-action="Create" class="lf-btn lf-btn-primary">
-            + Create Report
-        </a>
+        <div class="lf-header-actions">
+            <a asp-action="ExportCsv"
+               asp-route-search="@Model.Search"
+               asp-route-type="@Model.Type"
+               asp-route-category="@Model.Category"
+               asp-route-status="@Model.Status"
+               asp-route-mine="@Model.MyReportsOnly"
+               class="lf-btn lf-btn-secondary">
+                ↓ Export CSV
+            </a>
+
+            <a asp-action="Create" class="lf-btn lf-btn-primary">
+                + Create Report
+            </a>
+        </div>
     </div>
 
     @if (TempData["Success"] != null)
