@@ -16,8 +16,10 @@
  if(maxFare<=0)maxFare=1m;
 }
 <section class="panel uh-chart" aria-label="Commission performance graph">
-<h3>Payment & commission trend</h3><p class="uh-chart-subtitle">Last six months, from locally recorded paid and completed bookings.</p>
-<div class="uh-bar-chart">@foreach(var item in monthly){
+        <div class="panel-head">
+            <h3>Payment & commission trend</h3></div>
+    <p class="uh-chart-subtitle">Last six months, from locally recorded paid and completed bookings.</p>
+        <div class="uh-bar-chart">@foreach(var item in monthly){
 <div class="uh-bar-group"><strong>RM @item.Commission.ToString("0.00")</strong><div class="uh-bar-tracks">
 <div class="uh-bar secondary" title="Gross RM @item.Gross.ToString("0.00")" style="height:@((item.Gross/maxFare*100m).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture))%"></div>
 <div class="uh-bar" title="Commission RM @item.Commission.ToString("0.00")" style="height:@((item.Commission/maxFare*100m).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture))%"></div></div><small>@item.Month.ToString("MMM yy")</small></div>
