@@ -58,6 +58,7 @@ public class ModulesController(ModuleService service):Controller
     public IActionResult Create(string module)
     {
         if(!ModuleService.CanEdit(module,Role))return Denied();
+        if((Role=="Admin" || Role=="Driver") && module=="rides")return Denied();
         // Passenger must select an actual eligible ride first, as in a ride-booking flow.
         int? selectedRideId=null;
         if(module=="bookings" && Role=="Passenger")
@@ -82,6 +83,7 @@ public class ModulesController(ModuleService service):Controller
     public async Task<IActionResult> CreatePost(string module)
     {
         if(!ModuleService.CanEdit(module,Role))return Denied();
+        if((Role=="Admin" || Role=="Driver") && module=="rides")return Denied();
         var saved=await service.Save(module,null,Request.Form,Uid,Role);
         if(saved.ok){TempData["Toast"]=saved.message;return Redirect("/m/"+module);}
         var model=service.Form(module,null,Uid,Role,
@@ -175,7 +177,7 @@ public class ModulesController(ModuleService service):Controller
     [HttpGet("delete/{id:int}")]
     public IActionResult Delete(string module, int id)
     {
-        if (module == "reviews" && Role != "Admin")
+        if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
             return Denied();
 
         if (!service.CanAccess(module, id, Uid, Role, true))
@@ -188,7 +190,7 @@ public class ModulesController(ModuleService service):Controller
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeletePost(string module, int id)
     {
-        if (module == "reviews" && Role != "Admin")
+        if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
             return Denied();
 
         if (!service.CanAccess(module, id, Uid, Role, true))

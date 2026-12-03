@@ -1,0 +1,136 @@
+/* UniHop: Dark mode contrast accessibility patch; no light-mode changes. */
+:root[data-theme="dark"] body.app-layout {
+ --uh-dark-card:#2b2630; --uh-dark-card-raised:#332b36;
+ --uh-dark-border:#59465a; --uh-dark-text:#f6edf5; --uh-dark-secondary:#dbccd9;
+}
+/* Accessible dark cards, tables, and callouts across passenger modules. */
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.panel,.padded-table,.browse-card,.search-box,.stat-card,.table-scroll,.calculator-panel,.booking-trip-summary,.campus-ride-card,.highlight-bar,.pc-notice) {
+ background:var(--uh-dark-card)!important; border-color:var(--uh-dark-border)!important; color:var(--uh-dark-text)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table,.pc-table,.interactive-table,.table) {
+ background:var(--uh-dark-card)!important; color:var(--uh-dark-text)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table,.pc-table,.interactive-table,.table) :is(thead,tr,th) {
+ border-color:var(--uh-dark-border)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table,.pc-table,.interactive-table,.table) thead,
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table,.pc-table,.interactive-table,.table) thead th {
+ background:#403445!important;color:#f4e8f2!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table,.pc-table,.interactive-table,.table) tbody tr,
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table,.pc-table,.interactive-table,.table) tbody td {
+ background:var(--uh-dark-card)!important;color:var(--uh-dark-text)!important;border-color:var(--uh-dark-border)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table,.pc-table,.interactive-table,.table) tbody tr:hover,
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table,.pc-table,.interactive-table,.table) tbody tr:hover td {
+ background:var(--uh-dark-card-raised)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.data-table td,.data-table td .cell-text,.data-table td:first-child .cell-text,.data-table th,.pc-table td,.interactive-table td,.table td,.table th) {
+ color:var(--uh-dark-text)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.panel p,.browse-card small,.highlight-bar div>span,.highlight-bar div>strong,.detail-list span,.detail-list b,.table-pager,.form-group label,.input-help,.stat-card span,.stat-card small,.pc-notice p,.cell-text) {
+ color:var(--uh-dark-secondary)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.stat-card strong,.browse-route b,.browse-when strong,.browse-fare strong,.ride-price b,.formula b,.total-fare strong,.count-dot) {
+ color:#f6d2e5!important;
+}
+/* Neutral controls instead of harsh white surfaces. */
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.table-search,.table-filter,.table-page-size,.table-sort,.table-pager button,.search-box,.count-dot) {
+ background:#39313d!important;color:var(--uh-dark-text)!important;border-color:var(--uh-dark-border)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.alert.success,.alert.error,.alert.warning,.pc-notice,.highlight-bar,.demo-note) {border-width:1px!important;}
+:root[data-theme="dark"] body.app-layout .page-wrap .alert.success {background:#203c36!important;color:#c7f4df!important;border-color:#437467!important;}
+:root[data-theme="dark"] body.app-layout .page-wrap .alert.error {background:#4b2c39!important;color:#ffd5de!important;border-color:#92556c!important;}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.highlight-bar,.pc-notice,.demo-note) {background:#3b303a!important;color:#ead6e4!important;border-color:#66505c!important;}
+:root[data-theme="dark"] body.app-layout .page-wrap .link-action {color:#f0b6d4!important;}
+:root[data-theme="dark"] body.app-layout .page-wrap .link-action.danger {color:#ffc0c4!important;}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.btn.light,.btn.subtle) {background:#493747!important;color:#f8eaf4!important;border-color:#6c5068!important;}
+/* Ride request cards added by the new passenger-initiated flow. */
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.request-card,.ride-request-card,.request-item,.request-details,.ride-request-item) {
+ background:var(--uh-dark-card-raised)!important;color:var(--uh-dark-text)!important;border-color:var(--uh-dark-border)!important;
+}
+:root[data-theme="dark"] body.app-layout .page-wrap :is(.request-card,.ride-request-card,.request-item,.request-details,.ride-request-item) :is(p,span,small,strong,b,label) {color:var(--uh-dark-text)!important;}
+/* Preserve the contrasting primary CTA, if any. */
+:root[data-theme="dark"] body.app-layout .page-wrap .btn.primary {color:#fff!important;}
+
+
+/* Dec 2026 follow-up: page-specific Ride Requests and Lost & Found CSS overrides.
+   Their own <style> blocks hard-code #fff and pale labels. Only dark mode is touched. */
+:root[data-theme="dark"] body.app-layout {
+ --uh-page-card:#332a37;
+ --uh-page-card-alt:#3a3040;
+ --uh-page-border:#655066;
+ --uh-page-ink:#f8eef6;
+ --uh-page-muted:#e0cbdc;
+}
+/* Passenger AND driver Ride Requests card. */
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-card {
+ background:var(--uh-page-card)!important;
+ color:var(--uh-page-ink)!important;
+ border-color:var(--uh-page-border)!important;
+ box-shadow:0 8px 24px rgba(0,0,0,.13)!important;
+}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-card :is(.ur-name,.ur-route,.ur-fare,.ur-detail) {
+ color:var(--uh-page-ink)!important;
+}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-card :is(.ur-route-label,.input-help) {
+ color:var(--uh-page-muted)!important;
+}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-route {
+ border-color:var(--uh-page-border)!important;
+}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-head p,
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-empty {
+ color:var(--uh-page-muted)!important;
+}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-status.open {background:#23483e!important;color:#b8f3d9!important}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-status.accepted {background:#36395d!important;color:#e0ddff!important}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-status.cancelled {background:#59333c!important;color:#ffdadf!important}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-actions select {
+ background:#403547!important;color:#faf0f8!important;border-color:#806a81!important;
+}
+:root[data-theme="dark"] body.app-layout .ur-requests .ur-actions .btn.subtle {
+ background:#564154!important;color:#fff0f8!important;border-color:#876882!important;
+}
+/* Lost & Found: replace pure white blocks with toned surfaces. */
+:root[data-theme="dark"] body.app-layout .lf-page {
+ --lf-pink:#e49ab9;
+ --lf-pink-dark:#f1b3d0;
+ --lf-pink-light:#453344;
+ --lf-border:#665066;
+ --lf-text:#f6edf5;
+ --lf-muted:#dac8d9;
+ color:var(--uh-page-ink)!important;
+}
+:root[data-theme="dark"] body.app-layout .lf-page :is(.lf-stat,.lf-filter,.lf-card,.lf-empty) {
+ background:var(--uh-page-card)!important;
+ color:var(--uh-page-ink)!important;
+ border-color:var(--uh-page-border)!important;
+ box-shadow:0 8px 20px rgba(0,0,0,.1)!important;
+}
+:root[data-theme="dark"] body.app-layout .lf-page :is(.lf-heading h1,.lf-section-heading h2,.lf-filter-title,.lf-stat-value,.lf-card-title,.lf-card-category,.lf-card-description,.lf-card-meta,.lf-card-footer,.lf-field label,.lf-claim-count) {
+ color:var(--uh-page-ink)!important;
+}
+:root[data-theme="dark"] body.app-layout .lf-page :is(.lf-heading p,.lf-stat-label,.lf-stat-note,.lf-card-description,.lf-card-meta,.lf-field label) {
+ color:var(--uh-page-muted)!important;
+}
+:root[data-theme="dark"] body.app-layout .lf-page :is(.lf-tab:not(.active),.lf-btn-secondary,.lf-count,.lf-image-placeholder,.lf-card-image) {
+ background:var(--uh-page-card-alt)!important;
+ color:var(--uh-page-ink)!important;
+ border-color:var(--uh-page-border)!important;
+}
+:root[data-theme="dark"] body.app-layout .lf-page :is(.lf-field input,.lf-field select) {
+ background:#28242e!important;
+ color:#f9edf5!important;
+ border-color:#786277!important;
+}
+:root[data-theme="dark"] body.app-layout .lf-page .lf-field input::placeholder {color:#cbb9c7!important;opacity:1}
+:root[data-theme="dark"] body.app-layout .lf-page .lf-badge.lf-type-lost {background:#5b3348!important;color:#ffd5e5!important}
+:root[data-theme="dark"] body.app-layout .lf-page .lf-badge.lf-type-found,
+:root[data-theme="dark"] body.app-layout .lf-page .lf-badge.lf-status-open {background:#25493d!important;color:#c5f6dd!important}
+:root[data-theme="dark"] body.app-layout .lf-page .lf-badge.lf-status-review {background:#5a4430!important;color:#ffe4b4!important}
+:root[data-theme="dark"] body.app-layout .lf-page .lf-badge.lf-status-matched {background:#403558!important;color:#ded1ff!important}
+:root[data-theme="dark"] body.app-layout .lf-page .lf-badge.lf-status-returned {background:#2c4658!important;color:#d1edff!important}
+:root[data-theme="dark"] body.app-layout .lf-page .lf-view-link {color:#f4b5d4!important}
+:root[data-theme="dark"] body.app-layout .lf-page .lf-tab.active,
+:root[data-theme="dark"] body.app-layout .lf-page .lf-btn-primary {color:#fff!important}

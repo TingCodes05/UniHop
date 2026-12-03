@@ -58,9 +58,29 @@ public sealed class GoogleRouteFareService(HttpClient http)
         finally { PublicApiGate.Release(); }
     }
 
+    private static bool IsSabahCampusAddress(string address)
+    {
+        // Only match recognised TAR UMT Sabah Campus aliases, not arbitrary
+        // nearby addresses or other TAR UMT branches in Malaysia.
+        var a = Normalise(address);
+        bool isTarUmt = a.Contains("TAR UMT", StringComparison.OrdinalIgnoreCase)
+            || a.Contains("TARUMT", StringComparison.OrdinalIgnoreCase)
+            || a.Contains("Tunku Abdul Rahman University", StringComparison.OrdinalIgnoreCase);
+        bool isSabahCampus = a.Contains("Sabah", StringComparison.OrdinalIgnoreCase)
+            || a.Contains("Alamesra", StringComparison.OrdinalIgnoreCase)
+            || a.Contains("Kota Kinabalu", StringComparison.OrdinalIgnoreCase);
+        return isTarUmt && isSabahCampus;
+    }
+
     private async Task<(double Lat, double Lon)> Locate(string address, CancellationToken cancellationToken)
     {
         var text = Normalise(address);
+        // The campus quick-select is a known, fixed destination. Public Nominatim
+        // does not reliably recognise the university's current/former name; never
+        // approximate it with a city-wide search, which produces a false fare.
+        // OSM way 1272668972 (TAR UMT Sabah Branch, Alamesra, Kota Kinabalu).
+        if (IsSabahCampusAddress(text))
+            return (6.02849d, 116.12928d);
         if (GeocodingCache.TryGetValue(text, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
             return (cached.Lat, cached.Lon);
 
@@ -89,7 +109,7 @@ public sealed class GoogleRouteFareService(HttpClient http)
             GeocodingCache[text] = (lat, lon, DateTimeOffset.UtcNow.AddDays(14));
             return (lat, lon);
         }
-        throw new InvalidOperationException("Address could not be found precisely. Click 'Choose on Free Map' and select the exact pickup or destination point. The fare will then be calculated using road distance.");
+        throw new InvalidOperationException("Address could not be found precisely. Click 'Choose Pickup on Map' or 'Choose Destination on Map' to select the exact point. The fare will then be calculated using road distance.");
     }
 
     // Limit retries (and cache the successful exact original). Avoid misleading city-only matches.

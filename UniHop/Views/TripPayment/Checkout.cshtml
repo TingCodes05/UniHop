@@ -20,8 +20,28 @@ else
 {
  <form method="post" action="/TripPayment/Checkout/@booking.Id" enctype="multipart/form-data">@Html.AntiForgeryToken()
   <div class="form-group"><label for="method">Payment method</label>
-   <select id="method" name="method" required><option value="Cash">Cash — pay the driver</option><option value="Bank Transfer" disabled>Pay to UniHop Wallet (Bank Transfer — gateway required)</option><option value="DuitNow QR" disabled>Pay to UniHop Wallet (DuitNow QR — gateway required)</option></select></div>
-  <div class="alert warning"><b>Online payment is not available yet.</b> A driver UniHop wallet is an internal ledger until a licensed marketplace payment provider issues real payment requests and verifies settlement. Passenger transfers to a driver's personal bank/QR are intentionally disabled; they cannot automatically credit the UniHop wallet or split commission. Cash to the driver is available, subject to driver's actual receipt confirmation.</div>
+   <select id="method" name="method" required>
+    <option value="Cash">Cash — pay the driver directly</option>
+    @if(!string.IsNullOrWhiteSpace(payout.QrFile))
+    {<option value="DuitNow QR">DuitNow QR — pay the driver's bank account</option>}
+   </select>
+  </div>
+  <div id="qr-payment-details" style="display:none" class="panel" aria-live="polite">
+    <h3>Driver's DuitNow QR</h3>
+    <p>Scan this driver's registered bank QR and transfer <strong>RM @booking.TotalFare.ToString("0.00")</strong>. This is a direct bank payment, not a payment into UniHop's internal wallet.</p>
+    @if(!string.IsNullOrWhiteSpace(payout.QrFile))
+    {<img src="/TripPayment/DriverQr/@driverId" alt="Assigned driver's DuitNow QR" style="display:block;width:min(280px,100%);height:auto;margin:12px auto;border-radius:12px;" />}
+    <div class="form-group"><label for="receiptImage">Payment receipt screenshot (required for QR)</label>
+      <input id="receiptImage" name="receiptImage" type="file" accept="image/png,image/jpeg,image/webp" />
+    </div>
+    <p class="muted">Uploading a receipt does not mark the payment Paid. Your driver must confirm the funds actually arrived.</p>
+  </div>
+  <p class="muted">For cash, pay your assigned driver. Payment remains Pending until the driver confirms receiving it.</p>
+  <script>
+  (function(){const select=document.getElementById('method'),details=document.getElementById('qr-payment-details'),receipt=document.getElementById('receiptImage');
+  function update(){const qr=select.value==='DuitNow QR';details.style.display=qr?'block':'none';if(receipt)receipt.required=qr;}
+  select.addEventListener('change',update);update();})();
+  </script>
   <div class="form-actions"><button class="btn primary" type="submit">Submit Payment</button></div>
  </form>
 

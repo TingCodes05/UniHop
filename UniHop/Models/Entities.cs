@@ -15,6 +15,7 @@ public class AppUser
     public string ReferralCode { get; set; } = "";
     public int Points { get; set; }
     public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? LastActivityAt { get; set; }
     public string EmergencyContactName { get; set; } = "";
     public string EmergencyContactPhone { get; set; } = "";
 }
@@ -224,4 +225,29 @@ public class LostFoundActivity
     [StringLength(1000)]
     public string? Details { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+
+// Passenger-initiated requests. Drivers pick suitable requests; accepted requests
+// create an ordinary RideOffer and Booking so existing payments/SOS/rewards still work.
+public class PassengerRideRequest
+{
+    public int Id { get; set; }
+    public int PassengerId { get; set; }
+    [Required, StringLength(110)] public string Origin { get; set; } = "";
+    [Required, StringLength(110)] public string Destination { get; set; } = "";
+    public DateTime Departure { get; set; }
+    [Range(1,7)] public int Seats { get; set; } = 1;
+    public decimal TotalFare { get; set; }
+    public string Status { get; set; } = "Open";
+    public int? AcceptedDriverId { get; set; }
+    public int? BookingId { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+}
+public class OfferLetterDocument
+{
+    public int Id { get; set; }
+    public int UserId { get; set; }
+    [Required, StringLength(42)] public string StorageKey { get; set; } = "";
+    [Required, StringLength(40)] public string ContentType { get; set; } = "";
+    public DateTime UploadedAt { get; set; } = DateTime.UtcNow;
 }

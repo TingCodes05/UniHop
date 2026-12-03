@@ -1,0 +1,53 @@
+@model List<UniHop.Models.PassengerRideRequest>
+@using UniHop.Models
+@{
+ ViewData["Title"]="Ride Requests";
+ var role=(string)ViewBag.Role;
+ var vehicles=(List<Vehicle>)ViewBag.Vehicles;
+ var people=(Dictionary<int,string>)ViewBag.Passengers;
+}
+<style>
+ .ur-requests{padding:26px 30px;margin:28px auto;max-width:1300px;border-radius:20px}
+ .ur-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:22px}
+ .ur-head h1{margin:0 0 6px;font-size:clamp(1.5rem,2.5vw,2rem)}
+ .ur-head p{margin:0;color:#756776}
+ .ur-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:16px}
+ .ur-card{border:1px solid #e9dce6;background:#fff;border-radius:15px;padding:18px;box-shadow:0 5px 20px #7337540c}
+ .ur-card-top{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:13px}
+ .ur-name{font-weight:750;color:#4a3043}
+ .ur-status{border-radius:30px;padding:5px 10px;font-size:.78rem;font-weight:750;background:#f6e9f1;color:#934b74}
+ .ur-status.open{background:#e8f5f2;color:#287767}.ur-status.accepted{background:#eaeafb;color:#4e5b9f}.ur-status.cancelled{background:#f9eeee;color:#a24d58}
+ .ur-route{padding:12px 0;border-top:1px solid #f3edf1;border-bottom:1px solid #f3edf1;display:grid;gap:7px;overflow-wrap:anywhere}
+ .ur-route-label{display:block;font-size:.74rem;color:#877987;text-transform:uppercase;letter-spacing:.04em}
+ .ur-detail{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin:12px 0;color:#67566a;font-size:.91rem}
+ .ur-fare{font-weight:800;color:#a3457b;font-size:1.22rem}
+ .ur-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
+ .ur-actions form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}
+ .ur-actions select{min-height:38px;border:1px solid #d9c5d3;border-radius:8px;padding:7px;background:#fff;max-width:210px}
+ .ur-empty{padding:42px 18px;text-align:center;color:#756776;border:1px dashed #dfcbd8;border-radius:15px}
+ @@media(max-width:650px){.ur-requests{padding:18px 14px}.ur-card{padding:14px}}
+</style>
+<section class="panel ur-requests">
+ <div class="ur-head"><div><h1>@(role=="Driver"?"Passenger Ride Requests":role=="Admin"?"Ride Request Records":"My Ride Requests")</h1>
+ <p>@(role=="Driver"?"Choose an open passenger request and accept it with your vehicle.":role=="Passenger"?"Manage your requests before a driver accepts them.":"Review passenger ride requests and their status.")</p></div>
+ @if(role=="Passenger"){<a class="btn primary" href="/ride-requests/new">+ Request a Ride</a>}
+ </div>
+ @if(TempData["Error"]!=null){<div class="alert error">@TempData["Error"]</div>}
+ @if(TempData["Toast"]!=null){<div class="alert success">@TempData["Toast"]</div>}
+ @if(Model.Count==0){<div class="ur-empty">@(role=="Driver"?"No passenger requests are available right now.":"No ride requests yet.")</div>}
+ else{<div class="ur-grid">
+ @foreach(var r in Model){<article class="ur-card">
+ <div class="ur-card-top"><span class="ur-name">@people.GetValueOrDefault(r.PassengerId,"Passenger")</span><span class="ur-status @r.Status.ToLowerInvariant()">@r.Status</span></div>
+ <div class="ur-route"><div><span class="ur-route-label">Pickup</span>@r.Origin</div><div><span class="ur-route-label">Destination</span>@r.Destination</div></div>
+ <div class="ur-detail"><span>Departure: @r.Departure.ToString("dd MMM yyyy · h:mm tt")</span><span>@r.Seats seat(s)</span></div>
+ <div class="ur-fare">RM @r.TotalFare.ToString("0.00")</div>
+ <div class="ur-actions">
+ @if(role=="Driver"&&r.Status=="Open"){
+ <form method="post" action="/ride-requests/accept/@r.Id">@Html.AntiForgeryToken()<select name="vehicleId" required aria-label="Select your vehicle"><option value="">Select vehicle</option>@foreach(var v in vehicles){<option value="@v.Id">@v.PlateNumber (@v.PassengerCapacity seats)</option>}</select><button class="btn primary small" type="submit">Accept Request</button></form>
+ }else if(role=="Passenger"&&r.Status=="Open"){
+ <a class="btn subtle small" href="/ride-requests/edit/@r.Id">Edit</a>
+ <form method="post" action="/ride-requests/cancel/@r.Id">@Html.AntiForgeryToken()<button class="btn subtle small" type="submit" onclick="return confirm('Cancel this open ride request?')">Cancel</button></form>
+ }else if(r.BookingId.HasValue){<a class="btn subtle small" href="/m/bookings">View Booking</a><span class="input-help">Accepted requests cannot be edited.</span>}
+ </div></article>}
+ </div>}
+</section>

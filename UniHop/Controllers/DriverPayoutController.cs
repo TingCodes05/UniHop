@@ -16,7 +16,7 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
         var payments=await (from p in db.Payments.AsNoTracking()
                             join b in db.Bookings.AsNoTracking() on p.BookingId equals b.Id
                             join r in db.RideOffers.AsNoTracking() on b.RideOfferId equals r.Id
-                            where r.DriverId==Uid && b.Status=="Completed" && p.Status=="Paid"
+                            where r.DriverId==Uid && p.Status=="Paid" && b.Status!="Cancelled"
                             orderby p.RecordedAt descending
                             select new {p.Id,p.Method,p.Amount,p.RecordedAt,BookingId=b.Id}).ToListAsync();
         // Bookkeeping only. No funds have been credited to a real financial wallet.

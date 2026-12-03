@@ -34,24 +34,21 @@ public sealed class TripPaymentController(UniHopDb db,UniHop.Services.PrivatePay
     {
         var b=await db.Bookings.FirstOrDefaultAsync(x=>x.Id==bookingId && x.PassengerId==UserId && (x.Status=="Boarded" || x.Status=="Completed"));
         if(b==null)return NotFound();
-        if(method!="Cash"&&method!="Bank Transfer"&&method!="DuitNow QR")return BadRequest("Unsupported payment method.");
-        if(method!="Cash")return BadRequest("UniHop wallet online payment is not configured. Bank/QR requires an approved payment gateway and confirmed settlement.");
+        if(method!="Cash"&&method!="DuitNow QR")return BadRequest("Unsupported payment method. Choose Cash or DuitNow QR.");
         var ride=await db.RideOffers.FindAsync(b.RideOfferId);if(ride==null)return NotFound();
         var payout=files.GetDriver(ride.DriverId);
-        if(method=="Bank Transfer"&&(string.IsNullOrWhiteSpace(payout.AccountName)||string.IsNullOrWhiteSpace(payout.AccountNumber)))
-        {TempData["Error"]="Driver has not supplied bank details.";return RedirectToAction(nameof(Checkout),new{bookingId});}
         if(method=="DuitNow QR"&&string.IsNullOrWhiteSpace(payout.QrFile))
         {TempData["Error"]="Driver has not uploaded a QR.";return RedirectToAction(nameof(Checkout),new{bookingId});}
-        if(method!="Cash"&&(receiptImage==null||receiptImage.Length==0))
+        if(method=="DuitNow QR"&&(receiptImage==null||receiptImage.Length==0))
         {TempData["Error"]="Upload your transaction receipt image.";return RedirectToAction(nameof(Checkout),new{bookingId});}
         if(await db.Payments.AnyAsync(p=>p.BookingId==bookingId&&p.Status!="Void"))
         {TempData["Error"]="A payment record already exists for this booking.";return RedirectToAction(nameof(Checkout),new{bookingId});}
         string key="";
-        try{if(method!="Cash")key=await files.SaveImage(receiptImage!);}
+        try{if(method=="DuitNow QR")key=await files.SaveImage(receiptImage!);}
         catch(InvalidOperationException ex){TempData["Error"]=ex.Message;return RedirectToAction(nameof(Checkout),new{bookingId});}
         db.Payments.Add(new PaymentRecord{BookingId=bookingId,Amount=b.TotalFare,Method=method,Reference=key,Status="Pending",RecordedAt=DateTime.UtcNow});
         await db.SaveChangesAsync();
-        TempData["Toast"]=method=="Cash"?"Cash payment selected. The driver must confirm receiving it.":"Receipt uploaded. Payment is awaiting driver's bank receipt verification.";
+        TempData["Toast"]=method=="Cash"?"Cash payment selected. The driver must confirm receiving it.":"QR payment claim submitted. The assigned driver must verify funds in their bank account before marking Paid.";
         return Redirect("/m/payments");
     }
     [Authorize(Roles="Passenger,Driver,Admin")]

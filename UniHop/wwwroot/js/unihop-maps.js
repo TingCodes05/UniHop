@@ -158,8 +158,10 @@
       const fieldName = input.name;
       // Ride offer form uses its own OpenStreetMap modal for both fields.
       // Leave Google Map links and the outside GPS button on other forms only.
-      if (document.getElementById('unihopFreeMapDialog') &&
-          (fieldName === 'Origin' || fieldName === 'Destination')) continue;
+      if ((document.getElementById('unihopFreeMapDialog') &&
+          (fieldName === 'Origin' || fieldName === 'Destination')) ||
+          (document.getElementById('rideRequestMapDialog') &&
+          (fieldName === 'origin' || fieldName === 'destination'))) continue;
       const wrapper = document.createElement('div');
       wrapper.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;';
       const link = document.createElement('a');

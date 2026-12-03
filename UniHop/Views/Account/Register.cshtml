@@ -45,21 +45,12 @@
                 <div class="form-group"><label for="regConfirm">Confirm password *</label><div class="password-row"><input id="regConfirm" type="password" name="confirmPassword" minlength="8" maxlength="64" required autocomplete="new-password" /><button type="button" class="password-toggle" data-toggle-password="regConfirm">Show</button></div></div>
             </div>
             <div id="passwordRules" class="validation-hints" aria-live="polite">Password must contain 8–64 characters, uppercase &amp; lowercase letters, a number and a symbol.</div>
-            <div class="form-row">
-                <div class="form-group"><label for="regSecurityQuestion">Security question *</label><select id="regSecurityQuestion" name="securityQuestion" required>
-                  <option value="">-- Choose a question --</option>
-                  <option>What was the name of your first school?</option>
-                  <option>What is the name of a childhood friend?</option>
-                  <option>What is the name of the street where you grew up?</option>
-                  <option>What was the name of your first pet?</option>
-                </select></div>
-                <div class="form-group"><label for="regSecurityAnswer">Security answer *</label><input id="regSecurityAnswer" name="securityAnswer" type="password" minlength="6" maxlength="100" required autocomplete="off" /><small class="input-help">Required for Forgot Password. Avoid answers that others can easily guess.</small></div>
-            </div>
             <div class="form-group student-id-upload"><label for="regStudentCard">Student ID picture * (JPG, PNG, WebP)</label>
                 <input id="regStudentCard" name="studentIdPicture" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required aria-describedby="cardHelp" />
                 <small id="cardHelp" class="input-help">Upload a clear picture of your university student card. Max 5MB. Only you and Admin can view it.</small>
                 <img id="studentIdPreview" class="student-id-preview" hidden alt="Preview of the selected student ID card image" />
             </div>
+            <div class="form-group"><label for="offerLetter">Student Offer Letter * (PDF, JPG, PNG)</label><input id="offerLetter" name="offerLetter" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required /><small class="input-help">University offer letter required for both Passenger and Driver. Maximum 5MB; stored privately.</small></div>
             <section id="driverDetails" class="driver-registration" aria-labelledby="driverHeading" hidden>
               <div class="driver-registration-title"><span class="eyebrow blue">DRIVER APPLICATION</span><h3 id="driverHeading">Driving licence &amp; vehicle details</h3><p>For Driver applicants only. Admin will review your licence, vehicle and documents before your account is approved.</p></div>
               <div class="form-row">

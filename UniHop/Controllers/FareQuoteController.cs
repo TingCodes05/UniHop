@@ -4,7 +4,7 @@ using UniHop.Services;
 
 namespace UniHop.Controllers;
 
-[Authorize(Roles="Driver,Admin")]
+[Authorize(Roles="Passenger,Driver,Admin")]
 [Route("FareQuote")]
 public sealed class FareQuoteController(GoogleRouteFareService service) : Controller
 {

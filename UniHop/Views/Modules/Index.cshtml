@@ -8,7 +8,7 @@
         }
         @if (Model.Slug == "bookings" && role == "Passenger")
         {
-            <a class="btn primary" href="/Home/Explore">+ Find a Ride</a>
+            <a class="btn primary" href="/ride-requests/new">+ Request a Ride</a>
         }
         @if (Model.Slug == "reviews" && role == "Admin")
         {
@@ -49,8 +49,7 @@
 @if(Model.Slug=="bookings"&&role=="Driver")
 {<div class="highlight-bar"><div><strong>Passenger requests and cash payments</strong><span>Accept requests, mark boarding, then confirm cash only after personally receiving it.</span></div><a class="btn subtle" href="/m/payments">View Payment Records</a></div>}
 @if(Model.Slug=="bookings"&&role=="Passenger")
-{<div class="booking-progress" aria-label="Ride booking steps"><span>1 · Find a Ride</span><span>2 · Review details</span><span class="current">3 · My Bookings</span></div>
- <div class="highlight-bar"><div><strong>Your booked campus trips</strong><span>Only your own bookings appear here. Check the driver and plate before boarding; you can withdraw a pending request or review its payment history.</span></div><a class="btn subtle" href="/Home/Explore">Find available seats</a></div>}
+{<div class="highlight-bar"><div><strong>Your accepted ride requests</strong><span>Once a driver accepts your request, it appears here as Confirmed. The Pay for Ride button becomes available after your driver marks you as Boarded.</span></div><a class="btn subtle" href="/ride-requests">My Ride Requests</a></div>}
 <div class="panel padded-table">
  <div class="panel-head"><div><h3>@(Model.Slug=="bookings" && role=="Passenger" ? "My booked trips" : Model.Slug=="payments" && role=="Passenger" ? "My payment records" : Model.Slug=="rewards" && role=="Passenger" ? "Rewards available to redeem" : "All records") <span class="count-dot">@Model.Rows.Count</span></h3><p>Search, filter and sort your @(Model.Slug=="rewards"?"reward catalogue":"module records")</p></div>
  <div class="table-tools"><input id="tableSearch" type="search" placeholder="Search records..." class="table-search" aria-label="Search records" />
@@ -85,14 +84,16 @@
  @foreach(var cell in row.Cells){<td><span class="cell-text">@cell</span></td>}
  <td><div class="row-actions">
  <a class="link-action" href="/m/@Model.Slug/view/@row.Id">@(Model.Slug=="bookings"?"Trip Details":"View")</a>
- @if(row.AllowEdit && Model.CanManage){<a class="link-action" href="/m/@Model.Slug/edit/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Change Seats":"Edit")</a>}
- @if(row.AllowDelete && Model.CanManage){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void / Delete":"Delete")</a>}
+ @if(row.AllowEdit && Model.CanManage && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action" href="/m/@Model.Slug/edit/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Change Seats":"Edit")</a>}
+ @if(row.AllowDelete && Model.CanManage && !(role=="Admin" && (Model.Slug=="vehicles" || Model.Slug=="reviews")) && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void Payment":Model.Slug=="users"?"Block User":Model.Slug=="rewards"?"Deactivate":Model.Slug=="lostfound"?"Close Record":"Change Status")</a>}
  @if(Model.Slug=="bookings"&&role=="Passenger"&&row.CanRecordPayment) {<a class="link-action" href="/m/payments">Payment History</a>}
  @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Requested")
  {<form class="inline-post" method="post" action="/m/bookings/accept/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit">Accept</button></form>
   <form class="inline-post" method="post" action="/m/bookings/reject/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link danger" type="submit" onclick="return confirm('Decline this passenger request?')">Decline</button></form>}
  @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Confirmed")
  {<form class="inline-post" method="post" action="/m/bookings/board/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit">Mark Boarded</button></form>}
+ @if(Model.Slug=="bookings" && role=="Passenger" && row.Cells.Count>=5 && row.Cells[4]=="Confirmed")
+ {<span class="input-help">Payment available after boarding</span>}
  @if(Model.Slug=="bookings" && role=="Passenger" && row.Cells.Count>=5 && (row.Cells[4]=="Boarded" || row.Cells[4]=="Completed") && !row.CanRecordPayment)
  {<a class="link-action" href="/TripPayment/Checkout/@row.Id">Pay for Ride</a>}
  @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Boarded")
@@ -113,7 +114,7 @@
  }
  </tbody></table></div>
  <div class="table-pager" id="tablePager"><span id="tableSummary">@Model.Rows.Count total record(s)</span><div class="pager-actions"><button id="pagePrevious" type="button">Previous</button><span id="pageIndicator">Page 1</span><button id="pageNext" type="button">Next</button></div></div>
- @if(!Model.Rows.Any()){<div class="empty-state">@if(Model.Slug=="bookings"&&role=="Passenger"){<span>You have no bookings yet. <a class="text-link" href="/Home/Explore">Find a Ride</a> to book your first seat.</span>}else{<span>No records yet. @(Model.CanCreate?"Create the first record to get started.":"Check again later.")</span>}</div>}
+ @if(!Model.Rows.Any()){<div class="empty-state">@if(Model.Slug=="bookings"&&role=="Passenger"){<span>You have no accepted trips yet. <a class="text-link" href="/ride-requests/new">Request a Ride</a> to get started.</span>}else{<span>No records yet. @(Model.CanCreate?"Create the first record to get started.":"Check again later.")</span>}</div>}
  <div id="filterEmpty" class="empty-state" hidden>No matching records. Try another search or clear the filters.</div>
  </div>
 @if(Model.Slug=="payments"){<div class="demo-note"><b>Payment record notice:</b> payment statuses are recorded locally; no live banking gateway or real money transfer is connected.</div>}

@@ -5,8 +5,8 @@
     bool isDriver = role == "Driver";
     bool isAdmin = role == "Admin";
     string title = isDriver ? "Driver overview" : isAdmin ? "Operations overview" : "My journeys";
-    string mainLink = isDriver ? "/m/rides/create" : isAdmin ? "/Account/DriverApprovals" : "/Home/Explore";
-    string mainText = isDriver ? "Offer a ride" : isAdmin ? "Review applications" : "Find a ride";
+    string mainLink = isDriver ? "/m/rides/create" : isAdmin ? "/Account/DriverApprovals" : "/ride-requests/new";
+    string mainText = isDriver ? "Offer a ride" : isAdmin ? "Review applications" : "Request a ride";
 }
 <main class="uh-dashboard uh-v3-workspace">
     <header class="uh-dashboard-head">
@@ -32,7 +32,7 @@
     <div class="v3-operations-hero">
   <div class="v3-operations-intro">
     <h2>@(isDriver ? "Ready for your next pickup?" : isAdmin ? "Keep every ride on track." : "Your next ride starts here.")</h2>
-    <p>@(isDriver ? "See booking requests, manage upcoming departures and track earned fares." : isAdmin ? "Review important requests, monitor journeys and keep operations moving." : "Browse verified campus journeys, compare prices and reserve your seat.")</p>
+    <p>@(isDriver ? "See booking requests, manage upcoming departures and track earned fares." : isAdmin ? "Review important requests, monitor journeys and keep operations moving." : "Request a campus journey and let an available driver accept it.")</p>
     <a href="@mainLink" class="v3-hero-link">@mainText <span aria-hidden="true">↗</span></a>
   </div>
   <section class="uh-overview" aria-label="Key statistics">
@@ -44,10 +44,10 @@
   </div>
   <div class="uh-main-grid">
         <section class="uh-block" aria-labelledby="journey-heading">
-            <div class="uh-block-header"><div><h2 id="journey-heading">@(isDriver ? "My upcoming rides" : "Scheduled campus rides")</h2><small>@(isDriver ? "Your next departures" : "Routes currently available")</small></div><a class="uh-link" href="@(isDriver || isAdmin ? "/m/rides" : "/Home/Explore")">View rides →</a></div>
+            <div class="uh-block-header"><div><h2 id="journey-heading">@(isDriver ? "My upcoming rides" : "Scheduled campus rides")</h2><small>@(isDriver ? "Your next departures" : "Routes currently available")</small></div><a class="uh-link" href="@(isDriver || isAdmin ? "/m/rides" : "/ride-requests")">View rides →</a></div>
             @if(Model == null || !Model.Any())
             {
-                <div class="uh-no-rides"><strong>@(isDriver ? "No upcoming offers" : "No scheduled rides right now")</strong><p>@(isDriver ? "Offer a ride when you are planning your next campus journey." : "Search again later or browse the latest available trips.")</p><a class="uh-link" href="@mainLink">@mainText →</a></div>
+                <div class="uh-no-rides"><strong>@(isDriver ? "No upcoming offers" : "No scheduled rides right now")</strong><p>@(isDriver ? "Offer a ride when you are planning your next campus journey." : "Create a ride request and an available driver can accept it.")</p><a class="uh-link" href="@mainLink">@mainText →</a></div>
             }
             else
             {
@@ -78,7 +78,7 @@
             }
             else
             {
-                <a class="uh-task-link" href="/Home/Explore"><span><strong>Find a ride</strong><small>Compare routes and available seats</small></span><i aria-hidden="true">→</i></a>
+                <a class="uh-task-link" href="/ride-requests/new"><span><strong>Request a ride</strong><small>Choose your pickup, destination and time</small></span><i aria-hidden="true">→</i></a>
                 <a class="uh-task-link" href="/m/bookings"><span><strong>My bookings</strong><small>Track driver acceptance and trip status</small></span><i aria-hidden="true">→</i></a>
                 <a class="uh-task-link" href="/m/payments"><span><strong>Payment history</strong><small>See receipts and payment records</small></span><i aria-hidden="true">→</i></a>
                 <a class="uh-task-link" href="/Features/Safety"><span><strong>SOS & trip sharing</strong><small>Generate a private link so trusted people can track your ride</small></span><i aria-hidden="true">→</i></a>

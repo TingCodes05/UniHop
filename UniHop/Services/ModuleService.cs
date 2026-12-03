@@ -377,7 +377,11 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             "vehicles" => db.Vehicles.Any(x=>x.Id==id && x.OwnerId==uid),
             "rides" => db.RideOffers.Any(x=>x.Id==id && x.DriverId==uid),
             "bookings" => role=="Passenger" ? db.Bookings.Any(x=>x.Id==id && x.PassengerId==uid) : !editing && db.Bookings.Any(x=>x.Id==id&&db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==uid)),
-            "payments" => db.Payments.Any(x=>x.Id==id&&db.Bookings.Any(b=>b.Id==x.BookingId&&b.PassengerId==uid)),
+            "payments" => db.Payments.Any(x => x.Id == id && db.Bookings.Any(b =>
+                b.Id == x.BookingId &&
+                ((role == "Passenger" && b.PassengerId == uid) ||
+                 (role == "Driver" && !editing && db.RideOffers.Any(r =>
+                     r.Id == b.RideOfferId && r.DriverId == uid))))),
             "reviews" => db.Reviews.Any(x => x.Id == id &&
                 (editing ? x.ReviewerId == uid :
                     db.Bookings.Any(b => b.Id == x.BookingId &&

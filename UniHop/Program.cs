@@ -33,6 +33,7 @@ builder.Services.AddScoped<PointsExpiryService>();
 builder.Services.AddScoped<PointsExpiryFilter>();
 
 builder.Services.AddScoped<StudentIdImageStore>();
+builder.Services.AddScoped<OfferLetterStore>();
 builder.Services.AddScoped<LostFoundImageStore>();
 builder.Services.AddScoped<LostFoundService>();
 builder.Services.AddScoped<DriverDocumentStore>();
@@ -98,6 +99,11 @@ using (var scope = app.Services.CreateScope())
     PasswordRecoverySchemaUpgrade.Apply(db);
     DriverVerificationSchemaUpgrade.Apply(db);
     LostFoundSchemaUpgrade.Apply(db);
+    TeacherRequirementsSchemaUpgrade.Apply(db);
+    // Deactivate accounts only after five full years without recorded activity.
+    var inactivityCutoff=DateTime.UtcNow.AddYears(-5);
+    foreach(var account in db.Users.Where(u=>u.Status=="Active" && (u.LastActivityAt??u.JoinedAt)<inactivityCutoff).ToList())account.Status="Deactivated";
+    db.SaveChanges();
     DemoSeeder.Seed(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>());
 }
 if (!app.Environment.IsDevelopment())

@@ -59,7 +59,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     [HttpPost] [AllowAnonymous] [ValidateAntiForgeryToken]
     public async Task<IActionResult> Register(string fullName,string email,string password,string confirmPassword,
         string role,string? studentId,string? phone,string? referralCode,IFormFile? studentIdPicture,
-        string? securityQuestion,string? securityAnswer,
         string? vehicleMake,string? vehicleModel,string? plateNumber,string? vehicleColour,int passengerCapacity,
         DateTime? insuranceExpiry,DateTime? roadTaxExpiry,string? licenceNumber,DateTime? licenceExpiry,
         IFormFile? vehiclePhoto,IFormFile? drivingLicencePhoto,IFormFile? insuranceDocument,IFormFile? roadTaxDocument)
@@ -107,10 +106,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         if(password!=confirmPassword)
         {
             RememberInput("Password and confirm password do not match.");return View();
-        }
-        if(!IsValidSecurityQuestion(securityQuestion) || string.IsNullOrWhiteSpace(securityAnswer) || securityAnswer.Trim().Length is < 6 or > 100)
-        {
-            RememberInput("Choose a security question and enter an answer of 6–100 characters.");return View();
         }
         if(await db.Users.AnyAsync(x=>x.Email==email))
         {
@@ -189,9 +184,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             await using var transaction=await db.Database.BeginTransactionAsync();
             db.Users.Add(user);
             await db.SaveChangesAsync();
-            var recovery = new PasswordRecovery { UserId = user.Id, Question = securityQuestion! };
-            recovery.AnswerHash = recoveryHasher.HashPassword(recovery, NormalizeAnswer(securityAnswer!));
-            db.PasswordRecoveries.Add(recovery);
 
             db.StudentIdDocuments.Add(new StudentIdDocument
             {
@@ -636,9 +628,19 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         return RedirectToAction(nameof(Profile));
     }
 
-    // Student-ID-only reset is deliberately restricted to unique, explicitly seeded
-    // @unihop.test test accounts in the Development environment. Student ID alone
-    // must never authorize password changes for real users.
+    // Student-ID-only password reset is enabled for an explicitly named classroom
+    // test account, from loopback in Development ONLY. Never enable this for remote
+    // or production use: a Student ID is publicly guessable, not proof of identity.
+    private bool IsLocalClassroomDemo(string id)
+    {
+        var remoteIp = HttpContext.Connection.RemoteIpAddress;
+        var host = Request.Host.Host;
+        return environment.IsDevelopment()
+            && (host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || host == "127.0.0.1" || host == "::1")
+            && remoteIp != null && System.Net.IPAddress.IsLoopback(remoteIp)
+            && id == "25SMD14251";
+    }
     [AllowAnonymous] [HttpGet]
     public IActionResult ForgotPassword()
     {
@@ -673,8 +675,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         var user = matches[0];
         var recovery = await db.PasswordRecoveries.FindAsync(user.Id);
 
-        if (environment.IsDevelopment() &&
-            user.Email.EndsWith("@unihop.test", StringComparison.OrdinalIgnoreCase))
+        if (IsLocalClassroomDemo(id))
         {
             if (recovery == null)
             {
@@ -688,84 +689,32 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             return RedirectToAction(nameof(ResetPasswordReady), new { studentId = id, token = demoToken });
         }
 
-        // Real accounts still require proof of ownership. A database ID match is not
-        // sufficient authentication; retain the security-question verification.
-        if (recovery == null)
-        {
-            ViewBag.Error = "Account recovery is not available for this Student ID.";
-            return View();
-        }
-        return RedirectToAction(nameof(VerifySecurityQuestion), new { studentId = id });
-    }
-
-    [AllowAnonymous] [HttpGet] [EnableRateLimiting("password-recovery")]
-    public async Task<IActionResult> VerifySecurityQuestion(string? studentId)
-    {
-        string id = StudentRegistrationRules.NormalizeStudentId(studentId);
-        var user = await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.StudentId == id && u.Status == "Active");
-        var recovery = user == null ? null : await db.PasswordRecoveries.FindAsync(user.Id);
-        if (recovery == null) return RedirectToAction(nameof(ForgotPassword));
-        ViewBag.StudentId = id;
-        ViewBag.Question = recovery.Question;
+        // Do not permit a public Student ID alone to reset a non-demo account.
+        // The Forgot Password page contains only the Student ID field.
+        ViewBag.Error = "Account recovery is not available for this Student ID.";
         return View();
     }
 
-    [AllowAnonymous] [HttpPost] [ValidateAntiForgeryToken] [EnableRateLimiting("password-recovery")]
-    public async Task<IActionResult> VerifySecurityQuestion(string? studentId, string? answer)
-    {
-        string id = StudentRegistrationRules.NormalizeStudentId(studentId);
-        var user = await db.Users.FirstOrDefaultAsync(u => u.StudentId == id && u.Status == "Active");
-        var recovery = user == null ? null : await db.PasswordRecoveries.FindAsync(user.Id);
-        ViewBag.StudentId = id;
-        if (recovery == null) { ViewBag.Error = "Unable to verify the provided details."; return View(); }
-        ViewBag.Question = recovery.Question;
-        var now = DateTime.UtcNow;
-        if (recovery.LockedUntilUtc > now)
-        {
-            ViewBag.Error = "Too many attempts. Try again later.";
-            return View();
-        }
-        if (recovery.LockedUntilUtc <= now)
-        {
-            recovery.LockedUntilUtc = null;
-            recovery.FailedAttempts = 0;
-        }
-        // Never return a token unless the stored password-hashed answer is correct.
-        if (string.IsNullOrWhiteSpace(answer) || recoveryHasher.VerifyHashedPassword(recovery, recovery.AnswerHash,
-                NormalizeAnswer(answer)) == PasswordVerificationResult.Failed)
-        {
-            recovery.FailedAttempts++;
-            if (recovery.FailedAttempts >= 5)
-            {
-                recovery.LockedUntilUtc = now.AddMinutes(15);
-                recovery.FailedAttempts = 0;
-            }
-            await db.SaveChangesAsync();
-            ViewBag.Error = "The security answer is incorrect or the account is temporarily locked.";
-            return View();
-        }
-        recovery.FailedAttempts = 0;
-        recovery.LockedUntilUtc = null;
-        string token = NewToken();
-        recovery.ResetTokenHash = TokenHash(token);
-        recovery.ResetExpiresUtc = now.AddMinutes(10);
-        await db.SaveChangesAsync();
-        return RedirectToAction(nameof(ResetPassword), new { studentId = id, token });
-    }
+    // Legacy security-question URLs are no longer part of the student-ID demo flow.
+    // A Student ID by itself cannot authenticate a real account.
+    [AllowAnonymous] [HttpGet] public IActionResult VerifySecurityQuestion(string? studentId)
+        => RedirectToAction(nameof(ForgotPassword));
 
-    // Intermediate confirmation page for the local demo flow. The existing
-    // reset token must remain valid; this page grants no new permission.
+    [AllowAnonymous] [HttpPost] [ValidateAntiForgeryToken]
+    public IActionResult VerifySecurityQuestion(string? studentId, string? answer)
+        => RedirectToAction(nameof(ForgotPassword));
+
     [AllowAnonymous] [HttpGet] [EnableRateLimiting("password-recovery")]
     public async Task<IActionResult> ResetPasswordReady(string? studentId, string? token)
     {
-        if (!environment.IsDevelopment() || !await IsValidResetToken(studentId, token))
+        var id = StudentRegistrationRules.NormalizeStudentId(studentId);
+        if (!IsLocalClassroomDemo(id) || !await IsValidResetToken(studentId, token))
         {
             TempData["RecoveryError"] = "This reset link is invalid or expired. Start again.";
             return RedirectToAction(nameof(ForgotPassword));
         }
-        var id = StudentRegistrationRules.NormalizeStudentId(studentId);
         var matches = await db.Users.AsNoTracking().Where(u => u.StudentId == id && u.Status == "Active").Take(2).ToListAsync();
-        if (matches.Count != 1 || !matches[0].Email.EndsWith("@unihop.test", StringComparison.OrdinalIgnoreCase))
+        if (matches.Count != 1)
             return RedirectToAction(nameof(ForgotPassword));
         ViewBag.StudentId = id;
         ViewBag.Token = token;

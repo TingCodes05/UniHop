@@ -11,16 +11,16 @@
     var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
 }
 <div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawal requests and bank destination.</p></div></div>
-<div class="alert warning">This is a <b>recorded earnings ledger</b>, NOT a real-money wallet. The balances below are computed from locally marked Paid and Completed bookings. Cash received directly is not money held by UniHop. Withdrawal requests are tracked locally; your administrator can record manual payouts. This is not a real-money balance or automated bank transfer.</div>
+<div class="alert warning">This is a <b>recorded earnings ledger</b>, NOT a real-money wallet. The totals below are computed from locally confirmed Paid bookings. Cash received directly is not money held by UniHop. Withdrawal requests are tracked locally; your administrator can record manual payouts. This is not a real-money balance or automated bank transfer.</div>
 <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:18px 0">
 <div class="panel" style="padding:20px"><div class="muted">Recorded driver share (90%)</div><h2>RM @total.ToString("0.00")</h2></div>
 <div class="panel" style="padding:20px"><div class="muted">Cash received / locally confirmed</div><h2>RM @cash.ToString("0.00")</h2></div>
 <div class="panel" style="padding:20px"><div class="muted">Electronic payments marked Paid</div><h2>RM @electronic.ToString("0.00")</h2></div>
 </div>
-<div class="panel form-panel"><h2>My earnings ledger</h2><p>Only your own completed bookings with Paid payment records are listed. These entries do not establish actual bank settlement.</p>
+<div class="panel form-panel"><h2>My earnings ledger</h2><p>Only your own bookings with confirmed Paid payment records are listed. Withdrawable electronic earnings still require completed trips. These entries do not establish actual bank settlement.</p>
 <div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Driver 90%</th></tr></thead><tbody>
 @foreach(var row in rows){<tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>@row.Method</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td></tr>}
-@if(rows.Count==0){<tr><td colspan="6">No paid and completed bookings yet.</td></tr>}
+@if(rows.Count==0){<tr><td colspan="6">No confirmed paid bookings yet.</td></tr>}
 </tbody></table></div>
 </div>
 <div class="panel form-panel">
@@ -48,6 +48,13 @@
 
 </div>
 
+<div class="form-group">
+ <label for="qrImage">My DuitNow QR image (PNG, JPG, WebP, maximum 3MB)</label>
+ <input id="qrImage" name="qrImage" type="file" accept="image/png,image/jpeg,image/webp" />
+ <p class="muted">Upload your actual bank's receive-payment QR. UniHop does not generate a bank-payment QR or verify bank transfers automatically.</p>
+ @if(!string.IsNullOrWhiteSpace(Model.QrFile))
+ {<img src="/DriverPayout/MyQr" alt="Your saved DuitNow QR" style="max-width:200px;height:auto;border-radius:10px" />}
+</div>
 <div class="form-actions"><button class="btn primary" type="submit">Save Bank Payout Details</button></div>
 </form></div>
 

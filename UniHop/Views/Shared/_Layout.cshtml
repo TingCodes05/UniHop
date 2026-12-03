@@ -22,6 +22,7 @@
   <link rel="stylesheet" href="~/css/unihop-workspace-campus-background.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-top-navigation.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/unihop-v7-upgrade.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/unihop-dark-contrast-fix.css" asp-append-version="true" />
 </head>
 <body class="@(signedIn ? "app-layout" : "guest-layout")">
 @if(signedIn)
@@ -36,7 +37,7 @@
         @if(role=="Passenger")
         {
           <a class="@(path=="/"||path.Equals("/Home/Index", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/">Overview</a>
-          <a class="@(path.StartsWith("/Home/Explore", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Home/Explore">Find a Ride</a>
+          <a class="@(path.StartsWith("/ride-requests", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-requests">Ride Requests</a>
           <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">My Bookings</a>
           <details class="unihop-nav-group"><summary>Payments & Rewards</summary><div class="unihop-nav-menu">
           <a class="@(path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/payments">My Payment History</a>
@@ -58,10 +59,12 @@
           <a class="@(path=="/"||path.Equals("/Home/Index", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/">Overview</a>
           <details class="unihop-nav-group"><summary>My Rides</summary><div class="unihop-nav-menu">
           <a class="@(path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/vehicles">My Vehicles</a>
+          <a class="@(path.StartsWith("/ride-requests", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-requests">Passenger Requests</a>
           <a class="@(path.StartsWith("/m/rides", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rides">My Ride Offers</a>
           <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">Passenger Bookings</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Finance</summary><div class="unihop-nav-menu">
+          <a class="@(path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/payments">Payment Confirmations</a>
           <a class="@(path.StartsWith("/DriverPayout", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/DriverPayout">Driver Wallet</a>
           <a class="@(path.StartsWith("/DriverEarnings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/DriverEarnings">Driver Earnings</a>
           </div></details>
@@ -82,7 +85,7 @@
           </div></details>
           <details class="unihop-nav-group"><summary>Rides</summary><div class="unihop-nav-menu">
           <a class="@(path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/vehicles">Vehicle Management</a>
-          <a class="@(path.StartsWith("/m/rides", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rides">Ride Offer Management</a>
+          <a class="@(path.StartsWith("/m/rides", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rides">Ride Management</a>
           <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">Booking Management</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Finance</summary><div class="unihop-nav-menu">

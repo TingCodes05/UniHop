@@ -5,6 +5,8 @@ namespace UniHop.Data;
 public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
 {
     public DbSet<AppUser> Users => Set<AppUser>();
+    public DbSet<PassengerRideRequest> PassengerRideRequests => Set<PassengerRideRequest>();
+    public DbSet<OfferLetterDocument> OfferLetterDocuments => Set<OfferLetterDocument>();
     public DbSet<PasswordRecovery> PasswordRecoveries => Set<PasswordRecovery>();
     public DbSet<StudentIdDocument> StudentIdDocuments => Set<StudentIdDocument>();
     public DbSet<Vehicle> Vehicles => Set<Vehicle>();
@@ -27,6 +29,10 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<AppUser>().HasIndex(x=>x.Email).IsUnique();
+        b.Entity<PassengerRideRequest>().HasIndex(x=>new {x.Status,x.Departure});
+        b.Entity<PassengerRideRequest>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.PassengerId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<OfferLetterDocument>().HasIndex(x=>x.UserId).IsUnique();
+        b.Entity<OfferLetterDocument>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<AppUser>().HasIndex(x=>x.ReferralCode).IsUnique();
         b.Entity<StudentIdDocument>().HasIndex(x=>x.UserId).IsUnique();
         b.Entity<StudentIdDocument>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.UserId).OnDelete(DeleteBehavior.Restrict);
