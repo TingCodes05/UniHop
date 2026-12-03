@@ -20,6 +20,9 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
     public DbSet<SosDemoRecord> SosRecords => Set<SosDemoRecord>();
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<PointsEntry> PointsLedger => Set<PointsEntry>();
+    public DbSet<LostFoundClaim> LostFoundClaims => Set<LostFoundClaim>();
+    public DbSet<LostFoundHandover> LostFoundHandovers => Set<LostFoundHandover>();
+    public DbSet<LostFoundActivity> LostFoundActivities => Set<LostFoundActivity>();
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<AppUser>().HasIndex(x=>x.Email).IsUnique();
@@ -44,6 +47,23 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
         b.Entity<TripReview>().HasOne<Booking>().WithMany().HasForeignKey(x=>x.BookingId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<TripReview>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.ReviewerId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<LostFoundReport>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.ReporterId).OnDelete(DeleteBehavior.Restrict);
+        // Lost & Found Claim relationships
+        b.Entity<LostFoundClaim>().HasOne<LostFoundReport>().WithMany().HasForeignKey(x => x.ReportId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundClaim>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.ClaimantId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundClaim>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.ReviewedById).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundClaim>().HasIndex(x => new { x.ReportId, x.Status });
+        b.Entity<LostFoundClaim>().HasIndex(x => new { x.ClaimantId, x.CreatedAt });
+        // Lost & Found Handover relationships
+        b.Entity<LostFoundHandover>().HasOne<LostFoundReport>().WithMany().HasForeignKey(x => x.ReportId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundHandover>().HasOne<LostFoundClaim>().WithMany().HasForeignKey(x => x.ClaimId).OnDelete(DeleteBehavior.Restrict);
+        // One claim can have at most one handover record.
+        b.Entity<LostFoundHandover>().HasIndex(x => x.ClaimId).IsUnique();
+        b.Entity<LostFoundHandover>().HasIndex(x => new { x.ReportId, x.Status });
+        // Lost & Found Activity relationships
+        b.Entity<LostFoundActivity>().HasOne<LostFoundReport>().WithMany().HasForeignKey(x => x.ReportId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundActivity>().HasOne<LostFoundClaim>().WithMany().HasForeignKey(x => x.ClaimId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundActivity>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundActivity>().HasIndex(x => new { x.ReportId, x.CreatedAt });
         b.Entity<RewardRedemption>().HasOne<Reward>().WithMany().HasForeignKey(x=>x.RewardId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<RewardRedemption>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Referral>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.ReferrerId).OnDelete(DeleteBehavior.Restrict);

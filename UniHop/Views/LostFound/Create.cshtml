@@ -1,0 +1,478 @@
+@model UniHop.Models.LostFoundReportFormVm
+
+@{
+    ViewData["Title"] = "Create Lost & Found Report";
+
+    var categories = new[]
+    {
+        "Electronics",
+        "Clothing",
+        "Bags",
+        "Books",
+        "Accessories",
+        "Documents",
+        "Keys",
+        "Other"
+    };
+}
+
+<div class="lf-create-page">
+    <style>
+        .lf-create-page {
+            --lf-pink: #b75b82;
+            --lf-pink-dark: #a45374;
+            --lf-pink-light: #fff0f5;
+            --lf-border: #f1dee5;
+            --lf-text: #513e48;
+            --lf-muted: #8d7782;
+            color: var(--lf-text);
+            padding: 8px 4px 35px;
+        }
+
+        .lf-create-page * {
+            box-sizing: border-box;
+        }
+
+        .lf-create-back {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            color: #a45374;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            margin-bottom: 17px;
+        }
+
+        .lf-create-back:hover {
+            color: #b75b82;
+            text-decoration: underline;
+        }
+
+        .lf-create-heading {
+            margin-bottom: 22px;
+        }
+
+        .lf-create-heading h1 {
+            color: #573b4b;
+            font-size: 27px;
+            font-weight: 800;
+            margin: 0 0 7px;
+        }
+
+        .lf-create-heading p {
+            color: var(--lf-muted);
+            font-size: 13px;
+            margin: 0;
+            line-height: 1.6;
+        }
+
+        .lf-create-card {
+            background: #fff;
+            border: 1px solid var(--lf-border);
+            border-radius: 17px;
+            box-shadow: 0 8px 24px rgba(130, 67, 97, .055);
+            overflow: hidden;
+        }
+
+        .lf-create-card-header {
+            padding: 19px 23px;
+            background: linear-gradient(100deg, #fff5f8, #fffafd);
+            border-bottom: 1px solid var(--lf-border);
+        }
+
+        .lf-create-card-header h2 {
+            color: #573b4b;
+            font-size: 16px;
+            font-weight: 800;
+            margin: 0 0 5px;
+        }
+
+        .lf-create-card-header p {
+            color: var(--lf-muted);
+            font-size: 11px;
+            margin: 0;
+        }
+
+        .lf-create-card-body {
+            padding: 24px;
+        }
+
+        .lf-form-grid {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 19px;
+        }
+
+        .lf-form-group {
+            min-width: 0;
+        }
+
+        .lf-form-full {
+            grid-column: 1 / -1;
+        }
+
+        .lf-form-label {
+            display: block;
+            color: #725466;
+            font-size: 12px;
+            font-weight: 800;
+            margin-bottom: 8px;
+        }
+
+        .lf-required {
+            color: #c45e83;
+        }
+
+        .lf-form-control {
+            display: block;
+            width: 100%;
+            min-height: 44px;
+            padding: 10px 13px;
+            border: 1px solid #ebd6e0;
+            border-radius: 10px;
+            background: #fff;
+            color: #513e48;
+            font-family: inherit;
+            font-size: 13px;
+            outline: none;
+            transition: .18s ease;
+        }
+
+        .lf-form-control::placeholder {
+            color: #b5a2ac;
+        }
+
+        .lf-form-control:focus {
+            border-color: #d782a1;
+            box-shadow: 0 0 0 3px rgba(215, 130, 161, .12);
+        }
+
+        .lf-form-control:disabled {
+            background: #faf6f8;
+        }
+
+        textarea.lf-form-control {
+            min-height: 125px;
+            resize: vertical;
+            line-height: 1.6;
+        }
+
+        input[type="file"].lf-form-control {
+            padding: 8px;
+            background: #fffafd;
+        }
+
+        input[type="file"].lf-form-control::file-selector-button {
+            border: 0;
+            border-radius: 7px;
+            background: #fff0f5;
+            color: #a45374;
+            padding: 8px 12px;
+            margin-right: 10px;
+            font-size: 11px;
+            font-weight: 800;
+            cursor: pointer;
+        }
+
+        .lf-form-help {
+            display: block;
+            color: #9b8490;
+            font-size: 11px;
+            line-height: 1.6;
+            margin-top: 7px;
+        }
+
+        .lf-validation {
+            display: block;
+            color: #bd4e69;
+            font-size: 11px;
+            margin-top: 6px;
+        }
+
+        .lf-validation-summary {
+            background: #fff0f3;
+            border: 1px solid #f2d0da;
+            border-radius: 10px;
+            color: #a33e5a;
+            padding: 13px 16px;
+            margin-bottom: 20px;
+            font-size: 12px;
+        }
+
+        .lf-validation-summary:empty {
+            display: none;
+        }
+
+        .lf-validation-summary ul {
+            margin: 5px 0 0;
+            padding-left: 19px;
+        }
+
+        .lf-form-footer {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 24px;
+            padding-top: 20px;
+            border-top: 1px solid #f2e4e9;
+        }
+
+        .lf-btn {
+            display: inline-flex;
+            justify-content: center;
+            align-items: center;
+            gap: 7px;
+            min-height: 42px;
+            padding: 10px 17px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 800;
+            text-decoration: none;
+            cursor: pointer;
+            border: 1px solid transparent;
+            transition: .18s ease;
+        }
+
+        .lf-btn-primary {
+            background: linear-gradient(125deg, #cd6c94, #b75b82);
+            border-color: #b75b82;
+            color: #fff !important;
+            box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
+        }
+
+        .lf-btn-primary:hover {
+            filter: brightness(.97);
+            color: #fff !important;
+            transform: translateY(-1px);
+        }
+
+        .lf-btn-secondary {
+            background: #fff0f5;
+            border-color: #f0d7e2;
+            color: #a45374 !important;
+        }
+
+        .lf-btn-secondary:hover {
+            background: #fae5ed;
+            color: #a45374 !important;
+        }
+
+        .lf-photo-note {
+            display: flex;
+            align-items: flex-start;
+            gap: 11px;
+            padding: 13px 15px;
+            margin-top: 10px;
+            background: #fff5f8;
+            border: 1px solid #f2dce5;
+            border-radius: 10px;
+        }
+
+        .lf-photo-note-icon {
+            color: #b96186;
+            font-size: 18px;
+            line-height: 1.3;
+        }
+
+        .lf-photo-note-text {
+            color: #896a7b;
+            font-size: 11px;
+            line-height: 1.65;
+        }
+
+        .lf-photo-note-text strong {
+            display: block;
+            color: #795166;
+            margin-bottom: 2px;
+        }
+
+        @@media(max-width: 650px) {
+            .lf-create-page {
+                padding-left: 0;
+                padding-right: 0;
+            }
+
+            .lf-create-heading h1 {
+                font-size: 22px;
+            }
+
+            .lf-create-card-body {
+                padding: 17px;
+            }
+
+            .lf-create-card-header {
+                padding: 16px 17px;
+            }
+
+            .lf-form-grid {
+                grid-template-columns: 1fr;
+                gap: 16px;
+            }
+
+            .lf-form-full {
+                grid-column: auto;
+            }
+
+            .lf-form-footer {
+                flex-direction: column;
+                align-items: stretch;
+            }
+
+            .lf-form-footer .lf-btn {
+                width: 100%;
+            }
+        }
+    </style>
+
+    <a asp-action="Index" class="lf-create-back">
+        ← Back to Lost &amp; Found
+    </a>
+
+    <div class="lf-create-heading">
+        <h1>Create Lost &amp; Found Report</h1>
+        <p>
+            Submit a report to help reunite lost belongings with their owners.
+            Please provide accurate information to make identification easier.
+        </p>
+    </div>
+
+    <div class="lf-create-card">
+        <div class="lf-create-card-header">
+            <h2>Report Information</h2>
+            <p>Complete the details below to publish your report</p>
+        </div>
+
+        <div class="lf-create-card-body">
+            <form asp-action="Create"
+                  method="post"
+                  enctype="multipart/form-data">
+
+                @Html.AntiForgeryToken()
+
+                <div asp-validation-summary="ModelOnly"
+                     class="lf-validation-summary"></div>
+
+                <div class="lf-form-grid">
+
+                    <div class="lf-form-group">
+                        <label asp-for="Type" class="lf-form-label">
+                            Report Type <span class="lf-required">*</span>
+                        </label>
+
+                        <select asp-for="Type" class="lf-form-control">
+                            <option value="Lost">I Lost an Item</option>
+                            <option value="Found">I Found an Item</option>
+                        </select>
+
+                        <span asp-validation-for="Type" class="lf-validation"></span>
+                    </div>
+
+                    <div class="lf-form-group">
+                        <label asp-for="Category" class="lf-form-label">
+                            Category <span class="lf-required">*</span>
+                        </label>
+
+                        <select asp-for="Category" class="lf-form-control">
+                            @foreach (var category in categories)
+                            {
+                                <option value="@category">@category</option>
+                            }
+                        </select>
+
+                        <span asp-validation-for="Category" class="lf-validation"></span>
+                    </div>
+
+                    <div class="lf-form-group lf-form-full">
+                        <label asp-for="ItemName" class="lf-form-label">
+                            Item Name <span class="lf-required">*</span>
+                        </label>
+
+                        <input asp-for="ItemName"
+                               class="lf-form-control"
+                               placeholder="e.g. Black wallet, iPhone, student ID card" />
+
+                        <span asp-validation-for="ItemName" class="lf-validation"></span>
+                    </div>
+
+                    <div class="lf-form-group lf-form-full">
+                        <label asp-for="Description" class="lf-form-label">
+                            Description <span class="lf-required">*</span>
+                        </label>
+
+                        <textarea asp-for="Description"
+                                  class="lf-form-control"
+                                  rows="4"
+                                  placeholder="Describe the item's appearance, colour, brand or other identifying details."></textarea>
+
+                        <span asp-validation-for="Description" class="lf-validation"></span>
+
+                        <small class="lf-form-help">
+                            Include distinctive features that can help identify the item.
+                        </small>
+                    </div>
+
+                    <div class="lf-form-group">
+                        <label asp-for="Location" class="lf-form-label">
+                            Location <span class="lf-required">*</span>
+                        </label>
+
+                        <input asp-for="Location"
+                               class="lf-form-control"
+                               placeholder="e.g. Library, Block A, Cafeteria" />
+
+                        <span asp-validation-for="Location" class="lf-validation"></span>
+                    </div>
+
+                    <div class="lf-form-group">
+                        <label asp-for="IncidentDate" class="lf-form-label">
+                            Date Lost / Found <span class="lf-required">*</span>
+                        </label>
+
+                        <input asp-for="IncidentDate"
+                               type="date"
+                               class="lf-form-control" />
+
+                        <span asp-validation-for="IncidentDate" class="lf-validation"></span>
+                    </div>
+
+                    <div class="lf-form-group lf-form-full">
+                        <label asp-for="Image" class="lf-form-label">
+                            Item Photo (Optional)
+                        </label>
+
+                        <input asp-for="Image"
+                               type="file"
+                               class="lf-form-control"
+                               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+
+                        <span asp-validation-for="Image" class="lf-validation"></span>
+
+                        <div class="lf-photo-note">
+                            <div class="lf-photo-note-icon">♡</div>
+                            <div class="lf-photo-note-text">
+                                <strong>Photo Upload Guidelines</strong>
+                                Accepted formats: JPG, JPEG, PNG and WebP.
+                                Maximum file size: 5MB.
+                                Uploading a clear photo can help others identify the item.
+                            </div>
+                        </div>
+                    </div>
+
+                </div>
+
+                <div class="lf-form-footer">
+                    <button type="submit" class="lf-btn lf-btn-primary">
+                        Submit Report
+                    </button>
+
+                    <a asp-action="Index" class="lf-btn lf-btn-secondary">
+                        Cancel
+                    </a>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+}

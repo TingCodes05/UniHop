@@ -136,6 +136,9 @@ public class LostFoundReport
     public DateTime IncidentDate { get; set; } = DateTime.Today;
     public string Status { get; set; } = "Open";
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public string? ImageKey { get; set; }
+    public DateTime? ExpiresAt { get; set; }
+    public DateTime? ClosedAt { get; set; }
 }
 public class SafetyReport
 {
@@ -175,4 +178,50 @@ public class PointsEntry
     public DateTime? ExpiresAt { get; set; }
     public int RemainingPoints { get; set; }
 
+}
+public class LostFoundClaim
+{
+    public int Id { get; set; }
+    public int ReportId { get; set; }
+    public int ClaimantId { get; set; }
+    [Required, StringLength(1000)]
+    public string ClaimDetails { get; set; } = "";
+    [StringLength(1000)]
+    public string? ProofDetails { get; set; }
+    public string Status { get; set; } = "Pending";
+    public int? ReviewedById { get; set; }
+    [StringLength(600)]
+    public string? ReviewNote { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ReviewedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+}
+public class LostFoundHandover
+{
+    public int Id { get; set; }
+    public int ReportId { get; set; }
+    public int ClaimId { get; set; }
+    public DateTime ScheduledAt { get; set; }
+    [Required, StringLength(200)]
+    public string Location { get; set; } = "";
+    [StringLength(600)]
+    public string? Notes { get; set; }
+    public string Status { get; set; } = "Scheduled";
+    public DateTime? ReporterConfirmedAt { get; set; }
+    public DateTime? ClaimantConfirmedAt { get; set; }
+    public DateTime? CompletedAt { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? UpdatedAt { get; set; }
+}
+public class LostFoundActivity
+{
+    public int Id { get; set; }
+    public int ReportId { get; set; }
+    public int? ClaimId { get; set; }
+    public int ActorId { get; set; }
+    [Required, StringLength(100)]
+    public string Action { get; set; } = "";
+    [StringLength(1000)]
+    public string? Details { get; set; }
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

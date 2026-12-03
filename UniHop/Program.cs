@@ -33,6 +33,8 @@ builder.Services.AddScoped<PointsExpiryService>();
 builder.Services.AddScoped<PointsExpiryFilter>();
 
 builder.Services.AddScoped<StudentIdImageStore>();
+builder.Services.AddScoped<LostFoundImageStore>();
+builder.Services.AddScoped<LostFoundService>();
 builder.Services.AddScoped<DriverDocumentStore>();
 builder.Services.AddScoped<DriverApprovalEmailService>();
 builder.Services.AddRateLimiter(options =>
@@ -87,6 +89,7 @@ using (var scope = app.Services.CreateScope())
     PointsExpirySchemaUpgrade.Apply(db);
     StudentIdSchemaUpgrade.Apply(db);
     DriverVerificationSchemaUpgrade.Apply(db);
+    LostFoundSchemaUpgrade.Apply(db);
     DemoSeeder.Seed(db, scope.ServiceProvider.GetRequiredService<IPasswordHasher<AppUser>>());
 }
 if (!app.Environment.IsDevelopment())

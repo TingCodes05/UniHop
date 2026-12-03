@@ -1,0 +1,797 @@
+@model UniHop.Models.LostFoundIndexVm
+
+@{
+    ViewData["Title"] = "Lost & Found";
+
+    string StatusClass(string? status)
+    {
+        return (status ?? "").ToLowerInvariant() switch
+        {
+            "open" => "lf-status-open",
+            "under review" => "lf-status-review",
+            "matched" => "lf-status-matched",
+            "returned" => "lf-status-returned",
+            "closed" => "lf-status-closed",
+            "expired" => "lf-status-expired",
+            _ => "lf-status-default"
+        };
+    }
+
+    string TypeClass(string? type)
+    {
+        return string.Equals(type, "Found", StringComparison.OrdinalIgnoreCase)
+            ? "lf-type-found"
+            : "lf-type-lost";
+    }
+}
+
+<div class="lf-page">
+    <style>
+        .lf-page {
+            --lf-pink: #b75b82;
+            --lf-pink-dark: #a45374;
+            --lf-pink-light: #fff0f5;
+            --lf-border: #f1dee5;
+            --lf-text: #513e48;
+            --lf-muted: #8d7782;
+            color: var(--lf-text);
+            padding: 8px 4px 30px;
+        }
+
+        .lf-page * {
+            box-sizing: border-box;
+        }
+
+        .lf-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 18px;
+            margin-bottom: 24px;
+            flex-wrap: wrap;
+        }
+
+        .lf-heading h1 {
+            margin: 0 0 7px;
+            color: #573b4b;
+            font-size: 28px;
+            font-weight: 800;
+        }
+
+        .lf-heading p {
+            margin: 0;
+            color: var(--lf-muted);
+            font-size: 14px;
+        }
+
+        .lf-header-actions {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 9px;
+        }
+
+        .lf-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            min-height: 42px;
+            padding: 10px 17px;
+            border-radius: 11px;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            cursor: pointer;
+            transition: .18s ease;
+            border: 1px solid transparent;
+        }
+
+        .lf-btn-primary {
+            background: linear-gradient(125deg, #cd6c94, #b75b82);
+            border-color: #b75b82;
+            color: #fff !important;
+            box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
+        }
+
+        .lf-btn-primary:hover {
+            filter: brightness(.97);
+            color: #fff !important;
+            transform: translateY(-1px);
+        }
+
+        .lf-btn-secondary {
+            background: #fff0f5;
+            border-color: #f0d7e2;
+            color: #a45374 !important;
+        }
+
+        .lf-btn-secondary:hover {
+            background: #fae5ed;
+            color: #a45374 !important;
+        }
+
+        .lf-alert {
+            padding: 13px 16px;
+            border-radius: 12px;
+            margin-bottom: 17px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .lf-alert-success {
+            color: #286b4c;
+            background: #edfaf3;
+            border: 1px solid #ccebd9;
+        }
+
+        .lf-alert-error {
+            color: #a33e5a;
+            background: #fff0f3;
+            border: 1px solid #f2d0da;
+        }
+
+        .lf-stats {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 16px;
+            margin-bottom: 23px;
+        }
+
+        .lf-stat {
+            background: #fff;
+            border: 1px solid var(--lf-border);
+            border-radius: 16px;
+            padding: 19px;
+            box-shadow: 0 8px 24px rgba(130, 67, 97, .055);
+        }
+
+        .lf-stat-label {
+            color: var(--lf-muted);
+            font-size: 12px;
+            font-weight: 700;
+            margin-bottom: 9px;
+        }
+
+        .lf-stat-value {
+            color: #573b4b;
+            font-size: 27px;
+            line-height: 1.2;
+            font-weight: 800;
+        }
+
+        .lf-stat-note {
+            color: #b96186;
+            font-size: 11px;
+            margin-top: 7px;
+        }
+
+        .lf-tabs {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 9px;
+            margin-bottom: 18px;
+            border-bottom: 1px solid var(--lf-border);
+            padding-bottom: 13px;
+        }
+
+        .lf-tab {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px 15px;
+            border-radius: 10px;
+            background: #fff;
+            border: 1px solid var(--lf-border);
+            color: #8d6679;
+            font-size: 13px;
+            font-weight: 700;
+            text-decoration: none;
+            transition: .18s ease;
+        }
+
+        .lf-tab:hover {
+            background: #fff0f5;
+            color: #a45374;
+        }
+
+        .lf-tab.active {
+            background: linear-gradient(125deg, #cd6c94, #b75b82);
+            border-color: #b75b82;
+            color: #fff;
+            box-shadow: 0 4px 12px rgba(170, 74, 115, .13);
+        }
+
+        .lf-filter {
+            background: #fff;
+            border: 1px solid var(--lf-border);
+            border-radius: 16px;
+            padding: 19px;
+            margin-bottom: 22px;
+            box-shadow: 0 8px 24px rgba(130, 67, 97, .045);
+        }
+
+        .lf-filter-title {
+            color: #573b4b;
+            font-size: 14px;
+            font-weight: 800;
+            margin-bottom: 14px;
+        }
+
+        .lf-filter-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr 1fr 1fr auto;
+            gap: 11px;
+            align-items: end;
+        }
+
+        .lf-field label {
+            display: block;
+            color: #796170;
+            font-size: 11px;
+            font-weight: 700;
+            margin-bottom: 7px;
+        }
+
+        .lf-field input,
+        .lf-field select {
+            width: 100%;
+            min-width: 0;
+            height: 42px;
+            padding: 9px 11px;
+            border: 1px solid #ebd6e0;
+            border-radius: 9px;
+            background: #fff;
+            color: var(--lf-text);
+            font-size: 13px;
+            outline: none;
+        }
+
+        .lf-field input:focus,
+        .lf-field select:focus {
+            border-color: #d782a1;
+            box-shadow: 0 0 0 3px rgba(215, 130, 161, .12);
+        }
+
+        .lf-filter-actions {
+            display: flex;
+            gap: 7px;
+        }
+
+        .lf-section-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin: 25px 0 14px;
+        }
+
+        .lf-section-heading h2 {
+            color: #573b4b;
+            font-size: 17px;
+            font-weight: 800;
+            margin: 0;
+        }
+
+        .lf-count {
+            color: #a45374;
+            background: #fff0f5;
+            border: 1px solid #f0d7e2;
+            border-radius: 30px;
+            padding: 5px 10px;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .lf-reports {
+            display: grid;
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+            gap: 17px;
+        }
+
+        .lf-card {
+            display: flex;
+            min-width: 0;
+            overflow: hidden;
+            background: #fff;
+            border: 1px solid var(--lf-border);
+            border-radius: 16px;
+            box-shadow: 0 8px 24px rgba(130, 67, 97, .055);
+            transition: .18s ease;
+        }
+
+        .lf-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 28px rgba(130, 67, 97, .09);
+        }
+
+        .lf-card-image {
+            width: 145px;
+            min-width: 145px;
+            min-height: 175px;
+            background: #fff0f5;
+            overflow: hidden;
+        }
+
+        .lf-card-image img {
+            width: 100%;
+            height: 100%;
+            min-height: 175px;
+            object-fit: cover;
+            display: block;
+        }
+
+        .lf-image-placeholder {
+            height: 100%;
+            min-height: 175px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #c17b99;
+            font-size: 35px;
+            background: linear-gradient(145deg, #fff0f5, #fffafd);
+        }
+
+        .lf-card-content {
+            min-width: 0;
+            flex: 1;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .lf-card-top {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            margin-bottom: 9px;
+        }
+
+        .lf-badge {
+            display: inline-flex;
+            align-items: center;
+            border-radius: 30px;
+            padding: 5px 9px;
+            font-size: 10px;
+            font-weight: 800;
+        }
+
+        .lf-type-lost {
+            background: #fff0f5;
+            color: #a45374;
+        }
+
+        .lf-type-found {
+            background: #edf8f1;
+            color: #347653;
+        }
+
+        .lf-status-open {
+            background: #eef8f1;
+            color: #347653;
+        }
+
+        .lf-status-review {
+            background: #fff5e8;
+            color: #a56c2d;
+        }
+
+        .lf-status-matched {
+            background: #f1edff;
+            color: #7256a8;
+        }
+
+        .lf-status-returned {
+            background: #eaf5ff;
+            color: #39749e;
+        }
+
+        .lf-status-closed,
+        .lf-status-expired,
+        .lf-status-default {
+            background: #f1eff1;
+            color: #756b72;
+        }
+
+        .lf-card-title {
+            color: #573b4b;
+            font-size: 16px;
+            font-weight: 800;
+            line-height: 1.35;
+            margin: 0 0 7px;
+            overflow-wrap: anywhere;
+        }
+
+        .lf-card-category {
+            color: #b96186;
+            font-size: 11px;
+            font-weight: 700;
+            margin-bottom: 8px;
+        }
+
+        .lf-card-description {
+            color: var(--lf-muted);
+            font-size: 12px;
+            line-height: 1.55;
+            margin: 0 0 12px;
+            overflow-wrap: anywhere;
+        }
+
+        .lf-card-meta {
+            display: grid;
+            gap: 6px;
+            margin-top: auto;
+            color: #806d78;
+            font-size: 11px;
+        }
+
+        .lf-card-meta span {
+            overflow-wrap: anywhere;
+        }
+
+        .lf-card-footer {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 9px;
+            margin-top: 13px;
+            padding-top: 11px;
+            border-top: 1px solid #f5e8ed;
+        }
+
+        .lf-claim-count {
+            color: #987c8a;
+            font-size: 11px;
+            font-weight: 600;
+        }
+
+        .lf-view-link {
+            color: #a45374;
+            font-size: 12px;
+            font-weight: 800;
+            text-decoration: none;
+        }
+
+        .lf-view-link:hover {
+            color: #b75b82;
+            text-decoration: underline;
+        }
+
+        .lf-empty {
+            text-align: center;
+            background: #fff;
+            border: 1px dashed #e8cbd7;
+            border-radius: 16px;
+            padding: 45px 20px;
+        }
+
+        .lf-empty-icon {
+            font-size: 36px;
+            margin-bottom: 12px;
+        }
+
+        .lf-empty h3 {
+            color: #573b4b;
+            font-size: 16px;
+            font-weight: 800;
+            margin: 0 0 7px;
+        }
+
+        .lf-empty p {
+            color: var(--lf-muted);
+            font-size: 13px;
+            margin: 0 0 17px;
+        }
+
+        @@media(max-width: 1100px) {
+            .lf-filter-grid {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+            }
+
+            .lf-filter-actions {
+                grid-column: 1 / -1;
+            }
+
+            .lf-reports {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        @@media(max-width: 650px) {
+            .lf-page {
+                padding-left: 0;
+                padding-right: 0;
+            }
+
+            .lf-heading h1 {
+                font-size: 23px;
+            }
+
+            .lf-stats {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+
+            .lf-stat {
+                padding: 15px;
+            }
+
+            .lf-stat-value {
+                font-size: 23px;
+            }
+
+            .lf-filter-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .lf-filter-actions {
+                grid-column: auto;
+            }
+
+            .lf-filter-actions .lf-btn {
+                flex: 1;
+            }
+
+            .lf-card {
+                flex-direction: column;
+            }
+
+            .lf-card-image {
+                width: 100%;
+                min-width: 0;
+                height: 175px;
+            }
+
+            .lf-card-image img {
+                height: 175px;
+                min-height: 175px;
+            }
+
+            .lf-image-placeholder {
+                min-height: 175px;
+            }
+
+            .lf-card-content {
+                padding: 14px;
+            }
+
+            .lf-header-actions {
+                width: 100%;
+            }
+
+            .lf-header-actions .lf-btn {
+                flex: 1;
+            }
+        }
+    </style>
+
+    <div class="lf-header">
+        <div class="lf-heading">
+            <h1>Lost &amp; Found Management</h1>
+            <p>Report lost belongings, share found items and help reunite belongings with their owners.</p>
+        </div>
+
+        <div class="lf-header-actions">
+            <a asp-action="ExportCsv"
+               asp-route-search="@Model.Search"
+               asp-route-type="@Model.Type"
+               asp-route-category="@Model.Category"
+               asp-route-status="@Model.Status"
+               asp-route-mine="@Model.MyReportsOnly"
+               class="lf-btn lf-btn-secondary">
+                ↓ Export CSV
+            </a>
+
+            <a asp-action="Create" class="lf-btn lf-btn-primary">
+                + Create Report
+            </a>
+        </div>
+    </div>
+
+    @if (TempData["Success"] != null)
+    {
+        <div class="lf-alert lf-alert-success">
+            @TempData["Success"]
+        </div>
+    }
+
+    @if (TempData["Error"] != null)
+    {
+        <div class="lf-alert lf-alert-error">
+            @TempData["Error"]
+        </div>
+    }
+
+    <div class="lf-stats">
+        <div class="lf-stat">
+            <div class="lf-stat-label">TOTAL REPORTS</div>
+            <div class="lf-stat-value">@Model.TotalReports</div>
+            <div class="lf-stat-note">All reports in the system</div>
+        </div>
+
+        <div class="lf-stat">
+            <div class="lf-stat-label">ACTIVE REPORTS</div>
+            <div class="lf-stat-value">@Model.OpenReports</div>
+            <div class="lf-stat-note">Reports currently requiring attention</div>
+        </div>
+
+        <div class="lf-stat">
+            <div class="lf-stat-label">MY REPORTS</div>
+            <div class="lf-stat-value">@Model.MyReports</div>
+            <div class="lf-stat-note">Reports submitted by you</div>
+        </div>
+    </div>
+
+    <div class="lf-tabs">
+        <a asp-action="Index"
+           class="lf-tab @(!Model.MyReportsOnly ? "active" : "")">
+            All Reports
+        </a>
+
+        <a asp-action="Index"
+           asp-route-mine="true"
+           class="lf-tab @(Model.MyReportsOnly ? "active" : "")">
+            My Reports
+        </a>
+
+        <a asp-action="MyClaims" class="lf-tab">
+            My Claims
+        </a>
+    </div>
+
+    <div class="lf-filter">
+        <div class="lf-filter-title">Search and Filter Reports</div>
+
+        <form asp-action="Index" method="get">
+            @if (Model.MyReportsOnly)
+            {
+                <input type="hidden" name="mine" value="true" />
+            }
+
+            <div class="lf-filter-grid">
+                <div class="lf-field">
+                    <label for="lf-search">Search</label>
+                    <input id="lf-search"
+                           type="text"
+                           name="search"
+                           value="@Model.Search"
+                           placeholder="Search item name, description or location..." />
+                </div>
+
+                <div class="lf-field">
+                    <label for="lf-type">Report Type</label>
+                    <select id="lf-type" name="type">
+                        <option value="">All Types</option>
+                        <option value="Lost" selected="@(Model.Type == "Lost")">Lost</option>
+                        <option value="Found" selected="@(Model.Type == "Found")">Found</option>
+                    </select>
+                </div>
+
+                <div class="lf-field">
+                    <label for="lf-category">Category</label>
+                    <select id="lf-category" name="category">
+                        <option value="">All Categories</option>
+                        <option value="Electronics" selected="@(Model.Category == "Electronics")">Electronics</option>
+                        <option value="Personal Belongings" selected="@(Model.Category == "Personal Belongings")">Personal Belongings</option>
+                        <option value="Documents" selected="@(Model.Category == "Documents")">Documents</option>
+                        <option value="Clothing" selected="@(Model.Category == "Clothing")">Clothing</option>
+                        <option value="Accessories" selected="@(Model.Category == "Accessories")">Accessories</option>
+                        <option value="Others" selected="@(Model.Category == "Others")">Others</option>
+                    </select>
+                </div>
+
+                <div class="lf-field">
+                    <label for="lf-status">Status</label>
+                    <select id="lf-status" name="status">
+                        <option value="">All Statuses</option>
+                        <option value="Open" selected="@(Model.Status == "Open")">Open</option>
+                        <option value="Under Review" selected="@(Model.Status == "Under Review")">Under Review</option>
+                        <option value="Matched" selected="@(Model.Status == "Matched")">Matched</option>
+                        <option value="Returned" selected="@(Model.Status == "Returned")">Returned</option>
+                        <option value="Closed" selected="@(Model.Status == "Closed")">Closed</option>
+                        <option value="Expired" selected="@(Model.Status == "Expired")">Expired</option>
+                    </select>
+                </div>
+
+                <div class="lf-filter-actions">
+                    <button type="submit" class="lf-btn lf-btn-primary">
+                        Search
+                    </button>
+
+                    <a asp-action="Index"
+                       asp-route-mine="@Model.MyReportsOnly"
+                       class="lf-btn lf-btn-secondary">
+                        Reset
+                    </a>
+                </div>
+            </div>
+        </form>
+    </div>
+
+    <div class="lf-section-heading">
+        <h2>@(Model.MyReportsOnly ? "My Reports" : "All Reports")</h2>
+        <span class="lf-count">@Model.Reports.Count report(s)</span>
+    </div>
+
+    @if (Model.Reports.Any())
+    {
+        <div class="lf-reports">
+            @foreach (var report in Model.Reports)
+            {
+                <article class="lf-card">
+                    <div class="lf-card-image">
+                        @if (report.HasImage)
+                        {
+                            <img asp-action="Image"
+                                 asp-route-id="@report.Id"
+                                 alt="@report.ItemName" />
+                        }
+                        else
+                        {
+                            <div class="lf-image-placeholder">
+                                <span>♡</span>
+                            </div>
+                        }
+                    </div>
+
+                    <div class="lf-card-content">
+                        <div class="lf-card-top">
+                            <span class="lf-badge @TypeClass(report.Type)">
+                                @report.Type
+                            </span>
+
+                            <span class="lf-badge @StatusClass(report.Status)">
+                                @report.Status
+                            </span>
+                        </div>
+
+                        <h3 class="lf-card-title">@report.ItemName</h3>
+
+                        <div class="lf-card-category">
+                            @report.Category
+                        </div>
+
+                        <p class="lf-card-description">
+                            @(report.Description.Length > 120
+                                ? report.Description[..120] + "..."
+                                : report.Description)
+                        </p>
+
+                        <div class="lf-card-meta">
+                            <span>Location: @report.Location</span>
+                            <span>Reported by: @report.ReporterName</span>
+                            <span>Incident date: @report.IncidentDate.ToString("dd MMM yyyy")</span>
+                        </div>
+
+                        <div class="lf-card-footer">
+                            <span class="lf-claim-count">
+                                @report.ClaimCount claim(s)
+                            </span>
+
+                            <a asp-action="Details"
+                               asp-route-id="@report.Id"
+                               class="lf-view-link">
+                                View Details →
+                            </a>
+                        </div>
+                    </div>
+                </article>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="lf-empty">
+            <div class="lf-empty-icon">♡</div>
+            <h3>No Reports Found</h3>
+            <p>
+                There are no reports matching your current search or filter.
+                Try changing your filters or create a new report.
+            </p>
+
+            <a asp-action="Create" class="lf-btn lf-btn-primary">
+                + Create Report
+            </a>
+        </div>
+    }
+</div>
