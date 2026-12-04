@@ -38,3 +38,27 @@
 :root[data-theme="dark"] body.guest-layout .auth-panel .account-role-card:has(input:checked){border-color:#d990b4 !important;background:#4b3446 !important}
 :root[data-theme="dark"] body.guest-layout .auth-panel .auth-other a,
 :root[data-theme="dark"] body.guest-layout .auth-panel .password-toggle {color:#efabc9 !important}
+
+/* Consistent guest-page dark mode: never replace the left-side photograph. */
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-right {
+  background: linear-gradient(90deg,rgba(34,26,39,.88),rgba(31,25,37,.95)) !important;
+}
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel {
+  background:rgba(40,32,46,.91) !important;
+  color:#f7edf4 !important;
+}
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel .form-group label,
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel h2,
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel p {
+  color:#f7edf4 !important;
+}
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel input:not([type="radio"]):not([type="checkbox"]):not([type="file"]),
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel select,
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel textarea {
+  background:#332c3d !important;
+  color:#fff5fc !important;
+  border-color:#756077 !important;
+}
+html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel input::placeholder {
+  color:#c3b5c6 !important;
+}

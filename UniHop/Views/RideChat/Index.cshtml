@@ -7,7 +7,7 @@
 <title>UniHop Chat</title><style>
 *{box-sizing:border-box}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#faf5f8;color:#4d3346;margin:0;display:flex;flex-direction:column;height:100vh}
 header{padding:16px 18px;background:#9f507f;color:white;font-weight:750;display:flex;justify-content:space-between}header small{font-weight:400;opacity:.9} header .right{display:flex;align-items:center;gap:10px} .callbtn{background:#fff;color:#86436b;padding:7px 12px;border-radius:999px;font-weight:700} .callbtn:hover{background:#f9e4f1} .callbtn:disabled{opacity:.55;cursor:not-allowed} .voicebar{display:none;background:#f3e2ed;padding:12px;border-bottom:1px solid #e4cbdc;align-items:center;gap:8px;flex-wrap:wrap}.voicebar.show{display:flex}.voicebar #callStatus{flex:1;min-width:140px;font-size:.9rem}.voicebar button{padding:8px 12px}.voicebar .danger{background:#aa3d5d}.voicebar .positive{background:#497d5c}.voicebar .secondary{background:#765c79}
-#messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}.bubble{border-radius:15px;padding:9px 12px;max-width:88%;background:white;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #eee1ea}.bubble.mine{background:#f1d5e5;align-self:flex-end}.time{display:block;font-size:.67rem;color:#8b7582;margin-top:5px}
+#messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}.bubble{border-radius:15px;padding:9px 12px;max-width:88%;background:white;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #eee1ea}.bubble.mine{background:#f1d5e5;align-self:flex-end}.call-event{align-self:center;border:1px solid #e6cadc;border-radius:13px;padding:9px 16px;text-align:center;background:#f6eaf1;color:#704663;font-size:.87rem;max-width:95%}.call-event .time{color:#866c7e}.time{display:block;font-size:.67rem;color:#8b7582;margin-top:5px}
 form{display:flex;gap:8px;padding:12px;background:white;border-top:1px solid #e8d5e0}input{flex:1;min-width:0;padding:11px;border:1px solid #d7b8cc;border-radius:10px;font:inherit}button{background:#a54c7d;color:white;border:0;border-radius:10px;padding:10px 15px;font-weight:650;cursor:pointer}button:disabled{opacity:.5}.error{padding:6px 12px;color:#ac395a;font-size:.8rem}
 </style></head><body>
 <header><span>UniHop Chat <small>· @other</small></span><span class="right"><span>Ride Request #@rideId</span><button id="voiceCall" type="button" class="callbtn" disabled title="Voice call in UniHop">☎ Call</button></span></header>
@@ -22,10 +22,10 @@ form{display:flex;gap:8px;padding:12px;background:white;border-top:1px solid #e8
 (()=>{const id=@rideId,box=document.getElementById('messages'),form=document.getElementById('chatForm'),input=document.getElementById('message'),error=document.getElementById('err'),send=document.getElementById('send');
 let lastData='',loaded=false;
 function report(msg){error.style.display='block';error.textContent=msg}
-async function refresh(){try{const res=await fetch('/ride-chat/'+id+'/messages',{cache:'no-store',credentials:'same-origin'});if(!res.ok)throw Error('Cannot load chat. Please sign in again.');let data=await res.json();const key=JSON.stringify(data);if(key===lastData)return;const wasNearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;lastData=key;box.replaceChildren();if(!data.length){const hint=document.createElement('div');hint.textContent='Your conversation starts here.';hint.style.textAlign='center';hint.style.color='#82717e';box.append(hint)}
-for(const m of data){const b=document.createElement('div');b.className='bubble'+(m.mine?' mine':'');const t=document.createElement('div');t.textContent=m.content;b.append(t);const ts=document.createElement('span');ts.className='time';ts.textContent=m.at.slice(0,16).replace('T',' ')+' UTC';b.append(ts);box.append(b)}if(wasNearBottom||!loaded)box.scrollTop=box.scrollHeight;loaded=true;error.style.display='none'}catch(e){report(e.message)}}
+async function refresh(){try{const res=await fetch('/ride-chat/'+id+'/messages',{cache:'no-store',credentials:'same-origin'});if(!res.ok)throw Error('Cannot load chat. Please sign in again.');let data=await res.json();const callsResponse=await fetch('/ride-chat/'+id+'/calls',{cache:'no-store',credentials:'same-origin'});if(!callsResponse.ok)throw Error('Cannot load call history.');const calls=await callsResponse.json();const timeline=[...data.map(m=>({...m,kind:'message',sort:m.at})),...calls.map(c=>({...c,kind:'call',sort:c.ended||c.started}))].sort((a,b)=>a.sort.localeCompare(b.sort));const key=JSON.stringify(timeline);if(key===lastData)return;const wasNearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;lastData=key;box.replaceChildren();if(!timeline.length){const hint=document.createElement('div');hint.textContent='Your conversation starts here.';hint.style.textAlign='center';hint.style.color='#82717e';box.append(hint)}
+for(const m of timeline){if(m.kind==='call'){const e=document.createElement('div');e.className='call-event';const titles={Missed:'Missed voice call',Declined:'Declined voice call',Cancelled:'Cancelled voice call',Failed:'Failed voice call',Ended:'Voice call ended'};const label=document.createElement('strong');label.textContent=(titles[m.status]||'Voice call')+(m.status==='Ended'?' · '+Math.floor(m.duration/60)+'m '+(m.duration%60)+'s':'');e.append(label);const ts=document.createElement('span');ts.className='time';ts.textContent=(m.ended||m.started).slice(0,16).replace('T',' ')+' UTC';e.append(ts);box.append(e);continue;}const b=document.createElement('div');b.className='bubble'+(m.mine?' mine':'');const t=document.createElement('div');t.textContent=m.content;b.append(t);const ts=document.createElement('span');ts.className='time';ts.textContent=m.at.slice(0,16).replace('T',' ')+' UTC';b.append(ts);box.append(b)}if(wasNearBottom||!loaded)box.scrollTop=box.scrollHeight;loaded=true;error.style.display='none'}catch(e){report(e.message)}}
 form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();if(!message)return;send.disabled=true;try{const body=new FormData(form);body.set('message',message);const res=await fetch('/ride-chat/'+id+'/send',{method:'POST',body,credentials:'same-origin'});if(!res.ok)throw Error('Message was not sent. Please retry.');input.value='';await refresh()}catch(err){report(err.message)}finally{send.disabled=false;input.focus()}});
-refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);
+window.refreshRideTimeline=refresh;refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);
 })();
 </script><script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@8.0.7/dist/browser/signalr.min.js" crossorigin="anonymous"></script>
 <script>
@@ -56,6 +56,7 @@ refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);
         remote.srcObject=null;iceQueue=[];state='idle';isMuted=false;mute.textContent='Mute';
         if(message) display(message); else hide();
         call.disabled=!(hub && hub.state==='Connected');
+        if(window.refreshRideTimeline) window.refreshRideTimeline();
     }
     async function relay(method, ...args) {
         if(!hub || hub.state!=='Connected') throw Error('Call server unavailable.');
@@ -72,8 +73,8 @@ refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);
         peer.onicecandidate=e=>{if(e.candidate)relay('Ice',JSON.stringify(e.candidate)).catch(console.error);};
         peer.onconnectionstatechange=()=>{
             if(!peer)return;
-            if(peer.connectionState==='connected') display('Voice connected', ['muteVoice','endVoice']);
-            else if(peer.connectionState==='failed') { relay('End').catch(()=>{});reset('Call connection failed. Try again on the same network.'); }
+            if(peer.connectionState==='connected') {relay('Connected').catch(console.error);display('Voice connected', ['muteVoice','endVoice']);}
+            else if(peer.connectionState==='failed') { relay('Failed').catch(()=>{});reset('Call connection failed. Try again on the same network.'); }
         };
     }
     async function flushIce() {
@@ -81,7 +82,7 @@ refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);
         for(const c of iceQueue.splice(0)) await peer.addIceCandidate(c);
     }
     async function errorOut(err) {
-        try{await relay('End')}catch{}
+        try{await relay('Failed')}catch{}
         reset(err?.message || 'Call failed.');
     }
     call.addEventListener('click',async()=>{

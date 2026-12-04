@@ -7,9 +7,11 @@ using UniHop.Data;
 using UniHop.Services;
 using Microsoft.AspNetCore.Identity;
 using UniHop.Models;
+using UniHop.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
 
+builder.Services.AddSignalR();
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add<PointsExpiryFilter>();
@@ -119,6 +121,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 // Only the root URL should use the public Landing action.
 // All ordinary /Controller URLs must resolve to Index by default.
+app.MapHub<RideVoiceHub>("/hubs/ride-voice");
 app.MapControllerRoute(name: "landing-root", pattern: "", defaults: new { controller = "Home", action = "Landing" });
 app.MapControllerRoute(name: "default", pattern: "{controller=Home}/{action=Index}/{id?}");
 app.Run();

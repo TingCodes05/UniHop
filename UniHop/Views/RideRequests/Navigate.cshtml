@@ -1,0 +1,83 @@
+@model UniHop.Models.PassengerRideRequest
+@using System.Globalization
+@functions {
+    private static string? Coords(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        if (text.Contains("TAR UMT", StringComparison.OrdinalIgnoreCase) || text.Contains("TARUMT", StringComparison.OrdinalIgnoreCase))
+            return "6.02849,116.12928";
+        var bits = text.Split(',', StringSplitOptions.TrimEntries);
+        if (bits.Length != 2 || !double.TryParse(bits[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat)
+            || !double.TryParse(bits[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon)
+            || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
+        return $"{lat.ToString(CultureInfo.InvariantCulture)},{lon.ToString(CultureInfo.InvariantCulture)}";
+    }
+}
+@{
+    ViewData["Title"] = "Driver Navigation";
+    string origin = Coords(Model.Origin) ?? "";
+    string destination = Coords(Model.Destination) ?? "";
+}
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyo7yYfY8eAbxk=" crossorigin="" />
+<style>
+.nav-wrap{max-width:1100px;margin:25px auto;padding:22px;border-radius:16px}
+.nav-wrap h1{margin:0 0 8px}.nav-actions{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0}
+.nav-info{margin:12px 0;line-height:1.6}.nav-map{height:min(62vh,570px);min-height:330px;border-radius:12px;z-index:0}
+.nav-status{margin:12px 0;color:inherit}.nav-wrap .btn{cursor:pointer}
+</style>
+<section class="panel nav-wrap">
+ <h1>Driver Navigation</h1>
+ <p>Follow your accepted ride from pickup to destination. Location tracking only begins when you press Start Navigation.</p>
+ <div class="nav-info"><strong>Pickup:</strong> @Model.Origin<br /><strong>Destination:</strong> @Model.Destination</div>
+ <div class="nav-actions">
+  <button type="button" class="btn primary" id="startNav">Start Navigation</button>
+  <button type="button" class="btn subtle" id="stopNav" disabled>Stop Navigation</button>
+  <button type="button" class="btn subtle" id="recenterNav">Center Map</button>
+  <a class="btn subtle" href="/ride-requests">Back to Requests</a>
+ </div>
+ <div id="navStatus" class="nav-status" role="status">Loading route…</div>
+ <div id="navMap" class="nav-map" aria-label="Map showing pickup, destination, and route"></div>
+ <p class="input-help">Live GPS position is shown only while this page is open and tracking is enabled. This is a basic map-following feature, not turn-by-turn voice guidance. Do not operate the screen while driving.</p>
+</section>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script>
+(()=>{
+const from=@Html.Raw(System.Text.Json.JsonSerializer.Serialize(origin));
+const to=@Html.Raw(System.Text.Json.JsonSerializer.Serialize(destination));
+const startBtn=document.getElementById('startNav'),stopBtn=document.getElementById('stopNav'),centerBtn=document.getElementById('recenterNav'),status=document.getElementById('navStatus');
+if(!window.L){status.textContent='The map could not load. Check your internet connection.'; startBtn.disabled=true;return;}
+const parse=(s)=>{const a=s.split(',').map(Number);return a.length===2&&a.every(Number.isFinite)?a:null};
+const a=parse(from),b=parse(to);
+if(!a||!b){status.textContent='Unable to locate this trip on the map.';startBtn.disabled=true;return;}
+const map=L.map('navMap').setView(a,14);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
+const p=L.marker(a).addTo(map).bindPopup('Pickup');
+const d=L.marker(b).addTo(map).bindPopup('Destination');
+const bounds=L.latLngBounds([a,b]);map.fitBounds(bounds.pad(0.25));
+let watchId=null,me=null,last=null,route=null;
+const say=s=>status.textContent=s;
+centerBtn.addEventListener('click',()=>last?map.setView(last,16):map.fitBounds(bounds.pad(0.25)));
+startBtn.addEventListener('click',()=>{
+ if(!navigator.geolocation){say('This browser does not support GPS location.');return;}
+ if(watchId!==null)return;
+ say('Requesting GPS permission…');
+ watchId=navigator.geolocation.watchPosition(pos=>{
+  last=[pos.coords.latitude,pos.coords.longitude];
+  if(!me) me=L.circleMarker(last,{radius:9,color:'#b04785',fillOpacity:.9}).addTo(map).bindPopup('Current position');
+  else me.setLatLng(last);
+  map.setView(last,16);
+  say('Navigation active · GPS accuracy approximately '+Math.round(pos.coords.accuracy)+' m. Follow the route displayed on the map.');
+ },err=>{say('GPS unavailable: '+err.message);stop();},{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
+ startBtn.disabled=true;stopBtn.disabled=false;
+});
+function stop(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}startBtn.disabled=false;stopBtn.disabled=true;}
+stopBtn.addEventListener('click',()=>{stop();say('Navigation stopped.');});
+window.addEventListener('pagehide',stop);
+const url='https://router.project-osrm.org/route/v1/driving/'+a[1]+','+a[0]+';'+b[1]+','+b[0]+'?overview=full&geometries=geojson';
+fetch(url).then(r=>{if(!r.ok)throw Error('Routing service unavailable');return r.json();}).then(j=>{
+ const r=j.routes?.[0];if(!r)throw Error('No route found');
+ route=L.geoJSON(r.geometry,{style:{color:'#b04785',weight:6,opacity:.85}}).addTo(map);
+ map.fitBounds(route.getBounds().pad(.15));say('Route ready · '+(r.distance/1000).toFixed(1)+' km. Press Start Navigation to follow your GPS position.');
+}).catch(err=>{L.polyline([a,b],{color:'#b04785',dashArray:'8 8'}).addTo(map);say('Road route unavailable; dashed line only. Check network connection.');});
+})();
+</script>

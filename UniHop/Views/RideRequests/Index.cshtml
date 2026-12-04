@@ -75,7 +75,7 @@
  <button class="btn primary small" type="button" onclick="openUniHopChat(@r.Id)">Chat @(role=="Driver"?"Passenger":"Driver")</button>
  }
  @if(role=="Driver" && r.AcceptedDriverId.HasValue && routeUrl!=null){
- <a class="btn subtle small" href="@routeUrl" target="_blank" rel="noopener noreferrer">View Route (Free Map)</a>
+ <a class="btn primary small" href="/ride-requests/navigate/@r.Id">Start Navigation</a>
  }
  <span class="input-help">@(role=="Passenger"?"Accepted requests cannot be edited.":"You are assigned to this ride. Confirm boarding in bookings.")</span>}
  </div></article>}

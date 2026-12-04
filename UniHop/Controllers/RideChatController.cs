@@ -1,4 +1,5 @@
 using System.Data;
+using UniHop.Hubs;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -81,6 +82,30 @@ public sealed class RideChatController(UniHopDb db) : Controller
         messages.Reverse();
         Response.Headers.CacheControl = "no-store";
         return Json(messages);
+    }
+
+    [HttpGet("{id:int}/calls")]
+    public async Task<IActionResult> Calls(int id)
+    {
+        if (await AuthorizedRide(id) == null) return Forbid();
+        await RideCallLogStore.EnsureTable(db);
+        var rows = new List<object>();
+        await using var connection = db.Database.GetDbConnection();
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = "SELECT CallId, CallerId, Status, StartedUtc, EndedUtc, DurationSeconds FROM UniHopRideCallHistory WHERE RideRequestId=@rid AND EndedUtc IS NOT NULL ORDER BY StartedUtc DESC" +
+            (db.Database.IsSqlServer() ? " OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY" : " LIMIT 100");
+        var parameter=command.CreateParameter();parameter.ParameterName="@rid";parameter.Value=id;command.Parameters.Add(parameter);
+        await using var reader=await command.ExecuteReaderAsync();
+        while(await reader.ReadAsync())
+        {
+            rows.Add(new { id=reader.GetString(0), mine=Convert.ToInt32(reader.GetValue(1))==Uid,
+                status=reader.GetString(2), started=reader.GetString(3), ended=reader.IsDBNull(4)?"":reader.GetString(4),
+                duration=Convert.ToInt32(reader.GetValue(5)) });
+        }
+        rows.Reverse();
+        Response.Headers.CacheControl="no-store";
+        return Json(rows);
     }
 
     [HttpPost("{id:int}/send")]

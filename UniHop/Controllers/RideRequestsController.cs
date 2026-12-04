@@ -31,6 +31,16 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             .ToDictionaryAsync(x=>x.Id,x=>x.Phone) : new Dictionary<int,string>();
         return View(await requests.OrderByDescending(x=>x.CreatedAt).Take(200).ToListAsync());
     }
+    // Only the driver assigned to an accepted request can open the GPS navigation page.
+    [HttpGet("navigate/{id:int}")]
+    public async Task<IActionResult> Navigate(int id)
+    {
+        if (Role != "Driver") return Denied();
+        var request = await db.PassengerRideRequests.AsNoTracking()
+            .FirstOrDefaultAsync(r => r.Id == id && r.AcceptedDriverId == Uid && r.Status == "Accepted");
+        if (request == null) return NotFound();
+        return View(request);
+    }
     [HttpGet("new")]
     public IActionResult Create()=>Role=="Passenger"?View():Denied();
     private static bool IsCampus(string s)

@@ -25,19 +25,8 @@
   <link rel="stylesheet" href="~/css/unihop-top-navigation.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/unihop-v7-upgrade.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/unihop-dark-contrast-fix.css" asp-append-version="true" />
+    <link rel="stylesheet" href="~/css/unihop-auth-dark-fix.css" asp-append-version="true" />
 
-<style>
-/* Auth-page-only: keep the original photo/split layout even if an account is already signed in. */
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-right { background:linear-gradient(145deg,rgba(246,225,236,.96),rgba(232,206,224,.93))!important; }
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel { background:rgba(255,250,253,.9)!important; border:1px solid rgba(172,83,130,.22)!important; border-radius:18px!important; color:#402a3a!important; box-shadow:0 14px 35px rgba(62,30,49,.10)!important; }
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel h2,
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel p,
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel label,
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel legend { color:#483345!important; }
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel input,
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel select { background:#fff!important;color:#372b35!important;border-color:#dfc7d6!important; }
-html[data-theme="dark"] body.guest-layout .auth-wrap .auth-panel .input-help {color:#6b5864!important;}
-</style>
 </head>
 <body class="@(renderAppLayout ? "app-layout" : "guest-layout")">
 @if(renderAppLayout)
