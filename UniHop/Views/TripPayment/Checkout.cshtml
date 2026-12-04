@@ -26,6 +26,8 @@ else
     {<option value="DuitNow QR">DuitNow QR — pay the driver's bank account</option>}
    </select>
   </div>
+  @if(string.IsNullOrWhiteSpace(payout.QrFile))
+  { <p class="input-help" role="status">QR Payment is not yet available because this driver has not uploaded a bank payment QR to Driver Wallet. You can pay by Cash, or ask your driver to add their QR.</p> }
   <div id="qr-payment-details" style="display:none" class="panel" aria-live="polite">
     <h3>Driver's DuitNow QR</h3>
     <p>Scan this driver's registered bank QR and transfer <strong>RM @booking.TotalFare.ToString("0.00")</strong>. This is a direct bank payment, not a payment into UniHop's internal wallet.</p>

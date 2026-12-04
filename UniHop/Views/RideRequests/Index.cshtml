@@ -1,10 +1,26 @@
 @model List<UniHop.Models.PassengerRideRequest>
+@functions {
+    private static string? LocationPoint(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        if (name.Contains("TAR UMT", System.StringComparison.OrdinalIgnoreCase) || name.Contains("TARUMT", System.StringComparison.OrdinalIgnoreCase))
+            return "6.02849,116.12928";
+        var pair = name.Split(',', StringSplitOptions.TrimEntries);
+        if(pair.Length != 2) return null;
+        if(!double.TryParse(pair[0],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var lat) ||
+           !double.TryParse(pair[1],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var lng) ||
+           lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
+        return lat.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture)+","+lng.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
+    }
+}
+
 @using UniHop.Models
 @{
  ViewData["Title"]="Ride Requests";
  var role=(string)ViewBag.Role;
  var vehicles=(List<Vehicle>)ViewBag.Vehicles;
  var people=(Dictionary<int,string>)ViewBag.Passengers;
+ var contactPhones=(Dictionary<int,string>)(ViewBag.ContactPhones ?? new Dictionary<int,string>());
 }
 <style>
  .ur-requests{padding:26px 30px;margin:28px auto;max-width:1300px;border-radius:20px}
@@ -24,6 +40,7 @@
  .ur-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:14px}
  .ur-actions form{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0}
  .ur-actions select{min-height:38px;border:1px solid #d9c5d3;border-radius:8px;padding:7px;background:#fff;max-width:210px}
+ .ur-check{display:flex;align-items:center;gap:7px;font-size:.83rem;color:inherit;max-width:350px}.ur-check input{width:17px;height:17px;accent-color:#ac5282}
  .ur-empty{padding:42px 18px;text-align:center;color:#756776;border:1px dashed #dfcbd8;border-radius:15px}
  @@media(max-width:650px){.ur-requests{padding:18px 14px}.ur-card{padding:14px}}
 </style>
@@ -36,18 +53,33 @@
  @if(TempData["Toast"]!=null){<div class="alert success">@TempData["Toast"]</div>}
  @if(Model.Count==0){<div class="ur-empty">@(role=="Driver"?"No passenger requests are available right now.":"No ride requests yet.")</div>}
  else{<div class="ur-grid">
- @foreach(var r in Model){<article class="ur-card">
+ @foreach(var r in Model){
+ var fromPoint=LocationPoint(r.Origin);
+ var toPoint=LocationPoint(r.Destination);
+ var routeUrl=fromPoint!=null && toPoint!=null
+    ?"https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route="+Uri.EscapeDataString(fromPoint+";"+toPoint)
+    :null;
+ <article class="ur-card">
  <div class="ur-card-top"><span class="ur-name">@people.GetValueOrDefault(r.PassengerId,"Passenger")</span><span class="ur-status @r.Status.ToLowerInvariant()">@r.Status</span></div>
  <div class="ur-route"><div><span class="ur-route-label">Pickup</span>@r.Origin</div><div><span class="ur-route-label">Destination</span>@r.Destination</div></div>
  <div class="ur-detail"><span>Departure: @r.Departure.ToString("dd MMM yyyy · h:mm tt")</span><span>@r.Seats seat(s)</span></div>
  <div class="ur-fare">RM @r.TotalFare.ToString("0.00")</div>
  <div class="ur-actions">
  @if(role=="Driver"&&r.Status=="Open"){
- <form method="post" action="/ride-requests/accept/@r.Id">@Html.AntiForgeryToken()<select name="vehicleId" required aria-label="Select your vehicle"><option value="">Select vehicle</option>@foreach(var v in vehicles){<option value="@v.Id">@v.PlateNumber (@v.PassengerCapacity seats)</option>}</select><button class="btn primary small" type="submit">Accept Request</button></form>
+ <form method="post" action="/ride-requests/accept/@r.Id">@Html.AntiForgeryToken()<select name="vehicleId" required aria-label="Select your vehicle"><option value="">Select vehicle</option>@foreach(var v in vehicles){<option value="@v.Id">@v.PlateNumber (@v.PassengerCapacity seats)</option>}</select><label class="ur-check"><input type="checkbox" name="confirmPickup" value="true" required /> I can contact and pick up this passenger</label><button class="btn primary small" type="submit">Accept Request</button></form>
  }else if(role=="Passenger"&&r.Status=="Open"){
  <a class="btn subtle small" href="/ride-requests/edit/@r.Id">Edit</a>
  <form method="post" action="/ride-requests/cancel/@r.Id">@Html.AntiForgeryToken()<button class="btn subtle small" type="submit" onclick="return confirm('Cancel this open ride request?')">Cancel</button></form>
- }else if(r.BookingId.HasValue){<a class="btn subtle small" href="/m/bookings">View Booking</a><span class="input-help">Accepted requests cannot be edited.</span>}
+ }else if(r.BookingId.HasValue){<a class="btn subtle small" href="/m/bookings">View Booking</a>
+ @if(role=="Driver" && r.AcceptedDriverId.HasValue && contactPhones.TryGetValue(r.Id,out var passengerPhone) && !string.IsNullOrWhiteSpace(passengerPhone)){
+ <a class="btn primary small" href="tel:@passengerPhone" aria-label="Call passenger via phone dialer">Call Passenger</a>
+ <a class="btn subtle small" href="sms:@passengerPhone" aria-label="Text passenger using SMS app">Message Passenger</a>
+ <button class="btn subtle small" type="button" onclick="navigator.clipboard.writeText(this.dataset.phone).then(()=>{this.textContent='Copied!'},()=>{window.prompt('Copy passenger phone number:',this.dataset.phone)})" data-phone="@passengerPhone">Copy Number</button>
+ }
+ @if(role=="Driver" && r.AcceptedDriverId.HasValue && routeUrl!=null){
+ <a class="btn subtle small" href="@routeUrl" target="_blank" rel="noopener noreferrer">View Route (Free Map)</a>
+ }
+ <span class="input-help">@(role=="Passenger"?"Accepted requests cannot be edited.":"You are assigned to this ride. Confirm boarding in bookings.")</span>}
  </div></article>}
  </div>}
 </section>

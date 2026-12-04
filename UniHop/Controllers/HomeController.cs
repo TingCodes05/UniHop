@@ -25,6 +25,7 @@ public class HomeController(UniHopDb db):Controller
         ViewBag.Role=role;
         ViewBag.Rides=role=="Driver" ? db.RideOffers.Count(x=>x.DriverId==uid && x.Status=="Scheduled")
             : db.RideOffers.Count(x=>x.Status=="Scheduled");
+        ViewBag.Requests=role=="Passenger" ? db.PassengerRideRequests.Count(x=>x.PassengerId==uid && x.Status!="Cancelled") : 0;
         ViewBag.Bookings=role=="Admin" ? db.Bookings.Count()
             : role=="Driver" ? db.Bookings.Count(x=>db.RideOffers.Any(r=>r.Id==x.RideOfferId && r.DriverId==uid))
             : db.Bookings.Count(x=>x.PassengerId==uid);

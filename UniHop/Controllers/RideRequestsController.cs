@@ -24,6 +24,11 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.Role=Role;
         ViewBag.Vehicles=Role=="Driver"?await db.Vehicles.Where(v=>v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today).ToListAsync():new List<Vehicle>();
         ViewBag.Passengers=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.FullName);
+        // Phone numbers are disclosed only to the driver who accepted that request.
+        ViewBag.ContactPhones=Role=="Driver" ? await db.PassengerRideRequests.AsNoTracking()
+            .Where(r=>r.AcceptedDriverId==Uid && r.Status=="Accepted")
+            .Join(db.Users.AsNoTracking(), r=>r.PassengerId, u=>u.Id, (r,u)=>new {r.Id,u.Phone})
+            .ToDictionaryAsync(x=>x.Id,x=>x.Phone) : new Dictionary<int,string>();
         return View(await requests.OrderByDescending(x=>x.CreatedAt).Take(200).ToListAsync());
     }
     [HttpGet("new")]
@@ -145,18 +150,19 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         request.Status="Cancelled";await db.SaveChangesAsync();return RedirectToAction(nameof(Index));
     }
     [HttpPost("accept/{id:int}")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Accept(int id,int vehicleId)
+    public async Task<IActionResult> Accept(int id,int vehicleId,bool confirmPickup)
     {
         if(Role!="Driver")return Denied();
+        if(!confirmPickup){TempData["Error"]="Confirm that you can contact and pick up this passenger before accepting.";return RedirectToAction(nameof(Index));}
         var user=await db.Users.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==Uid && x.Status=="Active" && x.Role=="Driver");
         var vehicle=await db.Vehicles.AsNoTracking().FirstOrDefaultAsync(v=>v.Id==vehicleId && v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today);
         if(user==null||vehicle==null){TempData["Error"]="An active driver with valid vehicle documents is required.";return RedirectToAction(nameof(Index));}
-        if(!await db.DriverApplications.AnyAsync(a=>a.DriverId==Uid)) {TempData["Error"]="Driver application approval is required.";return RedirectToAction(nameof(Index));}
+        if(!await db.DriverApplications.AnyAsync(a=>a.DriverId==Uid && a.VehicleId==vehicleId && a.LicenceExpiry.Date>=DateTime.Today)) {TempData["Error"]="Driver application approval is required.";return RedirectToAction(nameof(Index));}
         await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         try
         {
             var request=await db.PassengerRideRequests.FirstOrDefaultAsync(x=>x.Id==id && x.Status=="Open");
-            if(request==null || request.Departure<=DateTime.Now || request.Seats>vehicle.PassengerCapacity){TempData["Error"]="Request unavailable or your vehicle has insufficient seats.";return RedirectToAction(nameof(Index));}
+            if(request==null || request.PassengerId==Uid || request.Departure<=DateTime.Now || request.Seats>vehicle.PassengerCapacity){TempData["Error"]="Request unavailable or your vehicle has insufficient seats.";return RedirectToAction(nameof(Index));}
             // Reject overlapping commitments for this driver/vehicle.
             var min=request.Departure.AddHours(-2);var max=request.Departure.AddHours(2);
             if(await db.RideOffers.AnyAsync(x=>x.Status=="Scheduled" && (x.DriverId==Uid || x.VehicleId==vehicleId) && x.Departure>=min && x.Departure<=max))
@@ -169,7 +175,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             await db.SaveChangesAsync();await transaction.CommitAsync();
             TempData["Toast"]="Ride accepted. Passenger booking is now Confirmed.";
         }
-        catch(DbUpdateException){TempData["Error"]="The request could not be accepted. Please retry.";}
+        catch(DbUpdateException){TempData["Error"]="The request has already been accepted or could not be saved. Please refresh.";}
+        catch(Microsoft.Data.Sqlite.SqliteException){TempData["Error"]="Another driver may have accepted this request. Please refresh.";}
         return RedirectToAction(nameof(Index));
     }
 }

@@ -36,13 +36,15 @@
     <a href="@mainLink" class="v3-hero-link">@mainText <span aria-hidden="true">↗</span></a>
   </div>
   <section class="uh-overview" aria-label="Key statistics">
-        <div class="uh-stat"><span class="uh-stat-label">@(isDriver ? "Active ride offers" : "Available rides")</span><div class="uh-stat-main"><strong>@ViewBag.Rides</strong><small>Scheduled</small></div></div>
+        <div class="uh-stat"><span class="uh-stat-label">@(isDriver ? "My accepted rides" : isAdmin ? "Scheduled rides" : "My ride requests")</span><div class="uh-stat-main"><strong>@(isDriver || isAdmin ? ViewBag.Rides : ViewBag.Requests)</strong><small>@(isDriver || isAdmin ? "Scheduled" : "Requests")</small></div></div>
         <div class="uh-stat"><span class="uh-stat-label">@(isDriver ? "Passenger bookings" : isAdmin ? "Total bookings" : "My bookings")</span><div class="uh-stat-main"><strong>@ViewBag.Bookings</strong><small>Records</small></div></div>
         <div class="uh-stat"><span class="uh-stat-label">@(isDriver ? "My vehicles" : isAdmin ? "Pending drivers" : "Reward points")</span><div class="uh-stat-main"><strong>@(isDriver ? ViewBag.Vehicles : isAdmin ? ViewBag.PendingDrivers : ViewBag.Points)</strong><small>@(isDriver ? "Registered" : isAdmin ? "To review" : "Available")</small></div></div>
         <div class="uh-stat"><span class="uh-stat-label">Open lost &amp; found reports</span><div class="uh-stat-main"><strong>@ViewBag.OpenReports</strong><small>Community</small></div></div>
     </section>
   </div>
-  <div class="uh-main-grid">
+  <div class="uh-main-grid @(isDriver || isAdmin ? "" : "uh-passenger-main-grid")">
+        @if(isDriver || isAdmin)
+        {
         <section class="uh-block" aria-labelledby="journey-heading">
             <div class="uh-block-header"><div><h2 id="journey-heading">@(isDriver ? "My upcoming rides" : "Scheduled campus rides")</h2><small>@(isDriver ? "Your next departures" : "Routes currently available")</small></div><a class="uh-link" href="@(isDriver || isAdmin ? "/m/rides" : "/ride-requests")">View rides →</a></div>
             @if(Model == null || !Model.Any())
@@ -60,12 +62,13 @@
                 }
             }
         </section>
+        }
         <aside class="uh-block" aria-label="Management links">
             <div class="uh-block-header"><div><h2>Manage</h2><small>Frequently used tools</small></div></div>
             @if(isDriver)
             {
-                <a class="uh-task-link" href="/m/bookings"><span><strong>Passenger requests</strong><small>Review new requests and confirm boarding</small></span><i aria-hidden="true">→</i></a>
-                <a class="uh-task-link" href="/m/rides"><span><strong>Ride offers</strong><small>Edit departure details and seats</small></span><i aria-hidden="true">→</i></a>
+                <a class="uh-task-link" href="/ride-requests"><span><strong>Passenger requests</strong><small>Review new requests and confirm boarding</small></span><i aria-hidden="true">→</i></a>
+                <a class="uh-task-link" href="/m/rides"><span><strong>My accepted rides</strong><small>Manage pickup and drop-off</small></span><i aria-hidden="true">→</i></a>
                 <a class="uh-task-link" href="/DriverPayout"><span><strong>Driver wallet</strong><small>Balance and withdrawal history</small></span><i aria-hidden="true">→</i></a>
                 <a class="uh-task-link" href="/DriverEarnings"><span><strong>Earnings</strong><small>Review completed paid trips</small></span><i aria-hidden="true">→</i></a>
             }
@@ -87,3 +90,5 @@
         </aside>
     </div>
 </main>
+
+<style>.uh-passenger-main-grid{display:block!important}.uh-passenger-main-grid>aside.uh-block{width:100%;max-width:none}.uh-passenger-main-grid .uh-task-link{min-height:70px}</style>

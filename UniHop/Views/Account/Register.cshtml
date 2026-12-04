@@ -9,7 +9,7 @@
     <div class="auth-mark">
         <div class="auth-eyebrow">JOIN THE UNIHOP COMMUNITY</div>
         <h1>Less waiting.<br/><em>More going.</em></h1>
-        <p>Join as a passenger to book campus rides, or apply as a driver to share your journeys.</p>
+        <p>Join as a passenger to request campus rides, or apply as a driver to share your journeys.</p>
     </div>
 </div>
 <div class="auth-right">
@@ -25,14 +25,14 @@
                 <div class="account-role-options">
                     <label class="account-role-card">
                         <input type="radio" name="role" value="Passenger" checked="@(selectedRole=="Passenger")" required />
-                        <span class="account-role-label"><strong>Passenger</strong><small>Find rides and reserve seats</small></span>
+                        <span class="account-role-label"><strong>Passenger</strong><small>Request rides and choose pickup / destination</small></span>
                     </label>
                     <label class="account-role-card">
                         <input type="radio" name="role" value="Driver" checked="@(selectedRole=="Driver")" required />
-                        <span class="account-role-label"><strong>Driver</strong><small>Offer rides after Admin approval</small></span>
+                        <span class="account-role-label"><strong>Driver</strong><small>Accept passenger ride requests after approval</small></span>
                     </label>
                 </div>
-                <p id="roleApprovalMessage" class="account-role-hint" aria-live="polite">@((selectedRole=="Driver") ? "Driver applications require administrator approval before you can sign in and offer rides." : "Passenger accounts are activated immediately. No administrator approval is required.")</p>
+                <p id="roleApprovalMessage" class="account-role-hint" aria-live="polite">@((selectedRole=="Driver") ? "Driver applications require administrator approval before you can sign in and accept passenger requests." : "Passenger accounts are activated immediately. No administrator approval is required.")</p>
             </fieldset>
             <div class="form-row">
                 <div class="form-group"><label for="regName">Full name *</label><input id="regName" name="fullName" value="@ViewBag.FullName" required minlength="2" maxlength="100" autocomplete="name" /></div>

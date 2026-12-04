@@ -97,9 +97,9 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 m.Rows=db.RideOffers.Where(x=>role!="Driver" || x.DriverId==uid).OrderByDescending(x=>x.Departure).ToList().Select(x=>{
                     var row=R(x.Id,x.Origin+" → "+x.Destination,DateTimeText(x.Departure),
                         (x.SeatsOffered-used.GetValueOrDefault(x.Id))+" / "+x.SeatsOffered,Money(x.FarePerSeat)+" / seat",x.Status);
-                    row.AllowEdit=(role=="Admin"||x.DriverId==uid)&&x.Status=="Scheduled";
+                    row.AllowEdit=role=="Admin" && x.Status=="Scheduled" && !db.PassengerRideRequests.Any(q=>q.BookingId.HasValue && db.Bookings.Any(b=>b.Id==q.BookingId && b.RideOfferId==x.Id));
                     row.CanComplete=row.AllowEdit;
-                    row.AllowDelete=(role=="Admin"||x.DriverId==uid)&&x.Status=="Scheduled";
+                    row.AllowDelete=role=="Admin" && x.Status=="Scheduled" && !db.PassengerRideRequests.Any(q=>q.BookingId.HasValue && db.Bookings.Any(b=>b.Id==q.BookingId && b.RideOfferId==x.Id));
                     return row;
                 }).ToList();break;
             case "bookings":
@@ -548,7 +548,9 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 }
                 case "rides":
                 {
+                    Check(role=="Admin" && id.HasValue, "Ride records are created only when a driver accepts a passenger request. Drivers cannot edit passenger ride details.");
                     var r=id.HasValue?db.RideOffers.Find(id.Value):new RideOffer();Check(r!=null,"Ride not found.");
+                    if(id.HasValue)Check(!db.PassengerRideRequests.Any(q=>q.BookingId.HasValue && db.Bookings.Any(b=>b.Id==q.BookingId && b.RideOfferId==id.Value)),"Passenger-request rides are locked after acceptance.");
                     var originalCost=r!.EstimatedTripCost;
                     var originalSeats=r.SeatsOffered;
                     var originalStatus=r.Status;
