@@ -1,0 +1,40 @@
+/* UniHop login / registration dark theme. Loaded last, affects auth screens only. */
+:root[data-theme="dark"] body.guest-layout:has(.auth-wrap) .auth-right {
+  background:linear-gradient(145deg,rgba(38,29,42,.94),rgba(47,34,49,.92)) !important;
+  color:#f6eff5 !important;
+}
+:root[data-theme="dark"] body.guest-layout:has(.auth-wrap) .auth-panel,
+:root[data-theme="dark"] body.guest-layout:has(.auth-wrap) .auth-panel.register-panel {
+  background:rgba(43,34,47,.84) !important;
+  color:#f6eff5 !important;
+  border:1px solid rgba(224,166,198,.18) !important;
+  border-radius:18px !important;
+  box-shadow:0 16px 42px rgba(0,0,0,.18) !important;
+  padding:30px !important;
+}
+:root[data-theme="dark"] body.guest-layout .auth-panel h2,
+:root[data-theme="dark"] body.guest-layout .auth-panel label,
+:root[data-theme="dark"] body.guest-layout .auth-panel .form-group label {
+  color:#f7eff7 !important;
+}
+:root[data-theme="dark"] body.guest-layout .auth-panel p,
+:root[data-theme="dark"] body.guest-layout .auth-panel .auth-other,
+:root[data-theme="dark"] body.guest-layout .auth-panel small,
+:root[data-theme="dark"] body.guest-layout .auth-panel .hint,
+:root[data-theme="dark"] body.guest-layout .auth-panel .muted {
+  color:#d2c5d3 !important;
+}
+:root[data-theme="dark"] body.guest-layout .auth-panel input:not([type="radio"]):not([type="checkbox"]):not([type="file"]),
+:root[data-theme="dark"] body.guest-layout .auth-panel select,
+:root[data-theme="dark"] body.guest-layout .auth-panel textarea {
+  background:#332a38 !important;
+  border:1px solid #635168 !important;
+  color:#fff3fb !important;
+}
+:root[data-theme="dark"] body.guest-layout .auth-panel input::placeholder {color:#c9bacb !important;opacity:1}
+:root[data-theme="dark"] body.guest-layout .auth-panel .account-role-card {
+  background:#342b39 !important;color:#f4ecf4 !important;border-color:#665369 !important;
+}
+:root[data-theme="dark"] body.guest-layout .auth-panel .account-role-card:has(input:checked){border-color:#d990b4 !important;background:#4b3446 !important}
+:root[data-theme="dark"] body.guest-layout .auth-panel .auth-other a,
+:root[data-theme="dark"] body.guest-layout .auth-panel .password-toggle {color:#efabc9 !important}

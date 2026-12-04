@@ -1,0 +1,151 @@
+@{
+    Layout = null;
+    var rideId = (int)ViewBag.RequestId;
+    var other = (string)ViewBag.OtherParty;
+}
+<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>UniHop Chat</title><style>
+*{box-sizing:border-box}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#faf5f8;color:#4d3346;margin:0;display:flex;flex-direction:column;height:100vh}
+header{padding:16px 18px;background:#9f507f;color:white;font-weight:750;display:flex;justify-content:space-between}header small{font-weight:400;opacity:.9} header .right{display:flex;align-items:center;gap:10px} .callbtn{background:#fff;color:#86436b;padding:7px 12px;border-radius:999px;font-weight:700} .callbtn:hover{background:#f9e4f1} .callbtn:disabled{opacity:.55;cursor:not-allowed} .voicebar{display:none;background:#f3e2ed;padding:12px;border-bottom:1px solid #e4cbdc;align-items:center;gap:8px;flex-wrap:wrap}.voicebar.show{display:flex}.voicebar #callStatus{flex:1;min-width:140px;font-size:.9rem}.voicebar button{padding:8px 12px}.voicebar .danger{background:#aa3d5d}.voicebar .positive{background:#497d5c}.voicebar .secondary{background:#765c79}
+#messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}.bubble{border-radius:15px;padding:9px 12px;max-width:88%;background:white;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #eee1ea}.bubble.mine{background:#f1d5e5;align-self:flex-end}.time{display:block;font-size:.67rem;color:#8b7582;margin-top:5px}
+form{display:flex;gap:8px;padding:12px;background:white;border-top:1px solid #e8d5e0}input{flex:1;min-width:0;padding:11px;border:1px solid #d7b8cc;border-radius:10px;font:inherit}button{background:#a54c7d;color:white;border:0;border-radius:10px;padding:10px 15px;font-weight:650;cursor:pointer}button:disabled{opacity:.5}.error{padding:6px 12px;color:#ac395a;font-size:.8rem}
+</style></head><body>
+<header><span>UniHop Chat <small>· @other</small></span><span class="right"><span>Ride Request #@rideId</span><button id="voiceCall" type="button" class="callbtn" disabled title="Voice call in UniHop">☎ Call</button></span></header>
+<div class="voicebar" id="voiceBar" role="status"><span id="callStatus">Connecting calling service…</span><button id="acceptVoice" type="button" class="positive" hidden>Accept</button><button id="declineVoice" type="button" class="danger" hidden>Decline</button><button id="muteVoice" type="button" class="secondary" hidden>Mute</button><button id="endVoice" type="button" class="danger" hidden>End Call</button></div>
+<audio id="remoteVoice" autoplay playsinline></audio>
+<div id="messages" role="log" aria-live="polite"><div style="color:#776575;text-align:center">Loading messages…</div></div>
+<div id="err" class="error" style="display:none"></div>
+<form id="chatForm" method="post">@Html.AntiForgeryToken()
+<input id="message" name="message" maxlength="1000" required autocomplete="off" placeholder="Type a message…" aria-label="Chat message"/>
+<button id="send" type="submit">Send</button></form>
+<script>
+(()=>{const id=@rideId,box=document.getElementById('messages'),form=document.getElementById('chatForm'),input=document.getElementById('message'),error=document.getElementById('err'),send=document.getElementById('send');
+let lastData='',loaded=false;
+function report(msg){error.style.display='block';error.textContent=msg}
+async function refresh(){try{const res=await fetch('/ride-chat/'+id+'/messages',{cache:'no-store',credentials:'same-origin'});if(!res.ok)throw Error('Cannot load chat. Please sign in again.');let data=await res.json();const key=JSON.stringify(data);if(key===lastData)return;const wasNearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;lastData=key;box.replaceChildren();if(!data.length){const hint=document.createElement('div');hint.textContent='Your conversation starts here.';hint.style.textAlign='center';hint.style.color='#82717e';box.append(hint)}
+for(const m of data){const b=document.createElement('div');b.className='bubble'+(m.mine?' mine':'');const t=document.createElement('div');t.textContent=m.content;b.append(t);const ts=document.createElement('span');ts.className='time';ts.textContent=m.at.slice(0,16).replace('T',' ')+' UTC';b.append(ts);box.append(b)}if(wasNearBottom||!loaded)box.scrollTop=box.scrollHeight;loaded=true;error.style.display='none'}catch(e){report(e.message)}}
+form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();if(!message)return;send.disabled=true;try{const body=new FormData(form);body.set('message',message);const res=await fetch('/ride-chat/'+id+'/send',{method:'POST',body,credentials:'same-origin'});if(!res.ok)throw Error('Message was not sent. Please retry.');input.value='';await refresh()}catch(err){report(err.message)}finally{send.disabled=false;input.focus()}});
+refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);
+})();
+</script><script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@8.0.7/dist/browser/signalr.min.js" crossorigin="anonymous"></script>
+<script>
+(() => {
+    const rideId = @rideId;
+    const call = document.getElementById('voiceCall');
+    const bar = document.getElementById('voiceBar');
+    const status = document.getElementById('callStatus');
+    const accept = document.getElementById('acceptVoice');
+    const decline = document.getElementById('declineVoice');
+    const mute = document.getElementById('muteVoice');
+    const end = document.getElementById('endVoice');
+    const remote = document.getElementById('remoteVoice');
+    const hub = window.signalR ? new signalR.HubConnectionBuilder()
+       .withUrl('/hubs/ride-voice').withAutomaticReconnect().build() : null;
+    const rtcConfig = { iceServers: [{urls: 'stun:stun.l.google.com:19302'}] }; // public STUN for prototype; TURN needed in some networks
+    let peer=null, localStream=null, iceQueue=[], state='idle', isMuted=false;
+    let sessionId=0;
+    function display(message, actions=[]) {
+        bar.classList.add('show'); status.textContent=message;
+        for(const el of [accept,decline,mute,end]) el.hidden=!actions.includes(el.id);
+    }
+    function hide() { bar.classList.remove('show'); call.disabled=!(hub && hub.state==='Connected'); }
+    function reset(message='') {
+        sessionId++;
+        if(peer) { peer.onicecandidate=null;peer.ontrack=null;peer.close(); peer=null; }
+        if(localStream) { localStream.getTracks().forEach(t=>t.stop());localStream=null; }
+        remote.srcObject=null;iceQueue=[];state='idle';isMuted=false;mute.textContent='Mute';
+        if(message) display(message); else hide();
+        call.disabled=!(hub && hub.state==='Connected');
+    }
+    async function relay(method, ...args) {
+        if(!hub || hub.state!=='Connected') throw Error('Call server unavailable.');
+        await hub.invoke(method, rideId, ...args);
+    }
+    async function getMic() {
+        if(!navigator.mediaDevices?.getUserMedia) throw Error('Microphone needs localhost or HTTPS.');
+        localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
+    }
+    function makePeer() {
+        peer=new RTCPeerConnection(rtcConfig);
+        localStream.getTracks().forEach(track=>peer.addTrack(track,localStream));
+        peer.ontrack=e=>{remote.srcObject=e.streams[0];remote.play().catch(()=>display('Audio playback blocked. Tap the page to enable sound.', ['muteVoice','endVoice']));};
+        peer.onicecandidate=e=>{if(e.candidate)relay('Ice',JSON.stringify(e.candidate)).catch(console.error);};
+        peer.onconnectionstatechange=()=>{
+            if(!peer)return;
+            if(peer.connectionState==='connected') display('Voice connected', ['muteVoice','endVoice']);
+            else if(peer.connectionState==='failed') { relay('End').catch(()=>{});reset('Call connection failed. Try again on the same network.'); }
+        };
+    }
+    async function flushIce() {
+        if(!peer?.remoteDescription)return;
+        for(const c of iceQueue.splice(0)) await peer.addIceCandidate(c);
+    }
+    async function errorOut(err) {
+        try{await relay('End')}catch{}
+        reset(err?.message || 'Call failed.');
+    }
+    call.addEventListener('click',async()=>{
+        if(state!=='idle')return;
+        state='outgoing';call.disabled=true;
+        try {await getMic(); display('Calling @other…',['endVoice']);await relay('Invite');}
+        catch(err){reset(err.message)}
+    });
+    accept.addEventListener('click',async()=>{
+        if(state!=='incoming')return;
+        state='connecting';display('Connecting voice…',['endVoice']);
+        try{await getMic();makePeer();await relay('Ready')}catch(err){await errorOut(err)}
+    });
+    decline.addEventListener('click',async()=>{if(state==='incoming'){try{await relay('Decline')}catch{}reset();}});
+    end.addEventListener('click',async()=>{try{await relay('End')}catch{}reset()});
+    mute.addEventListener('click',()=>{
+        isMuted=!isMuted;
+        localStream?.getAudioTracks().forEach(t=>t.enabled=!isMuted);
+        mute.textContent=isMuted?'Unmute':'Mute';
+    });
+    if(hub){
+        hub.on('VoiceInvite',(id,from)=>{
+            if(id!==rideId || state!=='idle')return;
+            state='incoming';call.disabled=true;
+            display('Incoming voice call from @other',['acceptVoice','declineVoice']);
+        });
+        hub.on('VoiceReady',async(id)=>{
+            if(id!==rideId||state!=='outgoing')return;
+            try{
+                state='connecting';makePeer();
+                const offer=await peer.createOffer();await peer.setLocalDescription(offer);
+                await relay('Offer',peer.localDescription.sdp);
+                display('Connecting voice…',['muteVoice','endVoice']);
+            }catch(err){await errorOut(err)}
+        });
+        hub.on('VoiceOffer',async(id,from,sdp)=>{
+            if(id!==rideId||state!=='connecting'||!peer)return;
+            try{
+                await peer.setRemoteDescription({type:'offer',sdp});await flushIce();
+                const answer=await peer.createAnswer();await peer.setLocalDescription(answer);
+                await relay('Answer',peer.localDescription.sdp);
+                display('Connecting voice…',['muteVoice','endVoice']);
+            }catch(err){await errorOut(err)}
+        });
+        hub.on('VoiceAnswer',async(id,from,sdp)=>{
+            if(id!==rideId||state!=='connecting'||!peer)return;
+            try{await peer.setRemoteDescription({type:'answer',sdp});await flushIce()}
+            catch(err){await errorOut(err)}
+        });
+        hub.on('VoiceIce',async(id,from,candidateJson)=>{
+            if(id!==rideId||state==='idle')return;
+            try{const candidate=JSON.parse(candidateJson);
+                if(peer?.remoteDescription) await peer.addIceCandidate(candidate);
+                else iceQueue.push(candidate);
+            }catch(err){console.warn('Unable to apply ICE candidate',err)}
+        });
+        for(const name of ['VoiceDeclined','VoiceEnded']) hub.on(name,(id)=>{if(id===rideId&&state!=='idle')reset(name==='VoiceDeclined'?'Call declined.':'Call ended.')});
+        hub.onreconnecting(()=>{reset('Call service reconnecting…');call.disabled=true});
+        hub.onreconnected(async()=>{try{await hub.invoke('JoinRide',rideId);hide()}catch(err){display(err.message)}});
+        hub.onclose(()=>{reset('Call service disconnected.');call.disabled=true});
+        hub.start().then(()=>hub.invoke('JoinRide',rideId)).then(()=>{call.disabled=false})
+           .catch(err=>display('Voice service unavailable: '+err.message));
+    } else display('SignalR script could not load. Check your internet connection.');
+    window.addEventListener('pagehide',()=>{if(state!=='idle')relay('End').catch(()=>{});reset()});
+})();
+</script>
+</body></html>
