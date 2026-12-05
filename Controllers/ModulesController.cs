@@ -1,0 +1,216 @@
+using System.Security.Claims;
+using System.Text;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using UniHop.Services;
+using UniHop.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace UniHop.Controllers;
+[Authorize]
+[Route("m/{module}")]
+public class ModulesController(ModuleService service, UniHopDb db):Controller
+{
+    private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var n)?n:0;
+    private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
+    private IActionResult Denied()=>RedirectToAction("Denied","Home");
+    [HttpGet("")]
+    public IActionResult Index(string module)
+    {
+        if (!ModuleService.CanSee(module, Role)) return Denied();
+        return View("~/Views/Modules/Index.cshtml", service.List(module, Uid, Role));
+    }
+    [HttpGet("export")]
+    public IActionResult Export(string module)
+    {
+        // Export the same role-scoped rows visible in the module list.
+        // Reviews remain an administrator-only export to protect private feedback.
+        if ((module.Equals("reviews", StringComparison.OrdinalIgnoreCase) && Role != "Admin")
+            || !ModuleService.CanSee(module, Role))
+        {
+            return Denied();
+        }
+
+        var data = service.List(module, Uid, Role);
+
+        string Escape(string value)
+        {
+            var safe = value ?? "";
+            // Avoid CSV formula injection when opened in spreadsheet applications.
+            if (safe.Length > 0 && "=+-@\t\r".Contains(safe[0])) safe = "'" + safe;
+            return "\"" + safe.Replace("\"", "\"\"") + "\"";
+        }
+
+        var csv = new StringBuilder();
+
+        csv.AppendLine(string.Join(",", data.Headers.Select(Escape)));
+
+        foreach (var row in data.Rows)
+        {
+            csv.AppendLine(string.Join(",", row.Cells.Select(Escape)));
+        }
+
+        return File(
+            new UTF8Encoding(true).GetBytes(csv.ToString()),
+            "text/csv",
+            module + "-records.csv"
+        );
+    }
+    [HttpGet("create")]
+    public IActionResult Create(string module)
+    {
+        if(!ModuleService.CanEdit(module,Role))return Denied();
+        if((Role=="Admin" || Role=="Driver") && module=="rides")return Denied();
+        // Passenger must select an actual eligible ride first, as in a ride-booking flow.
+        int? selectedRideId=null;
+        if(module=="bookings" && Role=="Passenger")
+        {
+            if(!int.TryParse(Request.Query["rideId"].ToString(),out var rideId) || !service.CanBookRide(rideId))
+            {
+                TempData["Error"]="Choose an available ride from Find a Ride before booking.";
+                return Redirect("/Home/Explore");
+            }
+            selectedRideId=rideId;
+        }
+        var model=service.Form(module,null,Uid,Role,selectedRideId:selectedRideId);
+        if(module=="payments" && int.TryParse(Request.Query["bookingId"].ToString(),out var bookingId))
+        {
+            if(!service.CanAccess("bookings",bookingId,Uid,Role))return Denied();
+            var f=model.Fields.FirstOrDefault(x=>x.Name=="BookingId");
+            if(f!=null)f.Value=bookingId.ToString();
+        }
+        return View("~/Views/Modules/Form.cshtml",model);
+    }
+    [HttpPost("create")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> CreatePost(string module)
+    {
+        if(!ModuleService.CanEdit(module,Role))return Denied();
+        if((Role=="Admin" || Role=="Driver") && module=="rides")return Denied();
+        var saved=await service.Save(module,null,Request.Form,Uid,Role);
+        if(saved.ok){TempData["Toast"]=saved.message;return Redirect("/m/"+module);}
+        var model=service.Form(module,null,Uid,Role,
+            selectedRideId:module=="bookings"&&int.TryParse(Request.Form["RideOfferId"].ToString(),out var failedRideId)?failedRideId:null);
+        model.Error=saved.message;
+        foreach(var field in model.Fields)if(Request.Form.ContainsKey(field.Name))field.Value=Request.Form[field.Name].ToString();
+        return View("~/Views/Modules/Form.cshtml",model);
+    }
+    [HttpGet("edit/{id:int}")]
+    public IActionResult Edit(string module,int id)
+    {
+        if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
+        return View("~/Views/Modules/Form.cshtml",service.Form(module,id,Uid,Role));
+    }
+    [HttpPost("edit/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> EditPost(string module,int id)
+    {
+        if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
+        var saved=await service.Save(module,id,Request.Form,Uid,Role);
+        if(saved.ok){TempData["Toast"]=saved.message;return Redirect("/m/"+module);}
+        var model=service.Form(module,id,Uid,Role);model.Error=saved.message;
+        foreach(var field in model.Fields)if(Request.Form.ContainsKey(field.Name))field.Value=Request.Form[field.Name].ToString();
+        return View("~/Views/Modules/Form.cshtml",model);
+    }
+    [HttpGet("view/{id:int}")]
+    public IActionResult Details(string module,int id)
+    {
+        if(!service.CanAccess(module,id,Uid,Role))return Denied();
+        return View("~/Views/Modules/Form.cshtml",service.Form(module,id,Uid,Role,true));
+    }
+    [HttpPost("paid/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> MarkPaid(string module,int id)
+    {
+        if(module!="payments")return NotFound();
+        if(Role!="Admin")return Denied();
+        var result=await service.MarkPaymentPaid(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/payments");
+    }
+    [HttpPost("accept/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> AcceptBooking(string module,int id)
+        => await BookingTransition(module,id,"accept");
+    [HttpPost("reject/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> RejectBooking(string module,int id)
+        => await BookingTransition(module,id,"reject");
+    [HttpPost("board/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> BoardBooking(string module,int id)
+        => await BookingTransition(module,id,"board");
+    private async Task<IActionResult> BookingTransition(string module,int id,string action)
+    {
+        if(module!="bookings")return NotFound();
+        var result=await service.DriverBookingAction(id,Uid,Role,action);
+        if (action == "board" && Role == "Driver")
+        {
+            // Reloading a submitted pickup opens the same booking even after the first POST succeeded.
+            var boarded = result.ok || await (from b in db.Bookings join r in db.RideOffers on b.RideOfferId equals r.Id
+                                               where b.Id == id && b.Status == "Boarded" && r.DriverId == Uid
+                                               select b.Id).AnyAsync();
+            if (boarded)
+                return RedirectToAction(nameof(RideRequestsController.BookingNavigation), "RideRequests", new { bookingId = id });
+        }
+        TempData[result.ok ? "Toast" : "Error"] = result.message;
+        return Redirect("/m/bookings");
+    }
+
+    [HttpPost("dropoff/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> CompleteDropoff(string module,int id)
+    {
+        if(module!="bookings")return NotFound();
+        var result=await service.DriverCompleteDropoff(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/bookings");
+    }
+
+    [HttpPost("confirmtransfer/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmTransfer(string module,int id)
+    {
+        if(module!="payments")return NotFound();
+        var result=await service.DriverConfirmTransfer(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/payments");
+    }
+
+    [HttpPost("confirmcash/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> ConfirmCash(string module,int id)
+    {
+        if(module!="payments")return NotFound();
+        var result=await service.DriverConfirmCash(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/payments");
+    }
+    [HttpPost("complete/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> Complete(string module,int id)
+    {
+        if(module!="rides")return NotFound();
+        var result=await service.CompleteRide(id,Uid,Role);
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/rides");
+    }
+    [HttpGet("delete/{id:int}")]
+    public IActionResult Delete(string module, int id)
+    {
+        if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
+            return Denied();
+
+        if (!service.CanAccess(module, id, Uid, Role, true))
+            return Denied();
+
+        return View("~/Views/Modules/Delete.cshtml",
+            service.Form(module, id, Uid, Role, true));
+    }
+    [HttpPost("delete/{id:int}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeletePost(string module, int id)
+    {
+        if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
+            return Denied();
+
+        if (!service.CanAccess(module, id, Uid, Role, true))
+            return Denied();
+
+        var result = await service.Delete(module, id, Uid, Role);
+
+        TempData[result.ok ? "Toast" : "Error"] = result.message;
+
+        return Redirect("/m/" + module);
+    }
+}

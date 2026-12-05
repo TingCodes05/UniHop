@@ -8,7 +8,7 @@
  var hasDriverQr=(bool)ViewBag.HasDriverQr;
  var existing=(PaymentRecord?)ViewBag.Existing;
 }
-<div class="section-head"><div><div class="eyebrow blue">UNIHOP · QR</div><h1>Pay to Driver Wallet</h1><p>Scan the driver's bank payment QR.</p></div><a class="btn subtle" href="/TripPayment/Checkout/@booking.Id">Back to Checkout</a></div>
+<div class="section-head"><div><div class="eyebrow blue">UNIHOP · QR</div><h1>Pay to Driver</h1><p>Scan the driver's bank payment QR.</p></div><a class="btn subtle" href="/TripPayment/Checkout/@booking.Id">Back to Checkout</a></div>
 <div class="panel form-panel" style="max-width:680px;margin:20px auto;text-align:center">
  <h2>Booking B-@booking.Id</h2>
  <p>@route</p>
@@ -18,8 +18,8 @@
  { <p><strong>Payment already recorded: @existing.Status</strong> (@existing.Method).</p><a class="btn primary" href="/m/payments">Payment History</a> }
  else if(hasDriverQr)
  {
-  <img src="/TripPayment/DriverQr/@driverId" alt="Driver's bank payment QR" style="display:block;max-width:260px;width:100%;height:auto;margin:18px auto;border-radius:10px" />
-  <p>Use your bank app to pay RM @booking.TotalFare.ToString("0.00") to the driver. Upload the receipt below.</p>
+  <img src="@Url.Action("DriverQr", "TripPayment", new { driverId })" alt="Driver's bank payment QR" style="display:block;max-width:260px;width:100%;height:auto;margin:18px auto;border-radius:10px" />
+  <p>Enter RM @booking.TotalFare.ToString("0.00") in your bank app and check the recipient. After paying, upload your receipt for this booking.</p>
   <form method="post" action="/TripPayment/Checkout/@booking.Id" enctype="multipart/form-data">
    @Html.AntiForgeryToken()
    <input type="hidden" name="method" value="DuitNow QR" />

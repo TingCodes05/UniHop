@@ -24,9 +24,14 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.Role=Role;
         ViewBag.Vehicles=Role=="Driver"?await db.Vehicles.Where(v=>v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today).ToListAsync():new List<Vehicle>();
         ViewBag.Passengers=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.FullName);
-        ViewBag.BoardedBookingIds = Role == "Passenger" ? (await db.Bookings.AsNoTracking()
-            .Where(b => b.PassengerId == Uid && (b.Status == "Boarded" || b.Status == "Completed"))
-            .Select(b => b.Id).ToListAsync()).ToHashSet() : new HashSet<int>();
+        var bookings = db.Bookings.AsNoTracking();
+        ViewBag.BookingStatuses = Role switch
+        {
+            "Driver" => await bookings.Where(b => db.RideOffers.Any(r => r.Id == b.RideOfferId && r.DriverId == Uid))
+                                      .ToDictionaryAsync(b => b.Id, b => b.Status),
+            "Passenger" => await bookings.Where(b => b.PassengerId == Uid).ToDictionaryAsync(b => b.Id, b => b.Status),
+            _ => new Dictionary<int, string>()
+        };
         // Phone numbers are disclosed only to the driver who accepted that request.
         ViewBag.ContactPhones=Role=="Driver" ? await db.PassengerRideRequests.AsNoTracking()
             .Where(r=>r.AcceptedDriverId==Uid && r.Status=="Accepted")
@@ -34,22 +39,46 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             .ToDictionaryAsync(x=>x.Id,x=>x.Phone) : new Dictionary<int,string>();
         return View(await requests.OrderByDescending(x=>x.CreatedAt).Take(200).ToListAsync());
     }
-    // Only the driver assigned to an accepted request can open the GPS navigation page.
+    [Authorize(Roles = "Driver,Passenger")]
     [HttpGet("navigate/{id:int}")]
     public async Task<IActionResult> Navigate(int id)
     {
-        if (Role is not ("Driver" or "Passenger")) return Denied();
-        var request = await db.PassengerRideRequests.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == id && r.Status == "Accepted" &&
-                (Role == "Driver" ? r.AcceptedDriverId == Uid : r.PassengerId == Uid));
-        if (request == null || !request.BookingId.HasValue) return NotFound();
-        var booking = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == request.BookingId.Value);
-        if (booking == null || booking.Status == "Cancelled") return NotFound();
-        if (Role == "Passenger" && booking.Status is not ("Boarded" or "Completed")) return Denied();
-        ViewBag.NavigationRole = Role;
-        ViewBag.BookingStatus = booking.Status;
-        return View(request);
+        var driver = Role == "Driver";
+        var bookingId = await db.PassengerRideRequests.AsNoTracking()
+            .Where(r => r.Id == id && r.Status == "Accepted" &&
+                        (driver ? r.AcceptedDriverId == Uid : r.PassengerId == Uid))
+            .Select(r => r.BookingId).SingleOrDefaultAsync();
+        if (!bookingId.HasValue) return NotFound();
+        return RedirectToAction(nameof(BookingNavigation), new { bookingId = bookingId.Value });
     }
+
+    [Authorize(Roles = "Driver,Passenger")]
+    [HttpGet("navigation/booking/{bookingId:int}")]
+    public async Task<IActionResult> BookingNavigation(int bookingId)
+    {
+        var isDriver = Role == "Driver";
+        var trip = await (from b in db.Bookings.AsNoTracking()
+                          join r in db.RideOffers on b.RideOfferId equals r.Id
+                          where b.Id == bookingId && (isDriver ? r.DriverId == Uid : b.PassengerId == Uid) &&
+                              (b.Status == "Boarded" || b.Status == "Completed" || (isDriver && b.Status == "Confirmed"))
+                          select new TripNavigationVm
+                          {
+                              BookingId = b.Id, Status = b.Status,
+                              Pickup = b.PickupPoint.Trim() != "" ? b.PickupPoint : r.Origin,
+                              Destination = r.Destination, IsDriver = isDriver
+                          }).SingleOrDefaultAsync();
+        if (trip == null) return NotFound();
+
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var points = await Task.WhenAll(
+            fareService.NavigationPointAsync(trip.Pickup, timeout.Token),
+            fareService.NavigationPointAsync(trip.Destination, timeout.Token));
+        trip.PickupPoint = points[0];
+        trip.DestinationPoint = points[1];
+        return View("Navigate", trip);
+    }
+
     [HttpGet("new")]
     public IActionResult Create()=>Role=="Passenger"?View():Denied();
     private static bool IsCampus(string s)

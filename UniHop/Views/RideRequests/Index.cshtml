@@ -1,19 +1,4 @@
 @model List<UniHop.Models.PassengerRideRequest>
-@functions {
-    private static string? LocationPoint(string? name)
-    {
-        if (string.IsNullOrWhiteSpace(name)) return null;
-        if (name.Contains("TAR UMT", System.StringComparison.OrdinalIgnoreCase) || name.Contains("TARUMT", System.StringComparison.OrdinalIgnoreCase))
-            return "6.02849,116.12928";
-        var pair = name.Split(',', StringSplitOptions.TrimEntries);
-        if(pair.Length != 2) return null;
-        if(!double.TryParse(pair[0],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var lat) ||
-           !double.TryParse(pair[1],System.Globalization.NumberStyles.Float,System.Globalization.CultureInfo.InvariantCulture,out var lng) ||
-           lat < -90 || lat > 90 || lng < -180 || lng > 180) return null;
-        return lat.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture)+","+lng.ToString("0.######",System.Globalization.CultureInfo.InvariantCulture);
-    }
-}
-
 @using UniHop.Models
 @{
  ViewData["Title"]="Ride Requests";
@@ -21,7 +6,7 @@
  var vehicles=(List<Vehicle>)ViewBag.Vehicles;
  var people=(Dictionary<int,string>)ViewBag.Passengers;
  var contactPhones=(Dictionary<int,string>)(ViewBag.ContactPhones ?? new Dictionary<int,string>());
- var boardedBookingIds=(HashSet<int>)(ViewBag.BoardedBookingIds ?? new HashSet<int>());
+ var bookingStatuses = (Dictionary<int, string>)ViewBag.BookingStatuses;
 }
 <style>
  .ur-requests{padding:26px 30px;margin:28px auto;max-width:1300px;border-radius:20px}
@@ -55,11 +40,7 @@
  @if(Model.Count==0){<div class="ur-empty">@(role=="Driver"?"No passenger requests are available right now.":"No ride requests yet.")</div>}
  else{<div class="ur-grid">
  @foreach(var r in Model){
- var fromPoint=LocationPoint(r.Origin);
- var toPoint=LocationPoint(r.Destination);
- var routeUrl=fromPoint!=null && toPoint!=null
-    ?"https://www.openstreetmap.org/directions?engine=fossgis_osrm_car&route="+Uri.EscapeDataString(fromPoint+";"+toPoint)
-    :null;
+ var status = r.BookingId.HasValue ? bookingStatuses.GetValueOrDefault(r.BookingId.Value) : null;
  <article class="ur-card">
  <div class="ur-card-top"><span class="ur-name">@people.GetValueOrDefault(r.PassengerId,"Passenger")</span><span class="ur-status @r.Status.ToLowerInvariant()">@r.Status</span></div>
  <div class="ur-route"><div><span class="ur-route-label">Pickup</span>@r.Origin</div><div><span class="ur-route-label">Destination</span>@r.Destination</div></div>
@@ -75,11 +56,19 @@
  @if((role=="Driver" && r.AcceptedDriverId.HasValue) || (role=="Passenger" && r.AcceptedDriverId.HasValue)){
  <button class="btn primary small" type="button" onclick="openUniHopChat(@r.Id)">Chat @(role=="Driver"?"Passenger":"Driver")</button>
  }
- @if(role=="Driver" && r.AcceptedDriverId.HasValue && routeUrl!=null){
- <a class="btn primary small" href="/ride-requests/navigate/@r.Id">Start Navigation</a>
+ @if(role == "Driver" && status == "Confirmed") {
+    <a class="btn subtle small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId">Navigate to pickup</a>
+    <form class="inline-post" method="post" asp-controller="Modules" asp-action="BoardBooking" asp-route-module="bookings" asp-route-id="@r.BookingId">
+        <button class="btn primary small" type="submit">Passenger picked up · Navigate to destination</button>
+    </form>
  }
- @if(role=="Passenger" && r.BookingId.HasValue && boardedBookingIds.Contains(r.BookingId.Value)){<a class="btn primary small" href="/ride-requests/navigate/@r.Id">View Trip Navigation</a>}
- <span class="input-help">@(role=="Passenger"?"Accepted requests cannot be edited.":"You are assigned to this ride. Confirm boarding in bookings.")</span>}
+ @if(role == "Driver" && status == "Boarded") {
+    <a class="btn primary small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId">Resume navigation</a>
+ }
+ @if(role=="Passenger" && (status=="Boarded" || status=="Completed")) {
+    <a class="btn subtle small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId">View Trip Navigation</a>
+ }
+ }
  </div></article>}
  </div>}
 </section>

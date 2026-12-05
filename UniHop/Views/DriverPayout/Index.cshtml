@@ -6,20 +6,32 @@
     var total=(decimal)(ViewBag.WalletTotal ?? 0m);
     var cash=(decimal)(ViewBag.CashTotal ?? 0m);
     var electronic=(decimal)(ViewBag.ElectronicTotal ?? 0m);
-    var demoQr=(decimal)(ViewBag.DemoQrTotal ?? 0m);
     var available=(decimal)(ViewBag.AvailableBalance ?? 0m);
     var pending=(decimal)(ViewBag.PendingWithdrawal ?? 0m);
     var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
 }
 <div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawal requests and bank destination.</p></div></div>
-<div class="alert warning">This is a <b>recorded earnings ledger</b>, NOT a real-money wallet. UniHop QR demo payments are simulated credits only and cannot be withdrawn. The totals below are computed from locally confirmed Paid bookings. Cash received directly is not money held by UniHop. Withdrawal requests are tracked locally; your administrator can record manual payouts. This is not a real-money balance or automated bank transfer.</div>
+<div class="panel form-panel">
+    <h2>My receiving QR</h2>
+    <p>Upload the reusable receiving QR from your bank app. Passengers will see the same image on every ride with you.</p>
+    @if (!string.IsNullOrWhiteSpace(Model.QrFile))
+    {
+        <img src="@Url.Action("MyQr", "DriverPayout")" alt="Your saved bank receiving QR" style="display:block;max-width:220px;width:100%;height:auto;margin:12px 0" />
+    }
+    <form asp-controller="DriverPayout" asp-action="SaveQr" asp-antiforgery="true" method="post" enctype="multipart/form-data">
+        <div class="form-group">
+            <label for="qrImage">Bank receiving QR (PNG, JPG or WebP, up to 3 MB)</label>
+            <input id="qrImage" name="qrImage" type="file" accept="image/png,image/jpeg,image/webp" required />
+        </div>
+        <button class="btn primary" type="submit">@(string.IsNullOrWhiteSpace(Model.QrFile) ? "Save receiving QR" : "Replace receiving QR")</button>
+    </form>
+</div>
 <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:18px 0">
 <div class="panel" style="padding:20px"><div class="muted">Recorded driver share (90%)</div><h2>RM @total.ToString("0.00")</h2></div>
 <div class="panel" style="padding:20px"><div class="muted">Cash received / locally confirmed</div><h2>RM @cash.ToString("0.00")</h2></div>
 <div class="panel" style="padding:20px"><div class="muted">Confirmed bank payments (recorded)</div><h2>RM @electronic.ToString("0.00")</h2></div>
-<div class="panel" style="padding:20px"><div class="muted">UniHop QR demo wallet credit</div><h2>RM @demoQr.ToString("0.00")</h2><small class="muted">Internal simulation · not real bank funds</small></div>
 </div>
-<div class="panel form-panel"><h2>My earnings ledger</h2><p>Only your own bookings with confirmed Paid payment records are listed. Withdrawable electronic earnings still require completed trips. These entries do not establish actual bank settlement.</p>
+<div class="panel form-panel"><h2>My earnings ledger</h2><p>Each row shows a confirmed payment and the recorded driver share. Payments made to your receiving QR go directly to your bank account.</p>
 <div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Driver 90%</th></tr></thead><tbody>
 @foreach(var row in rows){<tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>@row.Method</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td></tr>}
 @if(rows.Count==0){<tr><td colspan="6">No confirmed paid bookings yet.</td></tr>}
@@ -50,20 +62,15 @@
 
 </div>
 
-<div class="form-group">
- <label for="qrImage">My DuitNow QR image (PNG, JPG, WebP, maximum 3MB)</label>
- <input id="qrImage" name="qrImage" type="file" accept="image/png,image/jpeg,image/webp" />
- <p class="muted">Upload your actual bank's receive-payment QR. UniHop does not generate a bank-payment QR or verify bank transfers automatically.</p>
- @if(!string.IsNullOrWhiteSpace(Model.QrFile))
- {<img src="/DriverPayout/MyQr" alt="Your saved DuitNow QR" style="max-width:200px;height:auto;border-radius:10px" />}
-</div>
 <div class="form-actions"><button class="btn primary" type="submit">Save Bank Payout Details</button></div>
 </form></div>
 
+@if ((bool)ViewBag.CanWithdraw)
+{
 <div class="panel form-panel">
 <h2>Request Withdrawal</h2>
 <p>Available internal recorded balance: <strong>RM @available.ToString("0.00")</strong> · Pending or approved requests: RM @pending.ToString("0.00")</p>
-<p>Only eligible real non-cash Paid and Completed ride records count toward this project balance. Demo QR credits do not become withdrawable money. Cash collected directly is excluded. A withdrawal request does not transfer money.</p>
+<p>This balance covers eligible payments held for withdrawal. Cash and direct DuitNow QR payments have already been collected by the driver.</p>
 <form method="post" asp-controller="DriverPayout" asp-action="RequestWithdrawal">
 @Html.AntiForgeryToken()
 <div class="form-group"><label for="withdrawAmount">Amount (RM)</label><input id="withdrawAmount" type="number" name="amount" min="0.01" max="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" step="0.01" required /></div>
@@ -79,6 +86,7 @@
 }
 @if(history.Count==0){<tr><td colspan="5">No withdrawal requests yet.</td></tr>}
 </tbody></table></div></div>
+}
 
 <script>
 (function () {

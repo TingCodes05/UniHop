@@ -1,85 +1,64 @@
-@model UniHop.Models.PassengerRideRequest
-@using System.Globalization
-@functions {
-    private static string? Coords(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text)) return null;
-        if (text.Contains("TAR UMT", StringComparison.OrdinalIgnoreCase) || text.Contains("TARUMT", StringComparison.OrdinalIgnoreCase))
-            return "6.02849,116.12928";
-        var bits = text.Split(',', StringSplitOptions.TrimEntries);
-        if (bits.Length != 2 || !double.TryParse(bits[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat)
-            || !double.TryParse(bits[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon)
-            || lat < -90 || lat > 90 || lon < -180 || lon > 180) return null;
-        return $"{lat.ToString(CultureInfo.InvariantCulture)},{lon.ToString(CultureInfo.InvariantCulture)}";
-    }
-}
+@model UniHop.Models.TripNavigationVm
+@using System.Text.Json
 @{
-    var navigationRole = (string)(ViewBag.NavigationRole ?? "Driver");
-    ViewData["Title"] = navigationRole == "Passenger" ? "Trip Navigation" : "Driver Navigation";
-    string origin = Coords(Model.Origin) ?? "";
-    string destination = Coords(Model.Destination) ?? "";
+    var pickupStage = Model.Stage == "pickup";
+    var guiding = Model.IsDriver && Model.Status != "Completed";
+    var targetPoint = pickupStage ? Model.PickupPoint : Model.DestinationPoint;
+    var targetName = pickupStage ? Model.Pickup : Model.Destination;
+    var target = pickupStage ? "pickup" : "destination";
+    var heading = guiding ? (pickupStage ? "Navigate to pickup" : "Navigate to destination") : "Trip route";
+    ViewData["Title"] = heading;
+    var wazeUrl = targetPoint is { Length: 2 }
+        ? "https://waze.com/ul?ll=" + Uri.EscapeDataString(FormattableString.Invariant($"{targetPoint[0]},{targetPoint[1]}")) + "&navigate=yes"
+        : "https://waze.com/ul?q=" + Uri.EscapeDataString(targetName);
 }
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyo7yYfY8eAbxk=" crossorigin="" />
-<style>
-.nav-wrap{max-width:1100px;margin:25px auto;padding:22px;border-radius:16px;min-width:0;overflow:hidden}
-.nav-wrap h1{margin:0 0 8px}.nav-actions{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0}
-.nav-info{margin:12px 0;line-height:1.6}.nav-map{display:block;width:100%;height:min(62vh,570px);min-height:330px;border-radius:12px;z-index:0;overflow:hidden;background:#ede8ec}.nav-map .leaflet-tile{max-width:none!important;max-height:none!important}.nav-map .leaflet-pane img{max-width:none!important}
-.nav-status{margin:12px 0;color:inherit}.nav-wrap .btn{cursor:pointer}
-</style>
-<section class="panel nav-wrap">
- <h1>@(navigationRole == "Passenger" ? "Trip Navigation" : "Driver Navigation")</h1>
- <p>@(navigationRole == "Passenger" ? "View your route after boarding. You can optionally show your own location on the map." : "Passenger boarded? Follow the route to the destination. Tap Start Navigation to enable GPS tracking.")</p>
- <div class="nav-info"><strong>Pickup:</strong> @Model.Origin<br /><strong>Destination:</strong> @Model.Destination</div>
- <div class="nav-actions">
-  <button type="button" class="btn primary" id="startNav">@(navigationRole == "Passenger" ? "Show My Location" : "Start Navigation")</button>
-  <button type="button" class="btn subtle" id="stopNav" disabled>Stop Navigation</button>
-  <button type="button" class="btn subtle" id="recenterNav">Center Map</button>
-  <a class="btn subtle" href="/ride-requests">Back to Requests</a>
- </div>
- <div id="navStatus" class="nav-status" role="status">Loading route…</div>
- <div id="navMap" class="nav-map" aria-label="Map showing pickup, destination, and route"></div>
- <p class="input-help">Your browser GPS position is displayed only on your own device while tracking is enabled. It is not shared with the other user. This is a route map, not automatic turn-by-turn voice guidance. Do not operate a screen while driving.</p>
+<link rel="stylesheet" href="~/lib/leaflet/leaflet.css" asp-append-version="true" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
+<link rel="stylesheet" href="~/css/trip-navigation.css" asp-append-version="true" />
+<section id="trip-navigation" class="panel form-panel trip-nav" data-stage="@Model.Stage"
+         data-pickup="@JsonSerializer.Serialize(Model.PickupPoint)" data-destination="@JsonSerializer.Serialize(Model.DestinationPoint)">
+    <div class="section-head">
+        <div><p class="muted">Booking B-@Model.BookingId · @Model.Status</p><h1>@heading</h1></div>
+        <a class="btn subtle" href="~/m/bookings">Back to Bookings</a>
+    </div>
+    <dl class="nav-addresses">
+        <div><dt>Pickup</dt><dd>@Model.Pickup</dd></div>
+        <div><dt>Destination</dt><dd>@Model.Destination</dd></div>
+    </dl>
+    @if (guiding)
+    {
+        <a class="btn primary" href="@wazeUrl" target="_blank" rel="noopener noreferrer">
+            @(targetPoint == null ? $"Find {target} in Waze" : $"Open directions to {target} in Waze")
+        </a>
+    }
+    <p id="route-summary" role="status">@(pickupStage ? "Use your location for directions to the pickup point." : "Loading driving directions…")</p>
+    <strong id="next-turn" role="status"></strong>
+    <div id="trip-map" aria-label="Trip route map"></div>
+    <p id="map-message" class="muted" role="status"></p>
+    <div class="nav-actions">
+        <button id="nav-gps" type="button" class="btn subtle">@(guiding ? "Use my location" : "Show my location")</button>
+        <button id="nav-center" type="button" class="btn subtle" hidden>Center map</button>
+        <button id="nav-retry" type="button" class="btn subtle" hidden>Retry route</button>
+    </div>
+    <p id="gps-message" class="muted" role="status"></p>
+    <details id="nav-directions" hidden>
+        <summary>Driving directions</summary>
+        <ol id="nav-steps"></ol>
+    </details>
+    @if (pickupStage)
+    {
+        <form method="post" asp-controller="Modules" asp-action="BoardBooking" asp-route-module="bookings" asp-route-id="@Model.BookingId">
+            <button class="btn primary" type="submit">Passenger picked up · Navigate to destination</button>
+        </form>
+    }
+    @if (Model.Stage == "destination")
+    {
+        <form method="post" asp-controller="Modules" asp-action="CompleteDropoff" asp-route-module="bookings" asp-route-id="@Model.BookingId"
+              onsubmit="return confirm('Has the passenger been dropped off at the destination?')">
+            <button class="btn subtle" type="submit">Confirm passenger drop-off</button>
+        </form>
+    }
 </section>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
-<script>
-(()=>{
-const from=@Html.Raw(System.Text.Json.JsonSerializer.Serialize(origin));
-const to=@Html.Raw(System.Text.Json.JsonSerializer.Serialize(destination));
-const startBtn=document.getElementById('startNav'),stopBtn=document.getElementById('stopNav'),centerBtn=document.getElementById('recenterNav'),status=document.getElementById('navStatus');
-if(!window.L){status.textContent='The map could not load. Check your internet connection.'; startBtn.disabled=true;return;}
-const parse=(s)=>{const a=s.split(',').map(Number);return a.length===2&&a.every(Number.isFinite)?a:null};
-const a=parse(from),b=parse(to);
-if(!a||!b){status.textContent='Unable to locate this trip on the map.';startBtn.disabled=true;return;}
-const map=L.map('navMap').setView(a,14);
-setTimeout(()=>map.invalidateSize(),150);
-L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
-const p=L.marker(a).addTo(map).bindPopup('Pickup');
-const d=L.marker(b).addTo(map).bindPopup('Destination');
-const bounds=L.latLngBounds([a,b]);map.fitBounds(bounds.pad(0.25));
-let watchId=null,me=null,last=null,route=null;
-const say=s=>status.textContent=s;
-centerBtn.addEventListener('click',()=>last?map.setView(last,16):map.fitBounds(bounds.pad(0.25)));
-startBtn.addEventListener('click',()=>{
- if(!navigator.geolocation){say('This browser does not support GPS location.');return;}
- if(watchId!==null)return;
- say('Requesting GPS permission…');
- watchId=navigator.geolocation.watchPosition(pos=>{
-  last=[pos.coords.latitude,pos.coords.longitude];
-  if(!me) me=L.circleMarker(last,{radius:9,color:'#b04785',fillOpacity:.9}).addTo(map).bindPopup('Current position');
-  else me.setLatLng(last);
-  map.setView(last,16);
-  say('Navigation active · GPS accuracy approximately '+Math.round(pos.coords.accuracy)+' m. Follow the route displayed on the map.');
- },err=>{say('GPS unavailable: '+err.message);stop();},{enableHighAccuracy:true,maximumAge:3000,timeout:20000});
- startBtn.disabled=true;stopBtn.disabled=false;
-});
-function stop(){if(watchId!==null){navigator.geolocation.clearWatch(watchId);watchId=null;}startBtn.disabled=false;stopBtn.disabled=true;}
-stopBtn.addEventListener('click',()=>{stop();say('Navigation stopped.');});
-window.addEventListener('pagehide',stop);
-const url='https://router.project-osrm.org/route/v1/driving/'+a[1]+','+a[0]+';'+b[1]+','+b[0]+'?overview=full&geometries=geojson';
-fetch(url).then(r=>{if(!r.ok)throw Error('Routing service unavailable');return r.json();}).then(j=>{
- const r=j.routes?.[0];if(!r)throw Error('No route found');
- route=L.geoJSON(r.geometry,{style:{color:'#b04785',weight:6,opacity:.85}}).addTo(map);
- map.fitBounds(route.getBounds().pad(.15));say('Route ready · '+(r.distance/1000).toFixed(1)+' km. Press Start Navigation to follow your GPS position.');
-}).catch(err=>{L.polyline([a,b],{color:'#b04785',dashArray:'8 8'}).addTo(map);say('Road route unavailable; dashed line only. Check network connection.');});
-})();
-</script>
+@section Scripts {
+    <script id="trip-map-library" src="~/lib/leaflet/leaflet.js" asp-append-version="true" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" async></script>
+    <script src="~/js/trip-navigation.js" asp-append-version="true"></script>
+}

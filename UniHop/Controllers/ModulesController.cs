@@ -15,21 +15,10 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public async Task<IActionResult> Index(string module)
+    public IActionResult Index(string module)
     {
-        if(!ModuleService.CanSee(module,Role))return Denied();
-        ViewBag.NavigationRequests = new Dictionary<int,int>();
-        if (module == "bookings" && Role == "Passenger")
-        {
-            var rows = await db.PassengerRideRequests.AsNoTracking()
-                .Where(r => r.PassengerId == Uid && r.BookingId.HasValue && r.Status == "Accepted")
-                .Join(db.Bookings.AsNoTracking().Where(b => b.PassengerId == Uid &&
-                    (b.Status == "Boarded" || b.Status == "Completed")),
-                    r => r.BookingId!.Value, b => b.Id, (r,b) => new {b.Id, RequestId = r.Id})
-                .ToListAsync();
-            ViewBag.NavigationRequests = rows.GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().RequestId);
-        }
-        return View("~/Views/Modules/Index.cshtml",service.List(module,Uid,Role));
+        if (!ModuleService.CanSee(module, Role)) return Denied();
+        return View("~/Views/Modules/Index.cshtml", service.List(module, Uid, Role));
     }
     [HttpGet("export")]
     public IActionResult Export(string module)
@@ -149,15 +138,16 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     {
         if(module!="bookings")return NotFound();
         var result=await service.DriverBookingAction(id,Uid,Role,action);
-        TempData[result.ok?"Toast":"Error"]=result.message;
-        if (result.ok && action == "board")
+        if (action == "board" && Role == "Driver")
         {
-            var assignedRequest = await db.PassengerRideRequests.AsNoTracking()
-                .Where(r => r.BookingId == id && r.AcceptedDriverId == Uid && r.Status == "Accepted")
-                .Select(r => (int?)r.Id).FirstOrDefaultAsync();
-            if (assignedRequest.HasValue)
-                return Redirect("/ride-requests/navigate/" + assignedRequest.Value + "?boarded=1");
+            // Reloading a submitted pickup opens the same booking even after the first POST succeeded.
+            var boarded = result.ok || await (from b in db.Bookings join r in db.RideOffers on b.RideOfferId equals r.Id
+                                               where b.Id == id && b.Status == "Boarded" && r.DriverId == Uid
+                                               select b.Id).AnyAsync();
+            if (boarded)
+                return RedirectToAction(nameof(RideRequestsController.BookingNavigation), "RideRequests", new { bookingId = id });
         }
+        TempData[result.ok ? "Toast" : "Error"] = result.message;
         return Redirect("/m/bookings");
     }
 

@@ -1,134 +1,125 @@
+using System.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using UniHop.Data;
 using UniHop.Models;
+using UniHop.Services;
 
 namespace UniHop.Controllers;
 
 [Authorize]
 [Route("TripPayment")]
-public sealed class TripPaymentController(UniHopDb db,UniHop.Services.PrivatePaymentFiles files) : Controller
+public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files) : Controller
 {
-    private static readonly SemaphoreSlim PaymentGate = new(1, 1);
-    private int UserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:0;
+    private int UserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 
-    [Authorize(Roles="Passenger")]
+    [Authorize(Roles = "Passenger")]
     [HttpGet("Checkout/{bookingId:int}")]
-    public async Task<IActionResult> Checkout(int bookingId)
-    {
-        var b=await db.Bookings.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==bookingId&&x.PassengerId==UserId);
-        if(b==null)return NotFound();
-        if(b.Status is not ("Boarded" or "Completed"))return BadRequest("Payments can be initiated only after boarding.");
-        var ride=await db.RideOffers.FindAsync(b.RideOfferId);
-        if(ride==null)return NotFound();
-        ViewBag.Booking=b;ViewBag.Route=ride.Origin+" → "+ride.Destination;ViewBag.DriverId=ride.DriverId;ViewBag.Payout=files.GetDriver(ride.DriverId);
-        ViewBag.Existing=await db.Payments.AsNoTracking().FirstOrDefaultAsync(x=>x.BookingId==bookingId && x.Status!="Void");
-        ViewBag.HasDriverQr=!string.IsNullOrWhiteSpace(files.GetDriver(ride.DriverId).QrFile);
-        return View();
-    }
+    public Task<IActionResult> Checkout(int bookingId) => ShowPayment(bookingId, nameof(Checkout));
 
-    // Payment is made externally using the actual QR uploaded by the assigned driver.
-    // UniHop only records the receipt; driver verifies arrival before marking Paid.
-    [Authorize(Roles="Passenger")]
+    [Authorize(Roles = "Passenger")]
     [HttpGet("WalletQR/{bookingId:int}")]
-    public async Task<IActionResult> WalletQr(int bookingId)
+    public Task<IActionResult> WalletQr(int bookingId) => ShowPayment(bookingId, nameof(WalletQr));
+
+    private async Task<IActionResult> ShowPayment(int bookingId, string view)
     {
-        var booking = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookingId && b.PassengerId == UserId);
-        if (booking == null) return NotFound();
-        if (booking.Status is not ("Boarded" or "Completed")) return BadRequest("QR checkout opens after boarding.");
-        var ride = await db.RideOffers.AsNoTracking().FirstOrDefaultAsync(r => r.Id == booking.RideOfferId);
-        if (ride == null) return NotFound();
-        ViewBag.Booking = booking;
-        ViewBag.Route = ride.Origin + " → " + ride.Destination;
-        ViewBag.DriverName = await db.Users.AsNoTracking().Where(u => u.Id == ride.DriverId).Select(u => u.FullName).FirstOrDefaultAsync() ?? "Assigned driver";
-        ViewBag.DriverId = ride.DriverId;
-        ViewBag.HasDriverQr = !string.IsNullOrWhiteSpace(files.GetDriver(ride.DriverId).QrFile);
-        ViewBag.Existing = await db.Payments.AsNoTracking().FirstOrDefaultAsync(p => p.BookingId == bookingId && p.Status != "Void");
-        return View();
+        var row = await (from b in db.Bookings.AsNoTracking()
+                         join r in db.RideOffers on b.RideOfferId equals r.Id
+                         join d in db.Users on r.DriverId equals d.Id
+                         where b.Id == bookingId && b.PassengerId == UserId && d.Role == "Driver"
+                         select new { Booking = b, r.Origin, r.Destination, r.DriverId, d.FullName }).SingleOrDefaultAsync();
+        if (row == null) return NotFound();
+        if (row.Booking.Status is not ("Boarded" or "Completed")) return BadRequest("Payment opens after boarding.");
+
+        ViewBag.Booking = row.Booking;
+        ViewBag.Route = row.Origin + " → " + row.Destination;
+        ViewBag.DriverId = row.DriverId;
+        ViewBag.DriverName = row.FullName;
+        ViewBag.HasDriverQr = files.GetDriver(row.DriverId).QrFile.Length != 0;
+        ViewBag.Existing = await db.Payments.AsNoTracking()
+            .Where(p => p.BookingId == bookingId && p.Status != "Void")
+            .OrderByDescending(p => p.Id).FirstOrDefaultAsync();
+        return View(view);
     }
 
-    // Cash and QR payment both stay Pending until the assigned driver confirms receipt.
-    [Authorize(Roles="Passenger")]
+    [Authorize(Roles = "Passenger")]
     [HttpPost("Checkout/{bookingId:int}")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Submit(int bookingId, string method, IFormFile? receiptImage)
     {
-        if (method is not ("Cash" or "DuitNow QR"))
-            return BadRequest("Choose Cash or UniHop QR.");
+        if (method is not ("Cash" or "DuitNow QR")) return BadRequest("Choose Cash or DuitNow QR.");
+        await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if (db.Database.IsSqlServer())
+            await db.Database.ExecuteSqlInterpolatedAsync(
+                $"SELECT Id FROM Bookings WITH (UPDLOCK) WHERE Id = {bookingId} AND PassengerId = {UserId}");
+        var order = await (from b in db.Bookings.AsNoTracking()
+                           join r in db.RideOffers on b.RideOfferId equals r.Id
+                           join d in db.Users on r.DriverId equals d.Id
+                           where b.Id == bookingId && b.PassengerId == UserId && d.Role == "Driver"
+                           select new { b.Status, b.TotalFare, r.DriverId }).SingleOrDefaultAsync();
+        if (order == null) return NotFound();
+        if (order.Status is not ("Boarded" or "Completed")) return BadRequest("Payment opens after boarding.");
+        if (await db.Payments.AnyAsync(p => p.BookingId == bookingId && p.Status != "Void"))
+            return RedirectToAction(nameof(Checkout), new { bookingId });
 
-        await PaymentGate.WaitAsync();
-        try
+        var reference = "";
+        if (method == "DuitNow QR")
         {
-            var booking = await db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId && b.PassengerId == UserId);
-            if (booking == null) return NotFound();
-            if (booking.Status is not ("Boarded" or "Completed"))
-                return BadRequest("Payments are available only after boarding.");
-            var ride = await db.RideOffers.AsNoTracking().FirstOrDefaultAsync(r => r.Id == booking.RideOfferId);
-            if (ride == null) return NotFound();
-            if (!await db.Users.AnyAsync(u => u.Id == ride.DriverId && u.Role == "Driver"))
-                return BadRequest("This booking does not have an assigned driver.");
-            if (await db.Payments.AnyAsync(p => p.BookingId == bookingId && p.Status != "Void"))
+            if (files.GetDriver(order.DriverId).QrFile.Length == 0)
+                return BadRequest("This driver has not saved a receiving QR yet.");
+            if (receiptImage == null || receiptImage.Length == 0)
             {
-                TempData["Error"] = "This booking already has a payment record. Payment cannot be submitted twice.";
+                TempData["Error"] = "Upload the receipt after paying your driver.";
                 return RedirectToAction(nameof(Checkout), new { bookingId });
             }
-
-            bool isQr = method == "DuitNow QR";
-            string reference = "";
-            if (isQr)
+            try { reference = await files.SaveImage(receiptImage); }
+            catch (InvalidOperationException ex)
             {
-                if (string.IsNullOrWhiteSpace(files.GetDriver(ride.DriverId).QrFile))
-                    return BadRequest("The driver must upload a real DuitNow QR before accepting QR payments.");
-                if (receiptImage == null || receiptImage.Length == 0)
-                {
-                    TempData["Error"] = "Upload the bank transfer receipt after paying the driver's QR.";
-                    return RedirectToAction(nameof(Checkout), new { bookingId });
-                }
-                try { reference = await files.SaveImage(receiptImage); }
-                catch (InvalidOperationException ex)
-                {
-                    TempData["Error"] = ex.Message;
-                    return RedirectToAction(nameof(Checkout), new { bookingId });
-                }
+                TempData["Error"] = ex.Message;
+                return RedirectToAction(nameof(Checkout), new { bookingId });
             }
-            db.Payments.Add(new PaymentRecord
-            {
-                BookingId = booking.Id,
-                Amount = booking.TotalFare,
-                Method = method,
-                Reference = reference,
-                Status = "Pending",
-                RecordedAt = DateTime.UtcNow
-            });
-            await db.SaveChangesAsync();
-            TempData["Toast"] = isQr
-                ? "QR transfer receipt submitted. Your driver must verify the actual funds received before payment is marked Paid."
-                : "Cash selected. Your driver must confirm receiving the cash before it is marked Paid.";
-            return Redirect("/m/payments");
         }
-        finally { PaymentGate.Release(); }
+        db.Payments.Add(new PaymentRecord
+        {
+            BookingId = bookingId, Amount = order.TotalFare, Method = method,
+            Reference = reference, Status = "Pending", RecordedAt = DateTime.UtcNow
+        });
+        await db.SaveChangesAsync();
+        await tx.CommitAsync();
+        TempData["Toast"] = method == "Cash" ? "Cash selected. Your driver will confirm receipt."
+            : "Payment receipt sent to your driver for confirmation.";
+        return RedirectToAction("Index", "Modules", new { module = "payments" });
     }
 
-    [Authorize(Roles="Passenger,Driver,Admin")]
+    [Authorize(Roles = "Passenger,Driver,Admin")]
     [HttpGet("Proof/{paymentId:int}")]
     public async Task<IActionResult> Proof(int paymentId)
     {
-        var p=await db.Payments.FindAsync(paymentId);if(p==null)return NotFound();
-        var booking=await db.Bookings.FindAsync(p.BookingId);if(booking==null)return NotFound();
-        var ride=await db.RideOffers.FindAsync(booking.RideOfferId);
-        int uid=UserId;var role=User.FindFirstValue(ClaimTypes.Role);
-        if(role!="Admin"&&booking.PassengerId!=uid&&ride?.DriverId!=uid)return Forbid();
-        var blob=files.ReadImage(p.Reference);return blob is null?NotFound():File(blob.Value.Item1,blob.Value.Item2);
+        var proof = await (from p in db.Payments.AsNoTracking()
+                           join b in db.Bookings on p.BookingId equals b.Id
+                           join r in db.RideOffers on b.RideOfferId equals r.Id
+                           where p.Id == paymentId
+                           select new { p.Reference, b.PassengerId, r.DriverId }).SingleOrDefaultAsync();
+        if (proof == null) return NotFound();
+        if (!User.IsInRole("Admin") && proof.PassengerId != UserId && proof.DriverId != UserId) return Forbid();
+        var image = files.ReadImage(proof.Reference);
+        return image.HasValue ? File(image.Value.Item1, image.Value.Item2) : NotFound();
     }
-    [Authorize(Roles="Passenger,Driver,Admin")]
+
+    [Authorize(Roles = "Passenger,Driver,Admin")]
     [HttpGet("DriverQr/{driverId:int}")]
-    public IActionResult DriverQr(int driverId)
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> DriverQr(int driverId)
     {
-        var role=User.FindFirstValue(ClaimTypes.Role);
-        // Only authenticated users with an active booking involving this driver, or driver/admin, can view.
-        if(role!="Admin"&&driverId!=UserId&&!db.Bookings.Any(b=>b.PassengerId==UserId&&b.Status!="Cancelled"&&db.RideOffers.Any(r=>r.Id==b.RideOfferId&&r.DriverId==driverId)))return Forbid();
-        var blob=files.ReadImage(files.GetDriver(driverId).QrFile);return blob is null?NotFound():File(blob.Value.Item1,blob.Value.Item2);
+        var ownProfile = User.IsInRole("Driver") && driverId == UserId;
+        if (!User.IsInRole("Admin") && !ownProfile &&
+            (!User.IsInRole("Passenger") || !await (from b in db.Bookings join r in db.RideOffers on b.RideOfferId equals r.Id
+                    where b.PassengerId == UserId && r.DriverId == driverId &&
+                          (b.Status == "Boarded" || b.Status == "Completed")
+                    select b.Id).AnyAsync())) return Forbid();
+        var image = files.ReadImage(files.GetDriver(driverId).QrFile);
+        return image.HasValue ? File(image.Value.Item1, image.Value.Item2) : NotFound();
     }
 }

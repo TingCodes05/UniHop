@@ -1,50 +1,117 @@
 using System.Text.Json;
-using Microsoft.AspNetCore.Http;
-using Microsoft.AspNetCore.Hosting;
+using System.Text.RegularExpressions;
 
 namespace UniHop.Services;
 
 public sealed class DriverPayoutInfo
 {
-    public string BankName {get;set;}="";
-    public string AccountName {get;set;}="";
-    public string AccountNumber {get;set;}="";
-    public string QrFile {get;set;}="";
+    public string BankName { get; set; } = "";
+    public string AccountName { get; set; } = "";
+    public string AccountNumber { get; set; } = "";
+    public string QrFile { get; set; } = "";
 }
 
-// Files are stored in App_Data, not in publicly served wwwroot.
 public sealed class PrivatePaymentFiles(IWebHostEnvironment env)
 {
-    private string Root {get {var p=Path.Combine(env.ContentRootPath,"App_Data","ChinPayments");Directory.CreateDirectory(p);return p;}}
+    private string Root => Directory.CreateDirectory(Path.Combine(env.ContentRootPath, "App_Data", "ChinPayments")).FullName;
+    private string PreviousRoot => Path.Combine(env.ContentRootPath, "App_Data", "Payments");
+
+    private static string? ReadText(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }
+        catch (FileNotFoundException) { return null; }
+        catch (DirectoryNotFoundException) { return null; }
+    }
+
+    private static void WriteText(string path, string text)
+    {
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            File.WriteAllText(temp, text);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch { File.Delete(temp); throw; }
+    }
+
+    private static DriverPayoutInfo? ReadProfile(string directory, int driverId)
+    {
+        var json = ReadText(Path.Combine(directory, $"driver-{driverId}.json"));
+        if (json == null) return null;
+        try { return JsonSerializer.Deserialize<DriverPayoutInfo>(json); }
+        catch (JsonException) { return null; }
+    }
+
     public DriverPayoutInfo GetDriver(int driverId)
     {
-        var path=Path.Combine(Root,$"driver-{driverId}.json");
-        try{return File.Exists(path)?JsonSerializer.Deserialize<DriverPayoutInfo>(File.ReadAllText(path))??new():new();}
-        catch{return new();}
+        var root = Root;
+        var info = ReadProfile(root, driverId) ?? ReadProfile(PreviousRoot, driverId) ?? new DriverPayoutInfo();
+        // Existing installations keep their original QR until the owner explicitly replaces it.
+        var key = ReadText(Path.Combine(root, $"driver-{driverId}.qr-ref")) ?? info.QrFile;
+        info.QrFile = FindImage(key) != null ? key : "";
+        return info;
     }
-    public void SaveDriver(int driverId, DriverPayoutInfo info)
+
+    public void SaveDriver(int driverId, DriverPayoutInfo info) =>
+        WriteText(Path.Combine(Root, $"driver-{driverId}.json"), JsonSerializer.Serialize(info));
+
+    public async Task SaveDriverQrAsync(int driverId, IFormFile image)
     {
-        File.WriteAllText(Path.Combine(Root,$"driver-{driverId}.json"),JsonSerializer.Serialize(info));
+        var key = await SaveImage(image);
+        try
+        {
+            // Bank details and QR updates have distinct destinations. A simultaneous bank edit
+            // cannot replace a newly saved QR with the previous image.
+            WriteText(Path.Combine(Root, $"driver-{driverId}.qr-ref"), key);
+        }
+        catch { File.Delete(Path.Combine(Root, key)); throw; }
     }
+
     public async Task<string> SaveImage(IFormFile file)
     {
-        if(file.Length==0 || file.Length>3*1024*1024)throw new InvalidOperationException("Image must be 1 byte to 3 MB.");
-        if(file.ContentType is not ("image/png" or "image/jpeg" or "image/webp"))throw new InvalidOperationException("Use a PNG, JPEG or WebP image.");
-        string ext=file.ContentType=="image/png"?".png":file.ContentType=="image/webp"?".webp":".jpg";
-        var key=Guid.NewGuid().ToString("N")+ext;
-        using(var source=file.OpenReadStream())using(var target=new FileStream(Path.Combine(Root,key),FileMode.CreateNew))await source.CopyToAsync(target);
-        // Confirm signature, do not trust the extension/content type alone.
-        byte[] signature=new byte[12];using(var s=File.OpenRead(Path.Combine(Root,key)))_ = s.Read(signature,0,signature.Length);
-        bool valid=ext==".png" && signature.Take(8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10}) ||
-                   ext==".jpg" && signature[0]==0xff && signature[1]==0xd8 && signature[2]==0xff ||
-                   ext==".webp" && System.Text.Encoding.ASCII.GetString(signature,0,4)=="RIFF" && System.Text.Encoding.ASCII.GetString(signature,8,4)=="WEBP";
-        if(!valid){File.Delete(Path.Combine(Root,key));throw new InvalidOperationException("Invalid image format.");}
+        const int limit = 3 * 1024 * 1024;
+        if (file.Length <= 0 || file.Length > limit)
+            throw new InvalidOperationException("Choose a PNG, JPG or WebP image up to 3 MB.");
+        await using var source = file.OpenReadStream();
+        using var data = new MemoryStream((int)file.Length);
+        await source.CopyToAsync(data);
+        var bytes = data.ToArray();
+        if (bytes.Length > limit) throw new InvalidOperationException("The image is larger than 3 MB.");
+        var extension = bytes.AsSpan().StartsWith(new byte[] {137,80,78,71,13,10,26,10}) ? ".png"
+            : bytes.AsSpan().StartsWith(new byte[] {255,216,255}) ? ".jpg"
+            : bytes.Length >= 12 && bytes.AsSpan(0, 4).SequenceEqual("RIFF"u8) &&
+              bytes.AsSpan(8, 4).SequenceEqual("WEBP"u8) ? ".webp" : null;
+        if (extension is null) throw new InvalidOperationException("Choose a valid PNG, JPG or WebP image.");
+
+        var key = Guid.NewGuid().ToString("N") + extension;
+        var path = Path.Combine(Root, key);
+        try { await File.WriteAllBytesAsync(path, bytes); }
+        catch { File.Delete(path); throw; }
         return key;
     }
-    public (byte[],string)? ReadImage(string? key)
+
+    private static bool IsImageKey(string? key) =>
+        key != null && Regex.IsMatch(key, @"\A[a-f0-9]{32}\.(png|jpg|webp)\z");
+
+    private string? FindImage(string? key)
     {
-        if(string.IsNullOrWhiteSpace(key)||key!=Path.GetFileName(key)||!System.Text.RegularExpressions.Regex.IsMatch(key,@"^[a-f0-9]{32}\.(png|jpg|webp)$"))return null;
-        var path=Path.Combine(Root,key);if(!File.Exists(path))return null;
-        return (File.ReadAllBytes(path),key.EndsWith(".png")?"image/png":key.EndsWith(".webp")?"image/webp":"image/jpeg");
+        if (!IsImageKey(key)) return null;
+        var path = Path.Combine(Root, key!);
+        if (File.Exists(path)) return path;
+        path = Path.Combine(PreviousRoot, key!);
+        return File.Exists(path) ? path : null;
+    }
+
+    public (byte[], string)? ReadImage(string? key)
+    {
+        var path = FindImage(key);
+        if (path == null) return null;
+        var type = Path.GetExtension(path) switch { ".png" => "image/png", ".webp" => "image/webp", _ => "image/jpeg" };
+        return (File.ReadAllBytes(path), type);
     }
 }

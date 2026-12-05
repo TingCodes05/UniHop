@@ -27,12 +27,13 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
             RecordedAt=p.RecordedAt
         }).ToList();
         ViewBag.WalletRows=transactions;
-        ViewBag.WalletTotal=transactions.Sum(x=>x.DriverShare);
+        ViewBag.WalletTotal=transactions.Where(x=>x.Method!="UniHop QR (Demo)").Sum(x=>x.DriverShare);
         ViewBag.CashTotal=transactions.Where(x=>x.Method=="Cash").Sum(x=>x.DriverShare);
         ViewBag.ElectronicTotal=transactions.Where(x=>x.Method!="Cash" && x.Method!="UniHop QR (Demo)").Sum(x=>x.DriverShare);
-        ViewBag.DemoQrTotal=transactions.Where(x=>x.Method=="UniHop QR (Demo)").Sum(x=>x.DriverShare);
-        var history = withdrawals.GetRequests(Uid);
-        var earnedCents = await withdrawals.EarnedCentsAsync(Uid);
+        var canWithdraw = db.Database.IsSqlite();
+        ViewBag.CanWithdraw = canWithdraw;
+        var history = canWithdraw ? withdrawals.GetRequests(Uid) : new List<WalletWithdrawal>();
+        var earnedCents = canWithdraw ? await withdrawals.EarnedCentsAsync(Uid) : 0L;
         var reservedCents = history.Where(x => x.Status is "Pending" or "Approved" or "Transferred").Sum(x => x.AmountCents);
         ViewBag.WithdrawalHistory = history;
         ViewBag.AvailableBalance = Math.Max(0m, (earnedCents - reservedCents) / 100m);
@@ -63,19 +64,39 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
         {TempData["Error"]="Enter a valid bank account number.";return RedirectToAction(nameof(Index));}
         var old=files.GetDriver(Uid);
         var info=new DriverPayoutInfo{BankName=bankName,AccountName=accountName,AccountNumber=accountNumber,QrFile=old.QrFile};
-        try{if(qrImage!=null && qrImage.Length>0)info.QrFile=await files.SaveImage(qrImage);}
+        try{if(qrImage!=null && qrImage.Length>0)await files.SaveDriverQrAsync(Uid,qrImage);}
         catch(InvalidOperationException ex){TempData["Error"]=ex.Message;return RedirectToAction(nameof(Index));}
         files.SaveDriver(Uid,info);
-        TempData["Toast"]="Bank payout preference saved; withdrawals are not active until payment provider integration.";
+        TempData["Toast"]="Bank payout details saved.";
         return RedirectToAction(nameof(Index));
     }
     [HttpPost][ValidateAntiForgeryToken]
     public async Task<IActionResult> RequestWithdrawal(decimal amount)
     {
+        if (!db.Database.IsSqlite()) return BadRequest("Withdrawals require the SQLite ledger.");
         var (ok, message) = await withdrawals.RequestAsync(Uid, amount, files.GetDriver(Uid));
         TempData[ok ? "Toast" : "Error"] = message;
         return RedirectToAction(nameof(Index));
     }
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveQr(IFormFile? qrImage)
+    {
+        if (qrImage == null || qrImage.Length == 0)
+            TempData["Error"] = "Choose your reusable bank receiving QR image.";
+        else
+        {
+            try
+            {
+                await files.SaveDriverQrAsync(Uid, qrImage);
+                TempData["Toast"] = "Receiving QR saved for your bookings.";
+            }
+            catch (InvalidOperationException ex) { TempData["Error"] = ex.Message; }
+        }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     [HttpGet] public IActionResult MyQr()
     {
         var blob=files.ReadImage(files.GetDriver(Uid).QrFile);return blob is null?NotFound():File(blob.Value.Item1,blob.Value.Item2);

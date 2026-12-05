@@ -1,0 +1,110 @@
+@model UniHop.Services.DriverPayoutInfo
+@using UniHop.Models
+@{
+    ViewData["Title"]="UniHop Driver Wallet";
+    var rows=(List<DriverWalletRow>)(ViewBag.WalletRows ?? new List<DriverWalletRow>());
+    var total=(decimal)(ViewBag.WalletTotal ?? 0m);
+    var cash=(decimal)(ViewBag.CashTotal ?? 0m);
+    var electronic=(decimal)(ViewBag.ElectronicTotal ?? 0m);
+    var available=(decimal)(ViewBag.AvailableBalance ?? 0m);
+    var pending=(decimal)(ViewBag.PendingWithdrawal ?? 0m);
+    var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
+}
+<div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawal requests and bank destination.</p></div></div>
+<div class="panel form-panel">
+    <h2>My receiving QR</h2>
+    <p>Upload the reusable receiving QR from your bank app. Passengers will see the same image on every ride with you.</p>
+    @if (!string.IsNullOrWhiteSpace(Model.QrFile))
+    {
+        <img src="@Url.Action("MyQr", "DriverPayout")" alt="Your saved bank receiving QR" style="display:block;max-width:220px;width:100%;height:auto;margin:12px 0" />
+    }
+    <form asp-controller="DriverPayout" asp-action="SaveQr" asp-antiforgery="true" method="post" enctype="multipart/form-data">
+        <div class="form-group">
+            <label for="qrImage">Bank receiving QR (PNG, JPG or WebP, up to 3 MB)</label>
+            <input id="qrImage" name="qrImage" type="file" accept="image/png,image/jpeg,image/webp" required />
+        </div>
+        <button class="btn primary" type="submit">@(string.IsNullOrWhiteSpace(Model.QrFile) ? "Save receiving QR" : "Replace receiving QR")</button>
+    </form>
+</div>
+<div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:18px 0">
+<div class="panel" style="padding:20px"><div class="muted">Recorded driver share (90%)</div><h2>RM @total.ToString("0.00")</h2></div>
+<div class="panel" style="padding:20px"><div class="muted">Cash received / locally confirmed</div><h2>RM @cash.ToString("0.00")</h2></div>
+<div class="panel" style="padding:20px"><div class="muted">Confirmed bank payments (recorded)</div><h2>RM @electronic.ToString("0.00")</h2></div>
+</div>
+<div class="panel form-panel"><h2>My earnings ledger</h2><p>Each row shows a confirmed payment and the recorded driver share. Payments made to your receiving QR go directly to your bank account.</p>
+<div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Driver 90%</th></tr></thead><tbody>
+@foreach(var row in rows){<tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>@row.Method</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td></tr>}
+@if(rows.Count==0){<tr><td colspan="6">No confirmed paid bookings yet.</td></tr>}
+</tbody></table></div>
+</div>
+<div class="panel form-panel">
+<h2>Bank account details</h2>
+<p>Save a bank destination for your project withdrawal requests. No automated bank transfer takes place.</p>
+<form method="post" action="/DriverPayout/Save" enctype="multipart/form-data">@Html.AntiForgeryToken()
+<div class="form-grid">
+<div class="form-group">
+<label for="bankName">Bank name</label>
+<select id="bankName" name="bankName" required>
+    <option value="" selected="@(string.IsNullOrWhiteSpace(Model.BankName))" disabled>Select your bank</option>
+    @foreach (var bank in new[] { "Maybank", "CIMB Bank", "Public Bank", "RHB Bank", "Hong Leong Bank", "Bank Islam" })
+    {
+        <option value="@bank" selected="@(string.Equals(Model.BankName, bank, StringComparison.OrdinalIgnoreCase))">@bank</option>
+    }
+    <option value="Other Bank" selected="@(!string.IsNullOrWhiteSpace(Model.BankName) && !new[] { "Maybank", "CIMB Bank", "Public Bank", "RHB Bank", "Hong Leong Bank", "Bank Islam" }.Contains(Model.BankName, StringComparer.OrdinalIgnoreCase))">Other Bank</option>
+</select>
+</div>
+<div id="otherBankGroup" class="form-group" style="display:none">
+<label for="otherBankName">Other bank name</label>
+<input id="otherBankName" name="otherBankName" type="text" maxlength="80" autocomplete="off" placeholder="Enter your bank name" value="@(!string.IsNullOrWhiteSpace(Model.BankName) && !new[] { "Maybank", "CIMB Bank", "Public Bank", "RHB Bank", "Hong Leong Bank", "Bank Islam" }.Contains(Model.BankName, StringComparer.OrdinalIgnoreCase) ? Model.BankName : "")" />
+</div>
+<div class="form-group"><label>Account holder name</label><input name="accountName" maxlength="100" value="@Model.AccountName" autocomplete="off" /></div>
+<div class="form-group"><label>Account number</label><input name="accountNumber" maxlength="40" value="@Model.AccountNumber" autocomplete="off" /></div>
+
+</div>
+
+<div class="form-actions"><button class="btn primary" type="submit">Save Bank Payout Details</button></div>
+</form></div>
+
+@if ((bool)ViewBag.CanWithdraw)
+{
+<div class="panel form-panel">
+<h2>Request Withdrawal</h2>
+<p>Available internal recorded balance: <strong>RM @available.ToString("0.00")</strong> · Pending or approved requests: RM @pending.ToString("0.00")</p>
+<p>This balance covers eligible payments held for withdrawal. Cash and direct DuitNow QR payments have already been collected by the driver.</p>
+<form method="post" asp-controller="DriverPayout" asp-action="RequestWithdrawal">
+@Html.AntiForgeryToken()
+<div class="form-group"><label for="withdrawAmount">Amount (RM)</label><input id="withdrawAmount" type="number" name="amount" min="0.01" max="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" step="0.01" required /></div>
+<button class="btn primary" type="submit" disabled="@(available <= 0)">Request Withdrawal</button>
+</form>
+</div>
+<div class="panel form-panel">
+<h2>Withdrawal History</h2>
+<div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Request</th><th>Amount</th><th>Bank</th><th>Status</th><th>Requested</th></tr></thead><tbody>
+@foreach(var w in history)
+{
+<tr><td>W-@w.Id</td><td>RM @w.Amount.ToString("0.00")</td><td>@w.BankName · ****@w.AccountLast4</td><td>@w.Status</td><td>@w.RequestedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td></tr>
+}
+@if(history.Count==0){<tr><td colspan="5">No withdrawal requests yet.</td></tr>}
+</tbody></table></div></div>
+}
+
+<script>
+(function () {
+  function initOtherBank() {
+    const select = document.getElementById('bankName');
+    const group = document.getElementById('otherBankGroup');
+    const input = document.getElementById('otherBankName');
+    if (!select || !group || !input) return;
+    function update() {
+      const other = select.value === 'Other Bank';
+      group.style.display = other ? '' : 'none';
+      input.required = other;
+      input.disabled = !other;
+    }
+    select.addEventListener('change', update);
+    update();
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initOtherBank);
+  else initOtherBank();
+})();
+</script>

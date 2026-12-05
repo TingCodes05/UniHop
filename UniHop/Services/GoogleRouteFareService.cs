@@ -72,6 +72,26 @@ public sealed class GoogleRouteFareService(HttpClient http)
         return isTarUmt && isSabahCampus;
     }
 
+    internal async Task<double[]?> NavigationPointAsync(string address, CancellationToken token)
+    {
+        if (string.IsNullOrWhiteSpace(address)) return null;
+        var text = address.Trim();
+        if (text.Equals("TAR UMT", StringComparison.OrdinalIgnoreCase) ||
+            text.Equals("TARUMT", StringComparison.OrdinalIgnoreCase))
+            text = "TAR UMT Sabah Branch";
+        try
+        {
+            var point = await Locate(text, token);
+            if (!double.IsFinite(point.Lat) || !double.IsFinite(point.Lon) ||
+                Math.Abs(point.Lat) > 90 || Math.Abs(point.Lon) > 180) return null;
+            return [point.Lat, point.Lon];
+        }
+        catch (InvalidOperationException) { return null; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
+        catch (JsonException) { return null; }
+        catch (KeyNotFoundException) { return null; }
+    }
+
     private async Task<(double Lat, double Lon)> Locate(string address, CancellationToken cancellationToken)
     {
         var text = Normalise(address);
