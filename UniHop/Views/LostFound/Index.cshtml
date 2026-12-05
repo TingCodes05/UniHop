@@ -722,9 +722,9 @@
                     <div class="lf-card-image">
                         @if (report.HasImage)
                         {
-                            <img asp-action="Image"
-                                 asp-route-id="@report.Id"
-                                 alt="@report.ItemName" />
+                            <img src="@Url.Action("Image", "LostFound", new { id = report.Id })"
+                                 alt="@report.ItemName"
+                                 loading="lazy" />
                         }
                         else
                         {
@@ -764,15 +764,32 @@
                         </div>
 
                         <div class="lf-card-footer">
+
                             <span class="lf-claim-count">
                                 @report.ClaimCount claim(s)
                             </span>
 
-                            <a asp-action="Details"
-                               asp-route-id="@report.Id"
-                               class="lf-view-link">
-                                View Details →
-                            </a>
+                            <div style="display:flex; gap:12px; align-items:center;">
+
+                                @if (report.Type == "Lost" && !report.IsOwner && report.Status == "Open")
+                                {
+                                    <a asp-action="FoundItem"
+                                       asp-route-id="@report.Id"
+                                       class="lf-btn lf-btn-primary">
+
+                                        I Found This Item
+
+                                    </a>
+                                }
+
+                                <a asp-action="Details"
+                                   asp-route-id="@report.Id"
+                                   class="lf-view-link">
+                                    View Details →
+                                </a>
+
+                            </div>
+
                         </div>
                     </div>
                 </article>

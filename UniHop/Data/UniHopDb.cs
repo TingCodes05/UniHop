@@ -24,6 +24,7 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
     public DbSet<Referral> Referrals => Set<Referral>();
     public DbSet<PointsEntry> PointsLedger => Set<PointsEntry>();
     public DbSet<LostFoundClaim> LostFoundClaims => Set<LostFoundClaim>();
+    public DbSet<LostFoundRecovery> LostFoundRecoveries => Set<LostFoundRecovery>();
     public DbSet<LostFoundHandover> LostFoundHandovers => Set<LostFoundHandover>();
     public DbSet<LostFoundActivity> LostFoundActivities => Set<LostFoundActivity>();
     protected override void OnModelCreating(ModelBuilder b)
@@ -71,6 +72,10 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
         b.Entity<LostFoundActivity>().HasOne<LostFoundClaim>().WithMany().HasForeignKey(x => x.ClaimId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<LostFoundActivity>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.ActorId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<LostFoundActivity>().HasIndex(x => new { x.ReportId, x.CreatedAt });
+        b.Entity<LostFoundRecovery>().HasOne<LostFoundReport>().WithMany().HasForeignKey(x => x.ReportId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundRecovery>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.FinderId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundRecovery>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<LostFoundRecovery>().HasIndex(x => new { x.ReportId, x.FinderId });
         b.Entity<RewardRedemption>().HasOne<Reward>().WithMany().HasForeignKey(x=>x.RewardId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<RewardRedemption>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Referral>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.ReferrerId).OnDelete(DeleteBehavior.Restrict);

@@ -54,7 +54,7 @@ public class DriverDocument
 public class Vehicle
 {
     public int Id { get; set; }
-    public int OwnerId { get; set; }
+    public int OwnerId { get; set; } 
     [Required, StringLength(16)] public string PlateNumber { get; set; } = "";
     [Required, StringLength(60)] public string Make { get; set; } = "";
     [Required, StringLength(70)] public string Model { get; set; } = "";
@@ -196,6 +196,19 @@ public class LostFoundClaim
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ReviewedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }
+}
+
+public class LostFoundRecovery
+{
+    public int Id { get; set; }
+    public int ReportId { get; set; }
+    public int FinderId { get; set; }
+    public int OwnerId { get; set; }
+    public string ProofImageKey { get; set; } = "";
+    public string Status { get; set; } = "Pending";
+    public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? FinderConfirmedAt { get; set; }
+    public DateTime? OwnerConfirmedAt { get; set; }
 }
 public class LostFoundHandover
 {

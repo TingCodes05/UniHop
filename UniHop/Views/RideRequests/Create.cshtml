@@ -1,5 +1,13 @@
 @{ var editId = (int?)ViewBag.EditId; ViewData["Title"] = editId.HasValue ? "Edit Ride Request" : "Request a Ride"; }
-<div class="panel" style="max-width:780px;margin:20px auto"><h1>@(editId.HasValue ? "Edit Ride Request" : "Request a Ride")</h1><p>Choose your pickup and destination. At least one must be TAR UMT Sabah Branch. Drivers can select and accept your request.</p>
+<div class="panel ride-request-panel" style="max-width:780px;margin:20px auto;padding:24px 28px 28px;line-height:1.6">
+    <h1 style="margin:0 0 10px">
+        @(editId.HasValue ? "Edit Ride Request" : "Request a Ride")
+    </h1>
+
+    <p style="margin:0 0 18px;line-height:1.65">
+        Choose your pickup and destination. At least one must be TAR UMT Sabah Branch. Drivers can select and accept your request.
+    </p>
+
 @if(ViewBag.Error!=null){<div class="alert error">@ViewBag.Error</div>}
 <form id="rideRequestForm" method="post" action="@(editId.HasValue ? $"/ride-requests/edit/{editId.Value}" : "/ride-requests/new")">@Html.AntiForgeryToken()
 <div class="form-group"><label>Pickup point *</label><input id="requestOrigin" name="origin" maxlength="110" value="@ViewBag.Origin" required placeholder="TAR UMT Sabah Branch, Kota Kinabalu" />
@@ -122,3 +130,5 @@
  use.addEventListener('click',()=>{if(!point||!target)return;inputs[target].value=point.lat.toFixed(7)+','+point.lng.toFixed(7);inputs[target].dispatchEvent(new Event('change',{bubbles:true}));dialog.close();});
 })();
 </script>
+
+

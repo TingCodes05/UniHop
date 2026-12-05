@@ -101,6 +101,7 @@ using (var scope = app.Services.CreateScope())
     PasswordRecoverySchemaUpgrade.Apply(db);
     DriverVerificationSchemaUpgrade.Apply(db);
     LostFoundSchemaUpgrade.Apply(db);
+    LostFoundRecoverySchemaUpgrade.Apply(db);
     TeacherRequirementsSchemaUpgrade.Apply(db);
     // Deactivate accounts only after five full years without recorded activity.
     var inactivityCutoff=DateTime.UtcNow.AddYears(-5);

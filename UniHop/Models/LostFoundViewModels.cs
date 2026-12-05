@@ -194,3 +194,10 @@ public class LostFoundActivityItemVm
     public string? Details { get; set; }
     public DateTime CreatedAt { get; set; }
 }
+public class LostFoundRecoveryVm
+{
+    public int ReportId { get; set; }
+
+    [Required(ErrorMessage = "Please upload a photo.")]
+    public IFormFile? ProofImage { get; set; }
+}

@@ -1,0 +1,47 @@
+﻿@model UniHop.Models.LostFoundRecoveryVm
+
+<div class="lf-page">
+    <div class="lf-card-content">
+
+        <h2>I Found This Item!</h2>
+
+        <p>
+            Please upload a photo of the item
+            as proof before contacting its owner.
+        </p>
+
+        <form asp-action="FoundItem"
+              method="post"
+              enctype="multipart/form-data">
+
+            @Html.AntiForgeryToken()
+
+            <input type="hidden"
+                   asp-for="ReportId" />
+
+            <div class="mb-3">
+                <label>Upload Proof Photo</label>
+
+                <input asp-for="ProofImage"
+                       type="file"
+                       accept="image/jpeg,image/png,image/webp"
+                       class="form-control"
+                       required />
+
+                <span asp-validation-for="ProofImage"
+                      class="text-danger"></span>
+            </div>
+
+            <button type="submit"
+                    class="lf-btn lf-btn-primary">
+                Submit Proof & Open Chat
+            </button>
+
+            <a asp-action="Index"
+               class="lf-btn lf-btn-secondary">
+                Cancel
+            </a>
+
+        </form>
+    </div>
+</div>

@@ -1,13 +1,15 @@
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+using UniHop.Data;
 using UniHop.Models;
 using UniHop.Services;
 
 namespace UniHop.Controllers;
 
 [Authorize]
-public class LostFoundController(LostFoundService service) : Controller
+public class LostFoundController(LostFoundService service, UniHopDb db, LostFoundImageStore imageStore) : Controller
 {
     private int? CurrentUserId
     {
@@ -493,5 +495,94 @@ public class LostFoundController(LostFoundService service) : Controller
             : "The handover could not be cancelled.";
 
         return RedirectToAction(nameof(AdminClaims));
+    }
+    [HttpGet]
+    public async Task<IActionResult> FoundItem(int id)
+    {
+        if (CurrentUserId is not int userId)
+            return Challenge();
+
+        var report = await db.LostFound
+            .FirstOrDefaultAsync(x => x.Id == id);
+
+        if (report == null ||
+            report.Type != "Lost" ||
+            report.Status != "Open" ||
+            report.ReporterId == userId)
+        {
+            return NotFound();
+        }
+
+        return View(new LostFoundRecoveryVm
+        {
+            ReportId = id
+        });
+    }
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> FoundItem(
+    LostFoundRecoveryVm model)
+    {
+        if (CurrentUserId is not int userId)
+            return Challenge();
+
+        var report = await db.LostFound
+            .FirstOrDefaultAsync(x =>
+                x.Id == model.ReportId);
+
+        if (report == null ||
+            report.Type != "Lost" ||
+            report.Status != "Open" ||
+            report.ReporterId == userId)
+        {
+            return NotFound();
+        }
+
+        if (model.ProofImage == null ||
+            model.ProofImage.Length == 0)
+        {
+            ModelState.AddModelError(
+                nameof(model.ProofImage),
+                "Please upload a proof photo."
+            );
+
+            return View(model);
+        }
+
+        try
+        {
+            string imageKey = await imageStore.SaveAsync(
+                model.ProofImage
+            );
+
+            var recovery = new LostFoundRecovery
+            {
+                ReportId = report.Id,
+                FinderId = userId,
+                OwnerId = report.ReporterId,
+                ProofImageKey = imageKey,
+                Status = "Pending",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            db.LostFoundRecoveries.Add(recovery);
+
+            await db.SaveChangesAsync();
+
+            return RedirectToAction(
+                "Index",
+                "LostFoundChat",
+                new { id = recovery.Id }
+            );
+        }
+        catch (InvalidOperationException ex)
+        {
+            ModelState.AddModelError(
+                nameof(model.ProofImage),
+                ex.Message
+            );
+
+            return View(model);
+        }
     }
 }

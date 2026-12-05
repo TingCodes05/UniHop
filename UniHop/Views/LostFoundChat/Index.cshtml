@@ -1,0 +1,327 @@
+﻿
+@{
+    Layout = null;
+
+    var id = (int)ViewBag.RecoveryId;
+    var item = (string)ViewBag.ItemName;
+    var other = (string)ViewBag.OtherParty;
+    var proof = (string)ViewBag.ProofImageUrl;
+
+    bool isFinder = (bool)ViewBag.IsFinder;
+    bool finderConfirmed = (bool)ViewBag.FinderConfirmed;
+    bool ownerConfirmed = (bool)ViewBag.OwnerConfirmed;
+}
+
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1" />
+
+    <title>UniHop Lost & Found Chat</title>
+
+    <style>
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #fff7fa;
+            color: #55364a;
+            display: flex;
+            flex-direction: column;
+            height: 100vh;
+        }
+
+        header {
+            background: #b75b82;
+            color: white;
+            padding: 18px;
+        }
+
+        header h2 {
+            margin: 0 0 5px;
+        }
+
+        header p {
+            margin: 0;
+            opacity: .9;
+        }
+
+        .proof {
+            padding: 15px;
+            background: white;
+            border-bottom: 1px solid #efd9e3;
+        }
+
+        .proof img {
+            max-width: 180px;
+            max-height: 150px;
+            object-fit: contain;
+            border-radius: 10px;
+            display: block;
+            margin-top: 8px;
+        }
+
+        #messages {
+            flex: 1;
+            overflow-y: auto;
+            padding: 18px;
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .bubble {
+            max-width: 75%;
+            padding: 11px 14px;
+            border-radius: 15px;
+            background: white;
+            align-self: flex-start;
+            overflow-wrap: anywhere;
+            border: 1px solid #efdce5;
+        }
+
+        .bubble.mine {
+            background: #f5dce8;
+            align-self: flex-end;
+        }
+
+        .time {
+            display: block;
+            font-size: 11px;
+            color: #8b7282;
+            margin-top: 6px;
+        }
+
+        #chatForm {
+            display: flex;
+            gap: 10px;
+            padding: 14px;
+            background: white;
+            border-top: 1px solid #efdce5;
+        }
+
+        #message {
+            flex: 1;
+            min-width: 0;
+            padding: 12px;
+            border: 1px solid #dfbfd0;
+            border-radius: 10px;
+        }
+
+        button {
+            border: none;
+            background: #b75b82;
+            color: white;
+            padding: 12px 18px;
+            border-radius: 10px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: .5;
+        }
+
+        .return-section {
+            padding: 15px;
+            background: white;
+            border-top: 1px solid #efdce5;
+        }
+
+        .return-section p {
+            margin-top: 0;
+        }
+
+        .error {
+            color: #b42350;
+            padding: 5px 15px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h2>Lost & Found Chat</h2>
+    <p>@item · Conversation with @other</p>
+</header>
+
+<div class="proof">
+    <strong>Photo proof submitted by finder</strong>
+    <img src="@proof" alt="Found item proof" />
+</div>
+
+<div id="messages">
+    Loading messages...
+</div>
+
+<div id="error" class="error"></div>
+
+<form id="chatForm">
+    @Html.AntiForgeryToken()
+
+    <input id="message"
+           name="message"
+           maxlength="1000"
+           placeholder="Type a message..."
+           required />
+
+    <button id="send" type="submit">Send</button>
+</form>
+
+<div class="return-section">
+    <p><strong>Item return confirmation</strong></p>
+
+    <p>
+        Finder:
+        @(finderConfirmed ? "Confirmed" : "Waiting")
+    </p>
+
+    <p>
+        Original reporter:
+        @(ownerConfirmed ? "Confirmed" : "Waiting")
+    </p>
+
+    @if (isFinder && !finderConfirmed)
+    {
+        <form method="post"
+              action="/lost-found-chat/@id/confirm">
+            @Html.AntiForgeryToken()
+            <button type="submit">
+                Confirm Item Handed Over
+            </button>
+        </form>
+    }
+    else if (!isFinder && !ownerConfirmed)
+    {
+        <form method="post"
+              action="/lost-found-chat/@id/confirm">
+            @Html.AntiForgeryToken()
+            <button type="submit">
+                Confirm Item Received
+            </button>
+        </form>
+    }
+
+    @if (finderConfirmed && ownerConfirmed)
+    {
+        <strong>Item successfully returned!</strong>
+    }
+</div>
+
+<script>
+(() => {
+    const id = @id;
+
+    const box = document.getElementById("messages");
+    const form = document.getElementById("chatForm");
+    const input = document.getElementById("message");
+    const send = document.getElementById("send");
+    const error = document.getElementById("error");
+
+    let previous = "";
+
+    async function refreshMessages() {
+        try {
+            const response = await fetch(
+                `/lost-found-chat/${id}/messages`,
+                { credentials: "same-origin", cache: "no-store" }
+            );
+
+            if (!response.ok)
+                throw new Error("Unable to load messages.");
+
+            const messages = await response.json();
+            const key = JSON.stringify(messages);
+
+            if (key === previous) return;
+
+            previous = key;
+
+            const nearBottom =
+                box.scrollHeight - box.scrollTop -
+                box.clientHeight < 100;
+
+            box.replaceChildren();
+
+            if (messages.length === 0) {
+                box.textContent =
+                    "Your conversation starts here.";
+            }
+
+            messages.forEach(m => {
+                const bubble = document.createElement("div");
+
+                bubble.className =
+                    "bubble" + (m.mine ? " mine" : "");
+
+                const content = document.createElement("div");
+                content.textContent = m.content;
+
+                const time = document.createElement("span");
+                time.className = "time";
+                time.textContent =
+                    String(m.at).slice(0, 16).replace("T", " ") + " UTC";
+
+                bubble.append(content, time);
+                box.appendChild(bubble);
+            });
+
+            if (nearBottom)
+                box.scrollTop = box.scrollHeight;
+
+            error.textContent = "";
+
+        } catch (e) {
+            error.textContent = e.message;
+        }
+    }
+
+    form.addEventListener("submit", async e => {
+        e.preventDefault();
+
+        const message = input.value.trim();
+
+        if (!message) return;
+
+        send.disabled = true;
+
+        try {
+            const response = await fetch(
+                `/lost-found-chat/${id}/send`,
+                {
+                    method: "POST",
+                    body: new FormData(form),
+                    credentials: "same-origin"
+                }
+            );
+
+            if (!response.ok)
+                throw new Error("Message could not be sent.");
+
+            input.value = "";
+
+            await refreshMessages();
+
+        } catch (e) {
+            error.textContent = e.message;
+        } finally {
+            send.disabled = false;
+            input.focus();
+        }
+    });
+
+    refreshMessages();
+
+    setInterval(() => {
+        if (!document.hidden)
+            refreshMessages();
+    }, 3000);
+
+})();
+</script>
+
+</body>
+</html>
