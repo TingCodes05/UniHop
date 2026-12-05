@@ -1,5 +1,6 @@
 @model UniHop.Models.ModuleVm
 @{ViewData["Title"]=Model.Title;var role=User.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value??"Passenger";}
+@{var navigationRequests = (Dictionary<int,int>)(ViewBag.NavigationRequests ?? new Dictionary<int,int>());}
 <div class="section-head"><div><div class="eyebrow blue">CAMPUS CARPOOLING · MODULE</div><h1>@Model.Title</h1><p>@Model.Subtitle</p></div>
     <div class="table-tools">
         @if (Model.CanCreate)
@@ -87,6 +88,8 @@
  @if(row.AllowEdit && Model.CanManage && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action" href="/m/@Model.Slug/edit/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Change Seats":"Edit")</a>}
  @if(row.AllowDelete && Model.CanManage && !(role=="Admin" && (Model.Slug=="vehicles" || Model.Slug=="reviews")) && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void Payment":Model.Slug=="users"?"Block User":Model.Slug=="rewards"?"Deactivate":Model.Slug=="lostfound"?"Close Record":"Change Status")</a>}
  @if(Model.Slug=="bookings"&&role=="Passenger"&&row.CanRecordPayment) {<a class="link-action" href="/m/payments">Payment History</a>}
+ @if(Model.Slug=="bookings" && role=="Passenger" && navigationRequests.TryGetValue(row.Id, out var navigationRequestId))
+ {<a class="link-action" href="/ride-requests/navigate/@navigationRequestId">View Trip Navigation</a>}
  @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Requested")
  {<form class="inline-post" method="post" action="/m/bookings/accept/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit">Accept</button></form>
   <form class="inline-post" method="post" action="/m/bookings/reject/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link danger" type="submit" onclick="return confirm('Decline this passenger request?')">Decline</button></form>}

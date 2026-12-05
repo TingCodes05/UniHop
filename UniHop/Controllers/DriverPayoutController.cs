@@ -29,7 +29,8 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
         ViewBag.WalletRows=transactions;
         ViewBag.WalletTotal=transactions.Sum(x=>x.DriverShare);
         ViewBag.CashTotal=transactions.Where(x=>x.Method=="Cash").Sum(x=>x.DriverShare);
-        ViewBag.ElectronicTotal=transactions.Where(x=>x.Method!="Cash").Sum(x=>x.DriverShare);
+        ViewBag.ElectronicTotal=transactions.Where(x=>x.Method!="Cash" && x.Method!="UniHop QR (Demo)").Sum(x=>x.DriverShare);
+        ViewBag.DemoQrTotal=transactions.Where(x=>x.Method=="UniHop QR (Demo)").Sum(x=>x.DriverShare);
         var history = withdrawals.GetRequests(Uid);
         var earnedCents = await withdrawals.EarnedCentsAsync(Uid);
         var reservedCents = history.Where(x => x.Status is "Pending" or "Approved" or "Transferred").Sum(x => x.AmountCents);

@@ -40,7 +40,7 @@ public sealed class WalletWithdrawalService(UniHopDb db)
         var payments = await (from p in db.Payments.AsNoTracking()
                               join b in db.Bookings.AsNoTracking() on p.BookingId equals b.Id
                               join r in db.RideOffers.AsNoTracking() on b.RideOfferId equals r.Id
-                              where r.DriverId == driverId && b.Status == "Completed" && p.Status == "Paid" && p.Method != "Cash"
+                              where r.DriverId == driverId && b.Status == "Completed" && p.Status == "Paid" && p.Method != "Cash" && p.Method != "UniHop QR (Demo)"
                               select new { p.Amount, p.Id, p.BookingId }).ToListAsync();
         // Prevent multiple local payment rows for one booking from inflating the withdrawal ledger:
         // distinct payment rows are legitimate only when the payment design supports installments.

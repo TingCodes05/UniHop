@@ -11,6 +11,7 @@ namespace UniHop.Controllers;
 [Route("TripPayment")]
 public sealed class TripPaymentController(UniHopDb db,UniHop.Services.PrivatePaymentFiles files) : Controller
 {
+    private static readonly SemaphoreSlim DemoPaymentGate = new(1, 1);
     private int UserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:0;
 
     [Authorize(Roles="Passenger")]
@@ -27,30 +28,89 @@ public sealed class TripPaymentController(UniHopDb db,UniHop.Services.PrivatePay
         return View();
     }
 
-    // A screenshot is a payment claim, not bank settlement. The receiver must confirm funds.
+    // UniHop QR is an OFFLINE SIMULATION for the university project.
+    // The QR URL leads back to this authenticated app; it is NOT a DuitNow/bank QR.
+    // The wallet is an accounting projection over Paid records, not a cash account.
     [Authorize(Roles="Passenger")]
-    [HttpPost("Checkout/{bookingId:int}")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Submit(int bookingId,string method,IFormFile? receiptImage)
+    [HttpGet("WalletQR/{bookingId:int}")]
+    public async Task<IActionResult> WalletQr(int bookingId)
     {
-        var b=await db.Bookings.FirstOrDefaultAsync(x=>x.Id==bookingId && x.PassengerId==UserId && (x.Status=="Boarded" || x.Status=="Completed"));
-        if(b==null)return NotFound();
-        if(method!="Cash"&&method!="DuitNow QR")return BadRequest("Unsupported payment method. Choose Cash or DuitNow QR.");
-        var ride=await db.RideOffers.FindAsync(b.RideOfferId);if(ride==null)return NotFound();
-        var payout=files.GetDriver(ride.DriverId);
-        if(method=="DuitNow QR"&&string.IsNullOrWhiteSpace(payout.QrFile))
-        {TempData["Error"]="Driver has not uploaded a QR.";return RedirectToAction(nameof(Checkout),new{bookingId});}
-        if(method=="DuitNow QR"&&(receiptImage==null||receiptImage.Length==0))
-        {TempData["Error"]="Upload your transaction receipt image.";return RedirectToAction(nameof(Checkout),new{bookingId});}
-        if(await db.Payments.AnyAsync(p=>p.BookingId==bookingId&&p.Status!="Void"))
-        {TempData["Error"]="A payment record already exists for this booking.";return RedirectToAction(nameof(Checkout),new{bookingId});}
-        string key="";
-        try{if(method=="DuitNow QR")key=await files.SaveImage(receiptImage!);}
-        catch(InvalidOperationException ex){TempData["Error"]=ex.Message;return RedirectToAction(nameof(Checkout),new{bookingId});}
-        db.Payments.Add(new PaymentRecord{BookingId=bookingId,Amount=b.TotalFare,Method=method,Reference=key,Status="Pending",RecordedAt=DateTime.UtcNow});
-        await db.SaveChangesAsync();
-        TempData["Toast"]=method=="Cash"?"Cash payment selected. The driver must confirm receiving it.":"QR payment claim submitted. The assigned driver must verify funds in their bank account before marking Paid.";
-        return Redirect("/m/payments");
+        var booking = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == bookingId && b.PassengerId == UserId);
+        if (booking == null) return NotFound();
+        if (booking.Status is not ("Boarded" or "Completed")) return BadRequest("QR checkout opens after boarding.");
+        var ride = await db.RideOffers.AsNoTracking().FirstOrDefaultAsync(r => r.Id == booking.RideOfferId);
+        if (ride == null) return NotFound();
+        ViewBag.Booking = booking;
+        ViewBag.Route = ride.Origin + " → " + ride.Destination;
+        ViewBag.DriverName = await db.Users.AsNoTracking().Where(u => u.Id == ride.DriverId).Select(u => u.FullName).FirstOrDefaultAsync() ?? "Assigned driver";
+        ViewBag.Existing = await db.Payments.AsNoTracking().FirstOrDefaultAsync(p => p.BookingId == bookingId && p.Status != "Void");
+        return View();
     }
+
+    // Cash: pending until driver confirms handover.
+    // Demo QR: an explicit classroom confirmation records a simulated wallet credit immediately.
+    [Authorize(Roles="Passenger")]
+    [HttpPost("Checkout/{bookingId:int}")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Submit(int bookingId, string method, IFormFile? receiptImage)
+    {
+        if (method is not ("Cash" or "UniHop QR (Demo)"))
+            return BadRequest("Choose Cash or UniHop QR.");
+
+        await DemoPaymentGate.WaitAsync();
+        try
+        {
+            var booking = await db.Bookings.FirstOrDefaultAsync(b => b.Id == bookingId && b.PassengerId == UserId);
+            if (booking == null) return NotFound();
+            if (booking.Status is not ("Boarded" or "Completed"))
+                return BadRequest("Payments are available only after boarding.");
+            var ride = await db.RideOffers.AsNoTracking().FirstOrDefaultAsync(r => r.Id == booking.RideOfferId);
+            if (ride == null) return NotFound();
+            if (!await db.Users.AnyAsync(u => u.Id == ride.DriverId && u.Role == "Driver"))
+                return BadRequest("This booking does not have an assigned driver.");
+            if (await db.Payments.AnyAsync(p => p.BookingId == bookingId && p.Status != "Void"))
+            {
+                TempData["Error"] = "This booking already has a payment record. Payment cannot be submitted twice.";
+                return RedirectToAction(nameof(Checkout), new { bookingId });
+            }
+
+            bool isDemo = method == "UniHop QR (Demo)";
+            db.Payments.Add(new PaymentRecord
+            {
+                BookingId = booking.Id,
+                Amount = booking.TotalFare,
+                Method = method,
+                Reference = isDemo ? "UNIHOP-DEMO-QR" : "",
+                Status = isDemo ? "Paid" : "Pending",
+                RecordedAt = DateTime.UtcNow
+            });
+            // Keep the original rule: loyalty points are earned only for Completed + Paid.
+            // The later trip-completion workflow awards points for paid Boarded trips.
+            if (isDemo && booking.Status == "Completed" &&
+                !await db.PointsLedger.AnyAsync(p => p.BookingId == booking.Id && p.Reason == "Completed trip"))
+            {
+                var points = (int)decimal.Floor(booking.TotalFare);
+                var passenger = await db.Users.FindAsync(booking.PassengerId);
+                if (points > 0 && passenger != null)
+                {
+                    passenger.Points += points;
+                    db.PointsLedger.Add(new PointsEntry
+                    {
+                        UserId = passenger.Id, BookingId = booking.Id, Delta = points,
+                        RemainingPoints = points, Reason = "Completed trip",
+                        RecordedAt = DateTime.UtcNow, ExpiresAt = DateTime.UtcNow.AddMonths(12)
+                    });
+                }
+            }
+            await db.SaveChangesAsync();
+            TempData["Toast"] = isDemo
+                ? "Demo QR payment completed. The assigned driver's internal earnings ledger now includes 90% of this fare; 10% is recorded as UniHop commission. No bank transfer took place."
+                : "Cash selected. Your driver must confirm receiving the cash before it is marked Paid.";
+            return Redirect("/m/payments");
+        }
+        finally { DemoPaymentGate.Release(); }
+    }
+
     [Authorize(Roles="Passenger,Driver,Admin")]
     [HttpGet("Proof/{paymentId:int}")]
     public async Task<IActionResult> Proof(int paymentId)

@@ -24,6 +24,9 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.Role=Role;
         ViewBag.Vehicles=Role=="Driver"?await db.Vehicles.Where(v=>v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today).ToListAsync():new List<Vehicle>();
         ViewBag.Passengers=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.FullName);
+        ViewBag.BoardedBookingIds = Role == "Passenger" ? (await db.Bookings.AsNoTracking()
+            .Where(b => b.PassengerId == Uid && (b.Status == "Boarded" || b.Status == "Completed"))
+            .Select(b => b.Id).ToListAsync()).ToHashSet() : new HashSet<int>();
         // Phone numbers are disclosed only to the driver who accepted that request.
         ViewBag.ContactPhones=Role=="Driver" ? await db.PassengerRideRequests.AsNoTracking()
             .Where(r=>r.AcceptedDriverId==Uid && r.Status=="Accepted")
@@ -35,10 +38,16 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     [HttpGet("navigate/{id:int}")]
     public async Task<IActionResult> Navigate(int id)
     {
-        if (Role != "Driver") return Denied();
+        if (Role is not ("Driver" or "Passenger")) return Denied();
         var request = await db.PassengerRideRequests.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.Id == id && r.AcceptedDriverId == Uid && r.Status == "Accepted");
-        if (request == null) return NotFound();
+            .FirstOrDefaultAsync(r => r.Id == id && r.Status == "Accepted" &&
+                (Role == "Driver" ? r.AcceptedDriverId == Uid : r.PassengerId == Uid));
+        if (request == null || !request.BookingId.HasValue) return NotFound();
+        var booking = await db.Bookings.AsNoTracking().FirstOrDefaultAsync(b => b.Id == request.BookingId.Value);
+        if (booking == null || booking.Status == "Cancelled") return NotFound();
+        if (Role == "Passenger" && booking.Status is not ("Boarded" or "Completed")) return Denied();
+        ViewBag.NavigationRole = Role;
+        ViewBag.BookingStatus = booking.Status;
         return View(request);
     }
     [HttpGet("new")]
@@ -160,10 +169,9 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         request.Status="Cancelled";await db.SaveChangesAsync();return RedirectToAction(nameof(Index));
     }
     [HttpPost("accept/{id:int}")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Accept(int id,int vehicleId,bool confirmPickup)
+    public async Task<IActionResult> Accept(int id,int vehicleId)
     {
         if(Role!="Driver")return Denied();
-        if(!confirmPickup){TempData["Error"]="Confirm that you can contact and pick up this passenger before accepting.";return RedirectToAction(nameof(Index));}
         var user=await db.Users.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==Uid && x.Status=="Active" && x.Role=="Driver");
         var vehicle=await db.Vehicles.AsNoTracking().FirstOrDefaultAsync(v=>v.Id==vehicleId && v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today);
         if(user==null||vehicle==null){TempData["Error"]="An active driver with valid vehicle documents is required.";return RedirectToAction(nameof(Index));}

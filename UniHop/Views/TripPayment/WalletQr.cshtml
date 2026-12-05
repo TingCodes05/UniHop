@@ -1,0 +1,27 @@
+@using UniHop.Models
+@{
+ ViewData["Title"]="UniHop QR Payment (Demo)";
+ var booking=(Booking)ViewBag.Booking;
+ var route=(string)ViewBag.Route;
+ var driver=(string)ViewBag.DriverName;
+ var existing=(PaymentRecord?)ViewBag.Existing;
+}
+<div class="section-head"><div><div class="eyebrow blue">UNIHOP · QR</div><h1>Pay to Driver Wallet</h1><p>UniHop classroom demonstration</p></div><a class="btn subtle" href="/TripPayment/Checkout/@booking.Id">Back to Checkout</a></div>
+<div class="panel form-panel" style="max-width:680px;margin:20px auto;text-align:center">
+ <h2>Booking B-@booking.Id</h2>
+ <p>@route</p>
+ <p>Assigned Driver: <strong>@driver</strong></p>
+ <h2 style="color:#a34978">RM @booking.TotalFare.ToString("0.00")</h2>
+ <div class="alert warning" style="text-align:left"><strong>Demo payment only.</strong> This page records a simulated credit in UniHop's internal Driver Wallet; it does not transfer money from any bank or e-wallet.</div>
+ @if(existing != null)
+ { <p><strong>Payment already recorded: @existing.Status</strong> (@existing.Method).</p><a class="btn primary" href="/m/payments">Payment History</a> }
+ else
+ {
+  <p>Confirm to record this simulated QR payment as Paid immediately. The driver receives 90% in the internal ledger and UniHop records 10% commission.</p>
+  <form method="post" action="/TripPayment/Checkout/@booking.Id">
+   @Html.AntiForgeryToken()
+   <input type="hidden" name="method" value="UniHop QR (Demo)" />
+   <button class="btn primary" type="submit">Confirm Demo QR Payment</button>
+  </form>
+ }
+</div>

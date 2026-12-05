@@ -6,16 +6,18 @@
     var total=(decimal)(ViewBag.WalletTotal ?? 0m);
     var cash=(decimal)(ViewBag.CashTotal ?? 0m);
     var electronic=(decimal)(ViewBag.ElectronicTotal ?? 0m);
+    var demoQr=(decimal)(ViewBag.DemoQrTotal ?? 0m);
     var available=(decimal)(ViewBag.AvailableBalance ?? 0m);
     var pending=(decimal)(ViewBag.PendingWithdrawal ?? 0m);
     var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
 }
 <div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawal requests and bank destination.</p></div></div>
-<div class="alert warning">This is a <b>recorded earnings ledger</b>, NOT a real-money wallet. The totals below are computed from locally confirmed Paid bookings. Cash received directly is not money held by UniHop. Withdrawal requests are tracked locally; your administrator can record manual payouts. This is not a real-money balance or automated bank transfer.</div>
+<div class="alert warning">This is a <b>recorded earnings ledger</b>, NOT a real-money wallet. UniHop QR demo payments are simulated credits only and cannot be withdrawn. The totals below are computed from locally confirmed Paid bookings. Cash received directly is not money held by UniHop. Withdrawal requests are tracked locally; your administrator can record manual payouts. This is not a real-money balance or automated bank transfer.</div>
 <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:18px 0">
 <div class="panel" style="padding:20px"><div class="muted">Recorded driver share (90%)</div><h2>RM @total.ToString("0.00")</h2></div>
 <div class="panel" style="padding:20px"><div class="muted">Cash received / locally confirmed</div><h2>RM @cash.ToString("0.00")</h2></div>
-<div class="panel" style="padding:20px"><div class="muted">Electronic payments marked Paid</div><h2>RM @electronic.ToString("0.00")</h2></div>
+<div class="panel" style="padding:20px"><div class="muted">Confirmed bank payments (recorded)</div><h2>RM @electronic.ToString("0.00")</h2></div>
+<div class="panel" style="padding:20px"><div class="muted">UniHop QR demo wallet credit</div><h2>RM @demoQr.ToString("0.00")</h2><small class="muted">Internal simulation · not real bank funds</small></div>
 </div>
 <div class="panel form-panel"><h2>My earnings ledger</h2><p>Only your own bookings with confirmed Paid payment records are listed. Withdrawable electronic earnings still require completed trips. These entries do not establish actual bank settlement.</p>
 <div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Driver 90%</th></tr></thead><tbody>
@@ -61,7 +63,7 @@
 <div class="panel form-panel">
 <h2>Request Withdrawal</h2>
 <p>Available internal recorded balance: <strong>RM @available.ToString("0.00")</strong> · Pending or approved requests: RM @pending.ToString("0.00")</p>
-<p>Only non-cash Paid and Completed ride records count toward this project balance. Cash collected directly is excluded. A withdrawal request does not transfer money.</p>
+<p>Only eligible real non-cash Paid and Completed ride records count toward this project balance. Demo QR credits do not become withdrawable money. Cash collected directly is excluded. A withdrawal request does not transfer money.</p>
 <form method="post" asp-controller="DriverPayout" asp-action="RequestWithdrawal">
 @Html.AntiForgeryToken()
 <div class="form-group"><label for="withdrawAmount">Amount (RM)</label><input id="withdrawAmount" type="number" name="amount" min="0.01" max="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" step="0.01" required /></div>

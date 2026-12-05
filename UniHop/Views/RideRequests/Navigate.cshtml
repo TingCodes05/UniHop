@@ -14,30 +14,31 @@
     }
 }
 @{
-    ViewData["Title"] = "Driver Navigation";
+    var navigationRole = (string)(ViewBag.NavigationRole ?? "Driver");
+    ViewData["Title"] = navigationRole == "Passenger" ? "Trip Navigation" : "Driver Navigation";
     string origin = Coords(Model.Origin) ?? "";
     string destination = Coords(Model.Destination) ?? "";
 }
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyo7yYfY8eAbxk=" crossorigin="" />
 <style>
-.nav-wrap{max-width:1100px;margin:25px auto;padding:22px;border-radius:16px}
+.nav-wrap{max-width:1100px;margin:25px auto;padding:22px;border-radius:16px;min-width:0;overflow:hidden}
 .nav-wrap h1{margin:0 0 8px}.nav-actions{display:flex;gap:9px;flex-wrap:wrap;margin:15px 0}
-.nav-info{margin:12px 0;line-height:1.6}.nav-map{height:min(62vh,570px);min-height:330px;border-radius:12px;z-index:0}
+.nav-info{margin:12px 0;line-height:1.6}.nav-map{display:block;width:100%;height:min(62vh,570px);min-height:330px;border-radius:12px;z-index:0;overflow:hidden;background:#ede8ec}.nav-map .leaflet-tile{max-width:none!important;max-height:none!important}.nav-map .leaflet-pane img{max-width:none!important}
 .nav-status{margin:12px 0;color:inherit}.nav-wrap .btn{cursor:pointer}
 </style>
 <section class="panel nav-wrap">
- <h1>Driver Navigation</h1>
- <p>Follow your accepted ride from pickup to destination. Location tracking only begins when you press Start Navigation.</p>
+ <h1>@(navigationRole == "Passenger" ? "Trip Navigation" : "Driver Navigation")</h1>
+ <p>@(navigationRole == "Passenger" ? "View your route after boarding. You can optionally show your own location on the map." : "Passenger boarded? Follow the route to the destination. Tap Start Navigation to enable GPS tracking.")</p>
  <div class="nav-info"><strong>Pickup:</strong> @Model.Origin<br /><strong>Destination:</strong> @Model.Destination</div>
  <div class="nav-actions">
-  <button type="button" class="btn primary" id="startNav">Start Navigation</button>
+  <button type="button" class="btn primary" id="startNav">@(navigationRole == "Passenger" ? "Show My Location" : "Start Navigation")</button>
   <button type="button" class="btn subtle" id="stopNav" disabled>Stop Navigation</button>
   <button type="button" class="btn subtle" id="recenterNav">Center Map</button>
   <a class="btn subtle" href="/ride-requests">Back to Requests</a>
  </div>
  <div id="navStatus" class="nav-status" role="status">Loading route…</div>
  <div id="navMap" class="nav-map" aria-label="Map showing pickup, destination, and route"></div>
- <p class="input-help">Live GPS position is shown only while this page is open and tracking is enabled. This is a basic map-following feature, not turn-by-turn voice guidance. Do not operate the screen while driving.</p>
+ <p class="input-help">Your browser GPS position is displayed only on your own device while tracking is enabled. It is not shared with the other user. This is a route map, not automatic turn-by-turn voice guidance. Do not operate a screen while driving.</p>
 </section>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script>
@@ -50,6 +51,7 @@ const parse=(s)=>{const a=s.split(',').map(Number);return a.length===2&&a.every(
 const a=parse(from),b=parse(to);
 if(!a||!b){status.textContent='Unable to locate this trip on the map.';startBtn.disabled=true;return;}
 const map=L.map('navMap').setView(a,14);
+setTimeout(()=>map.invalidateSize(),150);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap contributors'}).addTo(map);
 const p=L.marker(a).addTo(map).bindPopup('Pickup');
 const d=L.marker(b).addTo(map).bindPopup('Destination');

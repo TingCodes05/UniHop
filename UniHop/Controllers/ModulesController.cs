@@ -3,19 +3,32 @@ using System.Text;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UniHop.Services;
+using UniHop.Data;
+using Microsoft.EntityFrameworkCore;
 
 namespace UniHop.Controllers;
 [Authorize]
 [Route("m/{module}")]
-public class ModulesController(ModuleService service):Controller
+public class ModulesController(ModuleService service, UniHopDb db):Controller
 {
     private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var n)?n:0;
     private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public IActionResult Index(string module)
+    public async Task<IActionResult> Index(string module)
     {
         if(!ModuleService.CanSee(module,Role))return Denied();
+        ViewBag.NavigationRequests = new Dictionary<int,int>();
+        if (module == "bookings" && Role == "Passenger")
+        {
+            var rows = await db.PassengerRideRequests.AsNoTracking()
+                .Where(r => r.PassengerId == Uid && r.BookingId.HasValue && r.Status == "Accepted")
+                .Join(db.Bookings.AsNoTracking().Where(b => b.PassengerId == Uid &&
+                    (b.Status == "Boarded" || b.Status == "Completed")),
+                    r => r.BookingId!.Value, b => b.Id, (r,b) => new {b.Id, RequestId = r.Id})
+                .ToListAsync();
+            ViewBag.NavigationRequests = rows.GroupBy(x => x.Id).ToDictionary(g => g.Key, g => g.First().RequestId);
+        }
         return View("~/Views/Modules/Index.cshtml",service.List(module,Uid,Role));
     }
     [HttpGet("export")]
@@ -137,6 +150,14 @@ public class ModulesController(ModuleService service):Controller
         if(module!="bookings")return NotFound();
         var result=await service.DriverBookingAction(id,Uid,Role,action);
         TempData[result.ok?"Toast":"Error"]=result.message;
+        if (result.ok && action == "board")
+        {
+            var assignedRequest = await db.PassengerRideRequests.AsNoTracking()
+                .Where(r => r.BookingId == id && r.AcceptedDriverId == Uid && r.Status == "Accepted")
+                .Select(r => (int?)r.Id).FirstOrDefaultAsync();
+            if (assignedRequest.HasValue)
+                return Redirect("/ride-requests/navigate/" + assignedRequest.Value + "?boarded=1");
+        }
         return Redirect("/m/bookings");
     }
 
