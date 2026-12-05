@@ -115,6 +115,14 @@ public class LostFoundController(LostFoundService service) : Controller
         if (CurrentUserId is not int userId)
             return Challenge();
 
+        if (model.Image == null || model.Image.Length == 0)
+        {
+            ModelState.AddModelError(
+                nameof(model.Image),
+                "An item photo is required."
+            );
+        }
+
         if (!ModelState.IsValid)
             return View(model);
 

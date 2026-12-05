@@ -6,7 +6,7 @@ using UniHop.Data;
 
 namespace UniHop.Controllers;
 
-[Authorize(Roles = "Admin,Passenger")]
+[Authorize(Roles = "Admin,Passenger,Driver")]
 [Route("PaymentCenter")]
 public sealed class PaymentCenterController(UniHopDb db) : Controller
 {

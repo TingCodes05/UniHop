@@ -439,13 +439,13 @@
 
                     <div class="lf-form-group lf-form-full">
                         <label asp-for="Image" class="lf-form-label">
-                            Item Photo (Optional)
+                            Item Photo <span class="lf-required">*</span>
                         </label>
 
                         <input asp-for="Image"
                                type="file"
                                class="lf-form-control"
-                               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+                               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required />
 
                         <span asp-validation-for="Image" class="lf-validation"></span>
 

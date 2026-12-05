@@ -33,7 +33,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     public static bool CanSee(string mod, string role) => Names.Contains(mod) && role switch
     {
         "Admin" => true,
-        "Driver" => mod is "vehicles" or "rides" or "bookings" or "payments" or "reviews" or "lostfound",
+        "Driver" => mod is "vehicles" or "bookings" or "payments" or "reviews" or "lostfound",
         "Passenger" => mod is "bookings" or "payments" or "reviews" or "rewards" or "lostfound",
         _ => false
     };
@@ -423,6 +423,14 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
 
             return;
         }
+
+        await SaveVehicleProofAsync(
+            owner, v.Id, "Insurance", insuranceFile, true
+);
+
+        await SaveVehicleProofAsync(
+            owner, v.Id, "RoadTax", roadTaxFile, true
+        );
 
         var result = await driverStore.ValidateAsync(
             file,
