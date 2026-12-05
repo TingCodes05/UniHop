@@ -104,7 +104,7 @@ public sealed class WalletWithdrawalService(UniHopDb db)
             cmd.Parameters.AddWithValue("$amount", cents);
             cmd.Parameters.AddWithValue("$bank", bank.BankName.Trim());
             cmd.Parameters.AddWithValue("$name", bank.AccountName.Trim());
-            var digits = new string(bank.AccountNumber.Where(char.IsDigit).ToArray());
+            var digits = new string(bank.AccountNumber!.Where(char.IsDigit).ToArray());
             cmd.Parameters.AddWithValue("$last4", digits.Length <= 4 ? digits : digits[^4..]);
             cmd.Parameters.AddWithValue("$date", DateTime.UtcNow.ToString("O"));
             cmd.ExecuteNonQuery();

@@ -46,7 +46,7 @@ public sealed class DriverDocumentStore(IWebHostEnvironment environment)
     {
         path="";
         if (!Regex.IsMatch(key??"",@"^[0-9a-f]{32}\.(?:jpg|png|webp|pdf)$")) return false;
-        path=Path.Combine(DirectoryPath,key);return File.Exists(path);
+        path=Path.Combine(DirectoryPath,key!);return File.Exists(path);
     }
     public void DeleteIfExists(string key)
     {

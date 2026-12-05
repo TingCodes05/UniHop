@@ -424,14 +424,6 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             return;
         }
 
-        await SaveVehicleProofAsync(
-            owner, v.Id, "Insurance", insuranceFile, true
-);
-
-        await SaveVehicleProofAsync(
-            owner, v.Id, "RoadTax", roadTaxFile, true
-        );
-
         var result = await driverStore.ValidateAsync(
             file,
             imageOnly: true
