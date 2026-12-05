@@ -4,8 +4,8 @@
     var booking = (Booking)ViewBag.Booking;
     var route = (string)ViewBag.Route;
     var existing = (PaymentRecord?)ViewBag.Existing;
-    var walletUrl = Url.Action("WalletQr", "TripPayment", new { bookingId = booking.Id }, Context.Request.Scheme)
-                    ?? $"/TripPayment/WalletQR/{booking.Id}";
+    var driverId = (int)ViewBag.DriverId;
+    var hasDriverQr = (bool)ViewBag.HasDriverQr;
 }
 <div class="section-head"><div><div class="eyebrow blue">UNIHOP · PAYMENT</div><h1>Pay for Ride</h1><p>Choose a payment method for your ride.</p></div><a class="btn subtle" href="/m/bookings">Back to My Bookings</a></div>
 <div class="panel form-panel unihop-wallet-qr-checkout">
@@ -20,12 +20,12 @@
          @if (existing.Status == "Pending") { <span>Waiting for driver confirmation.</span> }
          <a href="/m/payments">Payment History</a>
      </div>
-     @if (!string.IsNullOrWhiteSpace(existing.Reference) && existing.Method != "UniHop QR (Demo)")
+     @if (!string.IsNullOrWhiteSpace(existing.Reference) && existing.Method == "DuitNow QR")
      { <a class="btn subtle" target="_blank" href="/TripPayment/Proof/@existing.Id">View receipt</a> }
   }
   else
   {
-    <form id="uh-wallet-checkout" method="post" action="/TripPayment/Checkout/@booking.Id">
+    <form id="uh-wallet-checkout" method="post" action="/TripPayment/Checkout/@booking.Id" enctype="multipart/form-data">
       @Html.AntiForgeryToken()
       <fieldset class="uh-wallet-choices">
         <legend>Payment method</legend>
@@ -34,23 +34,33 @@
           <span class="uh-choice-title">Cash — pay the driver directly</span>
         </label>
         <label class="uh-wallet-choice" for="uh-method-qr">
-          <input id="uh-method-qr" type="radio" name="method" value="UniHop QR (Demo)" />
-          <span class="uh-choice-title">QR — pay to driver wallet <small class="uh-choice-demo">Demo</small></span>
+          <input id="uh-method-qr" type="radio" name="method" value="DuitNow QR" />
+          <span class="uh-choice-title">QR — pay the driver</span>
         </label>
       </fieldset>
       <div id="uh-cash-description" class="uh-payment-help">Pay cash to your assigned driver. Payment stays Pending until your driver confirms receiving it.</div>
       <section id="uh-qr-content" hidden aria-live="polite">
-        <div class="uh-qr-poster">
-          <div class="uh-qr-brand"><img src="/images/unihop-logo.jpg" alt="UniHop" /></div>
-          <div class="uh-qr-heading">Pay to Driver Wallet</div>
-          <div id="uh-checkout-qr" class="uh-dynamic-code" data-url="@walletUrl" role="img" aria-label="QR code opening UniHop wallet demo checkout for Booking B-@booking.Id"></div>
-          <div class="uh-qr-subheading">QR Payment</div>
-          <p class="uh-qr-desc">Booking B-@booking.Id · RM @booking.TotalFare.ToString("0.00")</p>
-          <p class="uh-qr-desc">Scan to open your secure UniHop demo payment confirmation.</p>
-          <span class="uh-qr-demo-label">UniHop project demo · Not a bank / DuitNow QR</span>
-        </div>
-        <p class="uh-wallet-note">This QR links to UniHop, not to a bank. After confirming your <b>demo payment</b>, the system records Paid and credits 90% to the assigned driver's internal wallet ledger. UniHop records 10% commission. No real funds move.</p>
-        <a class="uh-qr-link" href="@walletUrl" target="_blank" rel="noopener">Open QR payment page</a>
+        @if (hasDriverQr)
+        {
+          <div class="uh-qr-poster">
+            <div class="uh-qr-brand"><img src="/images/unihop-logo.jpg" alt="UniHop" /></div>
+            <div class="uh-qr-heading">Pay to Driver</div>
+            <img src="/TripPayment/DriverQr/@driverId" alt="Driver's uploaded bank payment QR" style="width:100%;max-width:244px;height:auto;display:block;margin:18px auto;border-radius:8px" />
+            <div class="uh-qr-subheading">QR Payment</div>
+            <p class="uh-qr-desc">Booking B-@booking.Id · RM @booking.TotalFare.ToString("0.00")</p>
+            <p class="uh-qr-desc">Scan using your bank app to transfer to the driver.</p>
+          </div>
+          <div class="form-group" style="width:min(420px,100%);text-align:left">
+            <label for="uh-qr-receipt">Upload payment receipt (PNG, JPG or WebP, maximum 3 MB)</label>
+            <input id="uh-qr-receipt" name="receiptImage" type="file" accept="image/png,image/jpeg,image/webp" disabled />
+          </div>
+          <p class="uh-wallet-note">After transferring, upload the receipt. The driver must check their bank account before the booking is marked Paid. UniHop does not automatically transfer funds into its internal wallet.</p>
+          <a class="uh-qr-link" href="/TripPayment/WalletQR/@booking.Id">Open QR payment page</a>
+        }
+        else
+        {
+          <div class="alert warning">This driver has not uploaded a bank payment QR. Please select Cash, or ask the driver to add a QR in Driver Wallet.</div>
+        }
       </section>
       <div class="form-actions">
         <button id="uh-pay-submit" class="btn primary" type="submit">Submit Cash Payment</button>
@@ -91,27 +101,25 @@
   html[data-theme="dark"] .unihop-wallet-qr-checkout .uh-qr-link{color:#ffbddc}
   html[data-theme="dark"] .unihop-wallet-qr-checkout .unihop-fare-amount{color:#ffbddc}
 </style>
-<script src="~/js/unihop-qr.js" asp-append-version="true"></script>
+
 <script>
 (function(){
   const form=document.getElementById('uh-wallet-checkout');if(!form)return;
   const choices=Array.from(form.querySelectorAll('input[name="method"]'));
   const pane=document.getElementById('uh-qr-content'),cash=document.getElementById('uh-cash-description');
-  const action=document.getElementById('uh-pay-submit'),qr=document.getElementById('uh-checkout-qr');
-  let generated=false;
+  const action=document.getElementById('uh-pay-submit'),receipt=document.getElementById('uh-qr-receipt');
+  const hasDriverQr=@(hasDriverQr.ToString().ToLowerInvariant());
   function refresh(){
     const isQr=document.getElementById('uh-method-qr').checked;
     form.querySelectorAll('.uh-wallet-choice').forEach(label=>label.classList.toggle('is-selected',!!label.querySelector('input:checked')));
     pane.hidden=!isQr;cash.hidden=isQr;
-    action.textContent=isQr?'Confirm Demo QR Payment':'Submit Cash Payment';
-    if(isQr&&!generated){
-      try{window.UniHopQr.render(qr,qr.dataset.url);generated=true;}
-      catch(err){qr.textContent='QR could not be generated. Use Open QR payment page below.';console.error(err);}
-    }
+    action.textContent=isQr?'Submit QR Receipt':'Submit Cash Payment';
+    action.disabled=isQr&&!hasDriverQr;
+    if(receipt){receipt.disabled=!isQr;receipt.required=isQr;}
   }
   choices.forEach(c=>c.addEventListener('change',refresh));
   form.addEventListener('submit',e=>{
-    if(document.getElementById('uh-method-qr').checked && !confirm('This is a UniHop PROJECT DEMO. Confirm simulated QR payment and credit the assigned driver internal wallet ledger? No real bank transfer occurs.'))e.preventDefault();
+    if(document.getElementById('uh-method-qr').checked && !confirm('Have you transferred the full amount to the driver and uploaded your receipt? Your driver will verify receipt of funds.'))e.preventDefault();
   });
   refresh();
 })();
