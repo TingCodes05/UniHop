@@ -15,13 +15,16 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public IActionResult Index(string module)
+    public IActionResult Index(string module, bool upcoming = false)
     {
+        // Older driver dashboards and bookmarks pointed at the management list.
+        if (Role == "Driver" && string.Equals(module, "rides", StringComparison.OrdinalIgnoreCase))
+            return RedirectToAction(nameof(Index), new { module = "bookings", upcoming = true });
         if (!ModuleService.CanSee(module, Role)) return Denied();
-        return View("~/Views/Modules/Index.cshtml", service.List(module, Uid, Role));
+        return View("~/Views/Modules/Index.cshtml", service.List(module, Uid, Role, upcoming));
     }
     [HttpGet("export")]
-    public IActionResult Export(string module)
+    public IActionResult Export(string module, bool upcoming = false)
     {
         // Export the same role-scoped rows visible in the module list.
         // Reviews remain an administrator-only export to protect private feedback.
@@ -31,7 +34,7 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
             return Denied();
         }
 
-        var data = service.List(module, Uid, Role);
+        var data = service.List(module, Uid, Role, upcoming);
 
         string Escape(string value)
         {

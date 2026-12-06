@@ -5,8 +5,10 @@
     bool isDriver = role == "Driver";
     bool isAdmin = role == "Admin";
     string title = isDriver ? "Driver overview" : isAdmin ? "Operations overview" : "My journeys";
-    string mainLink = isDriver ? "/m/rides/create" : isAdmin ? "/Account/DriverApprovals" : "/ride-requests/new";
-    string mainText = isDriver ? "Offer a ride" : isAdmin ? "Review applications" : "Request a ride";
+    var mainLink = isDriver ? Url.Action("Index", "RideRequests") : isAdmin ? "/Account/DriverApprovals" : "/ride-requests/new";
+    string mainText = isDriver ? "View passenger requests" : isAdmin ? "Review applications" : "Request a ride";
+    var upcomingLink = Url.Action("Index", "Modules", new { module = "bookings", upcoming = true });
+    var ridesLink = isDriver ? upcomingLink : Url.Action("Index", "Modules", new { module = "rides" });
 }
 <main class="uh-dashboard uh-v3-workspace">
     <header class="uh-dashboard-head">
@@ -16,7 +18,7 @@
             <p>@(isDriver ? "Upcoming trips, requests and driver activity." : isAdmin ? "Monitor bookings, vehicles and account requests." : "Your campus transport, in one place.")</p>
         </div>
         <div class="uh-head-actions">
-            <a class="uh-action" href="@(isDriver ? "/m/bookings" : isAdmin ? "/m/bookings" : "/m/bookings")">@(isDriver ? "Passenger bookings" : isAdmin ? "All bookings" : "My bookings")</a>
+            <a class="uh-action" href="@Url.Action("Index", "Modules", new { module = "bookings" })">@(isDriver ? "Passenger bookings" : isAdmin ? "All bookings" : "My bookings")</a>
             <a class="uh-action uh-action-primary" href="@mainLink">@mainText</a>
         </div>
     </header>
@@ -36,7 +38,7 @@
     <a href="@mainLink" class="v3-hero-link">@mainText <span aria-hidden="true">↗</span></a>
   </div>
   <section class="uh-overview" aria-label="Key statistics">
-        <div class="uh-stat"><span class="uh-stat-label">@(isDriver ? "My accepted rides" : isAdmin ? "Scheduled rides" : "My ride requests")</span><div class="uh-stat-main"><strong>@(isDriver || isAdmin ? ViewBag.Rides : ViewBag.Requests)</strong><small>@(isDriver || isAdmin ? "Scheduled" : "Requests")</small></div></div>
+        <div class="uh-stat"><span class="uh-stat-label">@if (isDriver) { <a href="@upcomingLink">My accepted rides</a> } else { <text>@(isAdmin ? "Scheduled rides" : "My ride requests")</text> }</span><div class="uh-stat-main"><strong>@(isDriver || isAdmin ? ViewBag.Rides : ViewBag.Requests)</strong><small>@(isDriver ? "Active" : isAdmin ? "Scheduled" : "Requests")</small></div></div>
         <div class="uh-stat"><span class="uh-stat-label">@(isDriver ? "Passenger bookings" : isAdmin ? "Total bookings" : "My bookings")</span><div class="uh-stat-main"><strong>@ViewBag.Bookings</strong><small>Records</small></div></div>
         <div class="uh-stat"><span class="uh-stat-label">@(isDriver ? "My vehicles" : isAdmin ? "Pending drivers" : "Reward points")</span><div class="uh-stat-main"><strong>@(isDriver ? ViewBag.Vehicles : isAdmin ? ViewBag.PendingDrivers : ViewBag.Points)</strong><small>@(isDriver ? "Registered" : isAdmin ? "To review" : "Available")</small></div></div>
         <div class="uh-stat"><span class="uh-stat-label">Open lost &amp; found reports</span><div class="uh-stat-main"><strong>@ViewBag.OpenReports</strong><small>Community</small></div></div>
@@ -46,17 +48,23 @@
         @if(isDriver || isAdmin)
         {
         <section class="uh-block" aria-labelledby="journey-heading">
-            <div class="uh-block-header"><div><h2 id="journey-heading">@(isDriver ? "My upcoming rides" : "Scheduled campus rides")</h2><small>@(isDriver ? "Your next departures" : "Routes currently available")</small></div><a class="uh-link" href="@(isDriver || isAdmin ? "/m/rides" : "/ride-requests")">View rides →</a></div>
+            <div class="uh-block-header">
+                <div>
+                    <h2 id="journey-heading">@if (isDriver) { <a href="@upcomingLink">My upcoming rides</a> } else { <text>Scheduled campus rides</text> }</h2>
+                    <small>@(isDriver ? "Your pickups and trips in progress" : "Routes currently available")</small>
+                </div>
+                <a class="uh-link" href="@ridesLink">View rides →</a>
+            </div>
             @if(Model == null || !Model.Any())
             {
-                <div class="uh-no-rides"><strong>@(isDriver ? "No upcoming offers" : "No scheduled rides right now")</strong><p>@(isDriver ? "Offer a ride when you are planning your next campus journey." : "Create a ride request and an available driver can accept it.")</p><a class="uh-link" href="@mainLink">@mainText →</a></div>
+                <div class="uh-no-rides"><strong>@(isDriver ? "No upcoming rides" : "No scheduled rides right now")</strong><p>@(isDriver ? "Accept a passenger request to see your next ride here." : "Create a ride request and an available driver can accept it.")</p><a class="uh-link" href="@mainLink">@mainText →</a></div>
             }
             else
             {
                 @foreach(var ride in Model)
                 {
                     <div class="uh-ride-line">
-                        <div><div class="uh-ride-path"><span class="uh-route-circle"></span><strong class="uh-route-from">@ride.Origin</strong><span class="uh-route-circle end"></span><strong class="uh-route-to">@ride.Destination</strong></div><p class="uh-ride-detail">@ride.Departure.ToString("ddd, dd MMM yyyy · hh:mm tt")</p></div>
+                        <div><div class="uh-ride-path"><span class="uh-route-circle"></span><strong class="uh-route-from">@if (isDriver) { <partial name="_RidePlace" model="ride.Origin" /> } else { <text>@ride.Origin</text> }</strong><span class="uh-route-circle end"></span><strong class="uh-route-to">@if (isDriver) { <partial name="_RidePlace" model="ride.Destination" /> } else { <text>@ride.Destination</text> }</strong></div><p class="uh-ride-detail">@ride.Departure.ToString("ddd, dd MMM yyyy · hh:mm tt")</p></div>
                         <div class="uh-ride-fare">RM @ride.FarePerSeat.ToString("0.00")<small>per seat</small></div>
                     </div>
                 }
@@ -68,7 +76,7 @@
             @if(isDriver)
             {
                 <a class="uh-task-link" href="/ride-requests"><span><strong>Passenger requests</strong><small>Review new requests and confirm boarding</small></span><i aria-hidden="true">→</i></a>
-                <a class="uh-task-link" href="/m/rides"><span><strong>My accepted rides</strong><small>Manage pickup and drop-off</small></span><i aria-hidden="true">→</i></a>
+                <a class="uh-task-link" href="@upcomingLink"><span><strong>My accepted rides</strong><small>Manage pickup and drop-off</small></span><i aria-hidden="true">→</i></a>
                 <a class="uh-task-link" href="/DriverPayout"><span><strong>Driver wallet</strong><small>Balance and withdrawal history</small></span><i aria-hidden="true">→</i></a>
                 <a class="uh-task-link" href="/DriverEarnings"><span><strong>Earnings</strong><small>Review completed paid trips</small></span><i aria-hidden="true">→</i></a>
             }

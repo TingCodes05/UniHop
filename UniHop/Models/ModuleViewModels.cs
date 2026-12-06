@@ -36,6 +36,7 @@ public class RedemptionHistoryVm
 public class ModuleVm
 {
     public string Slug { get; set; } = "";
+    public bool UpcomingOnly { get; init; }
     public string Title { get; set; } = "";
     public string Subtitle { get; set; } = "";
     public List<string> Headers { get; set; } = [];

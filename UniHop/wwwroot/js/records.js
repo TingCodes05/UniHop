@@ -12,7 +12,7 @@ const summary=document.getElementById('tableSummary');
 const indicator=document.getElementById('pageIndicator');
 const empty=document.getElementById('filterEmpty');
 const prev=document.getElementById('pagePrevious');const next=document.getElementById('pageNext');
-const statusChoices=Array.from(new Set(rows.map(r=>r.dataset.status||'').filter(x=>x&&/^(Active|Pending|Approved|Rejected|Scheduled|Confirmed|Completed|Cancelled|Open|Matched|Returned|Closed|Paid|Void|Inactive|Suspended)$/i.test(x)))).sort();
+const statusChoices=Array.from(new Set(rows.map(r=>r.dataset.status||'').filter(x=>x&&/^(Active|Pending|Approved|Rejected|Scheduled|Requested|Confirmed|Boarded|Completed|Cancelled|Open|Matched|Returned|Closed|Paid|Void|Inactive|Suspended)$/i.test(x)))).sort();
 if(statusChoices.length===0){filter.style.display='none';}
 for(const status of statusChoices){const opt=document.createElement('option');opt.value=status;opt.textContent=status;filter.append(opt);}
 let page=1;let sortColumn=-1;let sortAscending=true;
@@ -38,7 +38,12 @@ function draw() {
  if(sortColumn>=0){matches.sort((a,b)=>{const av=a.cells[sortColumn]?.innerText||'',bv=b.cells[sortColumn]?.innerText||'';return naturalCompare(av,bv)*(sortAscending?1:-1);});}
  const limit=Number(size.value)||10;const maxPage=Math.max(1,Math.ceil(matches.length/limit));page=Math.min(page,maxPage);
  for(const row of rows)row.hidden=true;
- for(const row of matches.slice((page-1)*limit,page*limit))row.hidden=false;
+ const visibleRows = document.createDocumentFragment();
+ for (const row of matches.slice((page-1)*limit, page*limit)) {
+     row.hidden = false;
+     visibleRows.appendChild(row);
+ }
+ table.tBodies[0].appendChild(visibleRows);
  summary.textContent=`Showing ${matches.length?((page-1)*limit+1):0}-${Math.min(page*limit,matches.length)} of ${matches.length} matching records (${rows.length} total)`;
  indicator.textContent=`Page ${page} of ${maxPage}`;prev.disabled=page===1;next.disabled=page===maxPage;
  empty.hidden=matches.length!==0||rows.length===0;pager.hidden=rows.length===0;

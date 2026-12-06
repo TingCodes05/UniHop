@@ -28,6 +28,14 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
     public DbSet<LostFoundRecovery> LostFoundRecoveries => Set<LostFoundRecovery>();
     public DbSet<LostFoundHandover> LostFoundHandovers => Set<LostFoundHandover>();
     public DbSet<LostFoundActivity> LostFoundActivities => Set<LostFoundActivity>();
+    public IQueryable<Booking> UpcomingDriverBookings(int driverId, DateTime now) =>
+        from booking in Bookings.AsNoTracking()
+        join ride in RideOffers on booking.RideOfferId equals ride.Id
+        where ride.DriverId == driverId && ride.Status == "Scheduled" &&
+            (booking.Status == "Boarded" || (booking.Status == "Confirmed" && ride.Departure >= now))
+        orderby ride.Departure, booking.Id
+        select booking;
+
     protected override void OnModelCreating(ModelBuilder b)
     {
         b.Entity<AppUser>().HasIndex(x=>x.Email).IsUnique();

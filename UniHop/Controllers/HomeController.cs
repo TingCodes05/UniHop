@@ -23,8 +23,15 @@ public class HomeController(UniHopDb db):Controller
         var role=User.FindFirstValue(ClaimTypes.Role)??"Passenger";
         var uid=Id;
         ViewBag.Role=role;
-        ViewBag.Rides=role=="Driver" ? db.RideOffers.Count(x=>x.DriverId==uid && x.Status=="Scheduled")
-            : db.RideOffers.Count(x=>x.Status=="Scheduled");
+        var now = DateTime.Now;
+        var scheduled = db.RideOffers.Where(ride => ride.Status == "Scheduled");
+        var upcoming = scheduled.Where(ride => ride.Departure > now);
+        if (role == "Driver")
+        {
+            var myRideIds = db.UpcomingDriverBookings(uid, now).Select(booking => booking.RideOfferId);
+            upcoming = scheduled.Where(ride => myRideIds.Contains(ride.Id));
+        }
+        ViewBag.Rides = role == "Driver" ? upcoming.Count() : scheduled.Count();
         ViewBag.Requests=role=="Passenger" ? db.PassengerRideRequests.Count(x=>x.PassengerId==uid && x.Status!="Cancelled") : 0;
         ViewBag.Bookings=role=="Admin" ? db.Bookings.Count()
             : role=="Driver" ? db.Bookings.Count(x=>db.RideOffers.Any(r=>r.Id==x.RideOfferId && r.DriverId==uid))
@@ -44,10 +51,7 @@ public class HomeController(UniHopDb db):Controller
         ViewBag.Points=db.Users.Find(uid)?.Points??0;
         ViewBag.PendingDrivers=role=="Admin"?db.Users.Count(x=>x.Role=="Driver"&&x.Status=="Pending"):0;
         ViewBag.TotalPassengers=role=="Admin"?db.Users.Count(x=>x.Role=="Passenger"):0;
-        var rides=db.RideOffers.Where(x=>x.Status=="Scheduled" && x.Departure>DateTime.Now &&
-                (role!="Driver" || x.DriverId==uid))
-            .OrderBy(x=>x.Departure).Take(5).ToList();
-        return View(rides);
+        return View(upcoming.OrderBy(ride => ride.Departure).ThenBy(ride => ride.Id).Take(5).ToList());
     }
     [Authorize] public IActionResult Explore(string? origin,string? destination,DateTime? date)
     {

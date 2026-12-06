@@ -50,17 +50,18 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     private static string DateTimeText(DateTime d)=>d.ToString("dd MMM yyyy · hh:mm tt");
     private static RowVm R(int id, params object?[] cells)=>new(){Id=id,Cells=cells.Select(x=>x?.ToString()??"-").ToList()};
 
-    public ModuleVm List(string mod,int uid,string role)
+    public ModuleVm List(string mod, int uid, string role, bool upcoming = false)
     {
-        var m=new ModuleVm{Slug=mod,
-             Title=mod=="bookings" && role=="Passenger" ? "My Bookings" :
+        var upcomingOnly = upcoming && mod == "bookings" && role == "Driver";
+        var m=new ModuleVm{Slug=mod, UpcomingOnly=upcomingOnly,
+             Title=upcomingOnly ? "My upcoming rides" : mod=="bookings" && role=="Passenger" ? "My Bookings" :
                    mod=="bookings" && role=="Driver" ? "Passenger Bookings" :
                    mod=="rides" && role=="Driver" ? "My Ride Offers" :
                    mod=="vehicles" && role=="Driver" ? "My Vehicles" :
                    mod=="reviews" && role=="Driver" ? "My Trip Reviews" :
                    mod=="payments" && role=="Passenger" ? "My Payment History" :
                    mod=="rewards" && role=="Passenger" ? "My Rewards & Redemptions" : Title(mod),
-             Subtitle=mod=="bookings" && role=="Passenger" ?
+             Subtitle=upcomingOnly ? "Your upcoming pickups and trips already in progress, ordered by departure." : mod=="bookings" && role=="Passenger" ?
                  "See upcoming rides, review your driver and vehicle, and manage your reservations." :
                  mod=="bookings" && role=="Driver" ?
                  "See passengers booked on your own carpool rides." :
@@ -104,7 +105,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 }).ToList();break;
             case "bookings":
                 m.Headers=["Booking","Ride route","Seats","Total fare","Status"];
-                var rides=db.RideOffers.ToDictionary(x=>x.Id);
+                if (upcomingOnly) m.Headers.Insert(2, "Departure");
+                var rides=db.RideOffers.AsNoTracking().Where(r => role != "Driver" || r.DriverId == uid).ToDictionary(x=>x.Id);
                 var bq=db.Bookings.AsQueryable();
                 if(role=="Passenger")bq=bq.Where(x=>x.PassengerId==uid);
                 if(role=="Driver")bq=bq.Where(x=>db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==uid));
@@ -113,8 +115,10 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                         ((role == "Driver" && q.AcceptedDriverId == uid) || (role == "Passenger" && q.PassengerId == uid)))
                     .GroupBy(q => q.BookingId!.Value).Select(group => new { BookingId = group.Key, RequestId = group.Max(q => q.Id) })
                     .ToDictionary(q => q.BookingId, q => q.RequestId);
-                m.Rows=bq.OrderByDescending(x=>x.Id).ToList().Select(x=>{
+                var listedBookings = upcomingOnly ? db.UpcomingDriverBookings(uid, DateTime.Now) : bq.OrderByDescending(x => x.Id);
+                m.Rows=listedBookings.ToList().Select(x=>{
                     var row=R(x.Id,"B-"+x.Id,(rides.TryGetValue(x.RideOfferId,out var ride)?(string.IsNullOrWhiteSpace(x.PickupPoint)?ride.Origin:x.PickupPoint)+" → "+ride.Destination:"Unknown ride"),x.Seats,Money(x.TotalFare),x.Status);
+                    if (upcomingOnly) row.Cells.Insert(2, ride?.Departure.ToString("yyyy-MM-dd HH:mm", culture) ?? "—");
                     if (chatRequests.TryGetValue(x.Id, out var chatRequest)) row.RideRequestId = chatRequest;
                     row.AllowEdit=(role=="Admin"||x.PassengerId==uid)&&x.Status=="Requested"&&!db.Payments.Any(p=>p.BookingId==x.Id&&p.Status=="Paid");
                     // Passengers may cancel a confirmed booking, not delete their history.
