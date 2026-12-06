@@ -1,21 +1,13 @@
 @model UniHop.Models.TripNavigationVm
-@using System.Text.Json
 @{
     var pickupStage = Model.Stage == "pickup";
-    var guiding = Model.IsDriver && Model.Status != "Completed";
-    var targetPoint = pickupStage ? Model.PickupPoint : Model.DestinationPoint;
-    var targetName = pickupStage ? Model.Pickup : Model.Destination;
+    var guiding = Model.Stage is "pickup" or "destination";
     var target = pickupStage ? "pickup" : "destination";
     var heading = guiding ? (pickupStage ? "Navigate to pickup" : "Navigate to destination") : "Trip route";
     ViewData["Title"] = heading;
-    var wazeUrl = targetPoint is { Length: 2 }
-        ? "https://waze.com/ul?ll=" + Uri.EscapeDataString(FormattableString.Invariant($"{targetPoint[0]},{targetPoint[1]}")) + "&navigate=yes"
-        : "https://waze.com/ul?q=" + Uri.EscapeDataString(targetName);
 }
-<link rel="stylesheet" href="~/lib/leaflet/leaflet.css" asp-append-version="true" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" />
 <link rel="stylesheet" href="~/css/trip-navigation.css" asp-append-version="true" />
-<section id="trip-navigation" class="panel form-panel trip-nav" data-stage="@Model.Stage"
-         data-pickup="@JsonSerializer.Serialize(Model.PickupPoint)" data-destination="@JsonSerializer.Serialize(Model.DestinationPoint)">
+<section id="trip-navigation" class="panel form-panel trip-nav" data-auto-launch="@(Model.AutoLaunch ? "true" : "false")" data-booking="@Model.BookingId" data-stage="@Model.Stage">
     <div class="section-head">
         <div><p class="muted">Booking B-@Model.BookingId · @Model.Status</p><h1>@heading</h1></div>
         <a class="btn subtle" href="~/m/bookings">Back to Bookings</a>
@@ -24,26 +16,10 @@
         <div><dt>Pickup</dt><dd>@Model.Pickup</dd></div>
         <div><dt>Destination</dt><dd>@Model.Destination</dd></div>
     </dl>
-    @if (guiding)
-    {
-        <a class="btn primary" href="@wazeUrl" target="_blank" rel="noopener noreferrer">
-            @(targetPoint == null ? $"Find {target} in Waze" : $"Open directions to {target} in Waze")
-        </a>
-    }
-    <p id="route-summary" role="status">@(pickupStage ? "Use your location for directions to the pickup point." : "Loading driving directions…")</p>
-    <strong id="next-turn" role="status"></strong>
-    <div id="trip-map" aria-label="Trip route map"></div>
-    <p id="map-message" class="muted" role="status"></p>
-    <div class="nav-actions">
-        <button id="nav-gps" type="button" class="btn subtle">@(guiding ? "Use my location" : "Show my location")</button>
-        <button id="nav-center" type="button" class="btn subtle" hidden>Center map</button>
-        <button id="nav-retry" type="button" class="btn subtle" hidden>Retry route</button>
-    </div>
-    <p id="gps-message" class="muted" role="status"></p>
-    <details id="nav-directions" hidden>
-        <summary>Driving directions</summary>
-        <ol id="nav-steps"></ol>
-    </details>
+    <a id="waze-link" class="btn primary" href="@Model.WazeUrl" target="_blank" rel="noopener noreferrer">
+        @(guiding ? (Model.HasWazePin ? $"Navigate to {target} in Waze" : $"Find {target} in Waze") : "View destination in Waze")
+    </a>
+    <p class="muted" role="status">@(guiding ? "Waze uses your current location as the starting point. If Waze does not open automatically, use the button above." : "Pickup and destination for this booking are shown above.")</p>
     @if (pickupStage)
     {
         <form method="post" asp-controller="Modules" asp-action="BoardBooking" asp-route-module="bookings" asp-route-id="@Model.BookingId">
@@ -59,6 +35,17 @@
     }
 </section>
 @section Scripts {
-    <script id="trip-map-library" src="~/lib/leaflet/leaflet.js" asp-append-version="true" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" async></script>
-    <script src="~/js/trip-navigation.js" asp-append-version="true"></script>
+    <script>
+        (() => {
+            const root = document.getElementById('trip-navigation');
+            const link = document.getElementById('waze-link');
+            if (!root || !link || root.dataset.autoLaunch !== 'true') return;
+            const key = 'unihop-waze:' + root.dataset.booking + ':' + root.dataset.stage;
+            try {
+                if (sessionStorage.getItem(key)) return;
+                sessionStorage.setItem(key, '1');
+            } catch { }
+            window.open(link.href, '_blank', 'noopener,noreferrer');
+        })();
+    </script>
 }

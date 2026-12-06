@@ -36,19 +36,19 @@ public static class LostFoundSchemaUpgrade
             db,
             "LostFound",
             "ImageKey",
-            "TEXT NULL");
+            """ALTER TABLE "LostFound" ADD COLUMN "ImageKey" TEXT NULL;""");
 
         AddColumnIfMissing(
             db,
             "LostFound",
             "ExpiresAt",
-            "TEXT NULL");
+            """ALTER TABLE "LostFound" ADD COLUMN "ExpiresAt" TEXT NULL;""");
 
         AddColumnIfMissing(
             db,
             "LostFound",
             "ClosedAt",
-            "TEXT NULL");
+            """ALTER TABLE "LostFound" ADD COLUMN "ClosedAt" TEXT NULL;""");
 
         // Create claims table.
         db.Database.ExecuteSqlRaw(
@@ -198,17 +198,15 @@ public static class LostFoundSchemaUpgrade
         UniHopDb db,
         string table,
         string column,
-        string columnDefinition)
+        string alterSql)
     {
         if (SqliteColumnExists(db, table, column))
         {
             return;
         }
 
-        // These identifiers and definitions are internal constants
-        // supplied by this class, not user input.
-        db.Database.ExecuteSqlRaw(
-            $"""ALTER TABLE "{table}" ADD COLUMN "{column}" {columnDefinition};""");
+        // Only complete, constant SQL statements from Apply are passed here.
+        db.Database.ExecuteSqlRaw(alterSql);
     }
 
     private static bool SqliteTableExists(

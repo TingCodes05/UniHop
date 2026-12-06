@@ -96,7 +96,7 @@ var app = builder.Build();
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<UniHopDb>();
-    db.Database.EnsureCreated();
+    db.Database.Migrate();
     PointsExpirySchemaUpgrade.Apply(db);
     StudentIdSchemaUpgrade.Apply(db);
     PasswordRecoverySchemaUpgrade.Apply(db);
