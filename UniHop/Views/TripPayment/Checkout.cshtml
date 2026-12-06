@@ -10,7 +10,7 @@
 <div class="section-head"><div><div class="eyebrow blue">UNIHOP · PAYMENT</div><h1>Pay for Ride</h1><p>Choose a payment method for your ride.</p></div><a class="btn subtle" href="/m/bookings">Back to My Bookings</a></div>
 <div class="panel form-panel unihop-wallet-qr-checkout">
   <h2>Booking B-@booking.Id</h2>
-  <p class="muted">@route</p>
+  <p class="muted"><partial name="_RidePlace" model="route" /></p>
   <h2 class="unihop-fare-amount">RM @booking.TotalFare.ToString("0.00")</h2>
   @if (TempData["Error"] is string errorMessage)
   { <div class="alert warning" role="alert">@errorMessage</div> }

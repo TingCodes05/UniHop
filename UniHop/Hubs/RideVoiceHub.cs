@@ -1,141 +1,206 @@
-using System.Collections.Concurrent;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using UniHop.Data;
+using UniHop.Services;
 
 namespace UniHop.Hubs;
 
-// Voice signaling plus server-side call-event audit. The audio stream is never stored.
-[Authorize(Roles = "Passenger,Driver")]
-public sealed class RideVoiceHub(UniHopDb db, IServiceScopeFactory scopes) : Hub
-{
-    private int Uid => int.TryParse(Context.User?.FindFirstValue(ClaimTypes.NameIdentifier),out int id)?id:0;
-    private string Role => Context.User?.FindFirstValue(ClaimTypes.Role)??"";
-    private static string Group(int id)=>$"ride-voice-{id}";
-    private sealed class Session(string id,int rideId,int caller,int callee)
-    {
-        public string Id {get;}=id;
-        public int RideId {get;}=rideId;
-        public int Caller {get;}=caller;
-        public string CallerConnection {get;set;}="";
-        public string CalleeConnection {get;set;}="";
-        public int Callee {get;}=callee;
-        public DateTime Started {get;}=DateTime.UtcNow;
-        public DateTime? ConnectedUtc {get;set;}
-        public bool Accepted {get;set;}
-    }
-    private static readonly ConcurrentDictionary<int,Session> Active=new();
-    private static readonly object Sync=new();
-    private async Task<int> Other(int id)
-    {
-        var r=await db.PassengerRideRequests.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==id&&x.Status=="Accepted"&&x.BookingId!=null);
-        if(r==null||Uid==0)throw new HubException("This ride is not available for voice calls.");
-        if(Role=="Driver"&&r.AcceptedDriverId==Uid)return r.PassengerId;
-        if(Role=="Passenger"&&r.PassengerId==Uid&&r.AcceptedDriverId.HasValue)return r.AcceptedDriverId.Value;
-        throw new HubException("Not authorized for this ride.");
-    }
-    public async Task JoinRide(int id){await Other(id);await Groups.AddToGroupAsync(Context.ConnectionId,Group(id));await Clients.GroupExcept(Group(id),Context.ConnectionId).SendAsync("PeerOnline",Uid);}
-    public async Task LeaveRide(int id){await Other(id);await Groups.RemoveFromGroupAsync(Context.ConnectionId,Group(id));}
-    private async Task Relay(int id,string evt,object? payload=null){int other=await Other(id);await Clients.User(other.ToString()).SendAsync(evt,id,Uid,payload);}
+public sealed record IncomingRideCall(string CallId, int RideId, string SenderName, DateTime ExpiresUtc);
 
-    public async Task Invite(int id)
+[Authorize(Roles = "Passenger,Driver")]
+public sealed class RideVoiceHub(UniHopDb db, IHubContext<RideVoiceHub> bus, IServiceScopeFactory scopes,
+    RideAlertDelivery alerts, ILogger<RideVoiceHub> logger) : Hub
+{
+    private int Uid => int.TryParse(Context.UserIdentifier, out var id) ? id : 0;
+    private static readonly object Gate = new();
+    private static readonly Dictionary<int, Session> Active = new();
+    private sealed class Session(int ride, string key, int caller, int callee, string callerName, string connection)
     {
-        int other=await Other(id);
-        Session s;
-        lock(Sync)
-        {
-            if(Active.ContainsKey(id))throw new HubException("A call is already in progress for this ride.");
-            s=new Session(Guid.NewGuid().ToString("N"),id,Uid,other){CallerConnection=Context.ConnectionId};
-            if(!Active.TryAdd(id,s))throw new HubException("Another call is in progress.");
-        }
-        try
-        {
-            await RideCallLogStore.Insert(db,s.Id,id,Uid,s.Started);
-            await Clients.User(other.ToString()).SendAsync("VoiceInvite",id,Uid,null);
-            _=ExpireAfterThirtySeconds(s);
-        }
-        catch{lock(Sync){if(Active.TryGetValue(id,out var active)&&ReferenceEquals(active,s))Active.TryRemove(id,out _);}throw;}
+        public IncomingRideCall Invite { get; } = new(key, ride, callerName, DateTime.UtcNow.AddSeconds(30));
+        public int Caller { get; } = caller;
+        public int Callee { get; } = callee;
+        public string CallerConnection { get; } = connection;
+        public string? CalleeConnection { get; set; }
+        public DateTime? Connected { get; set; }
+        public bool Published { get; set; }
+        public bool Owns(int uid) => Caller == uid || Callee == uid;
     }
-    private async Task ExpireAfterThirtySeconds(Session s)
+
+    public static IncomingRideCall? RingingFor(int uid)
     {
-        await Task.Delay(TimeSpan.FromSeconds(30));
-        bool timedOut=false;
-        lock(Sync){if(Active.TryGetValue(s.RideId,out var current)&&ReferenceEquals(current,s)&&!s.Accepted){Active.TryRemove(s.RideId,out _);timedOut=true;}}
-        if(!timedOut)return;
-        try
-        {
-            using var scope=scopes.CreateScope();var database=scope.ServiceProvider.GetRequiredService<UniHopDb>();
-            await RideCallLogStore.Finished(database,s.Id,"Missed",DateTime.UtcNow,0);
-            await Clients.User(s.Caller.ToString()).SendAsync("VoiceEnded",s.RideId,s.Callee,null);
-            await Clients.User(s.Callee.ToString()).SendAsync("VoiceEnded",s.RideId,s.Caller,null);
-        }catch{/* Browser polling will still recover recorded call state. */}
+        lock (Gate) return Active.Values.FirstOrDefault(s => s.Callee == uid && s.Published &&
+            s.CalleeConnection == null && s.Invite.ExpiresUtc > DateTime.UtcNow)?.Invite;
     }
-    private async Task<Session> SessionFor(int rideId)
+
+    private Session Find(int ride, string key)
     {
-        await Other(rideId);
-        if(!Active.TryGetValue(rideId,out var s)|| (Uid!=s.Caller&&Uid!=s.Callee))throw new HubException("No active call for this ride.");
+        if (!Active.TryGetValue(ride, out var s) || s.Invite.CallId != key || !s.Owns(Uid) || !s.Published)
+            throw new HubException("This call has ended.");
         return s;
     }
-    public async Task Ready(int id)
+
+    public async Task Invite(int ride, string key)
     {
-        var s=await SessionFor(id);
-        if(Uid!=s.Callee)throw new HubException("Only the recipient can accept.");
-        lock(Sync){s.Accepted=true;s.CalleeConnection=Context.ConnectionId;}
-        await RideCallLogStore.Accepted(db,s.Id);
-        await Relay(id,"VoiceReady");
-    }
-    // Both browsers report actual WebRTC 'connected'. Idempotent database update.
-    public async Task Connected(int id)
-    {
-        var s=await SessionFor(id);
-        if(!s.Accepted)throw new HubException("Call has not been accepted.");
-        lock(Sync){s.ConnectedUtc??=DateTime.UtcNow;}
-        await RideCallLogStore.Connected(db,s.Id,s.ConnectedUtc.Value);
-    }
-    private async Task Finish(int id,string reason)
-    {
-        var s=await SessionFor(id);
-        string result;int seconds;
-        lock(Sync)
+        if (!Guid.TryParseExact(key, "N", out _)) throw new HubException("Invalid call id.");
+        var r = await db.PassengerRideRequests.AsNoTracking().Where(x => x.Id == ride && x.Status == "Accepted" && x.BookingId != null)
+            .Select(x => new { x.PassengerId, x.AcceptedDriverId }).SingleOrDefaultAsync();
+        if (r?.AcceptedDriverId is not int driver) throw new HubException("Ride unavailable.");
+        var other = Context.User!.IsInRole("Driver") && driver == Uid ? r.PassengerId
+            : Context.User.IsInRole("Passenger") && r.PassengerId == Uid ? driver : 0;
+        if (other == 0 || other == Uid) throw new HubException("This is not your ride.");
+        var s = new Session(ride, key, Uid, other, Context.User.Identity?.Name ?? "Ride partner", Context.ConnectionId);
+        lock (Gate)
         {
-            if(!Active.TryGetValue(id,out var current)||!ReferenceEquals(s,current))return;
-            Active.TryRemove(id,out _);
-            result=s.ConnectedUtc.HasValue?"Ended":reason;
-            seconds=s.ConnectedUtc.HasValue?Math.Max(0,(int)(DateTime.UtcNow-s.ConnectedUtc.Value).TotalSeconds):0;
+            if (Active.Values.Any(a => a.Owns(Uid) || a.Owns(other))) throw new HubException("One of you is already on a call.");
+            Active.Add(ride, s);
         }
-        await RideCallLogStore.Finished(db,s.Id,result,DateTime.UtcNow,seconds);
-        await Relay(id,result=="Declined"?"VoiceDeclined":"VoiceEnded");
+        try { await RideCallLogStore.Insert(db, key, ride, Uid, DateTime.UtcNow); }
+        catch { lock (Gate) Active.Remove(ride); throw; }
+        lock (Gate) s.Published = true;
+        // The timer uses a fresh database scope and a long-lived hub context, including after this invocation ends.
+        _ = Expire(s, scopes, bus, alerts, logger);
+        if (Context.ConnectionAborted.IsCancellationRequested) { await Close(s, "Cancelled", false); return; }
+        await bus.Clients.User(other.ToString()).SendAsync("VoiceInvite", s.Invite);
     }
-    public Task Decline(int id)=>Finish(id,"Declined");
-    public async Task End(int id)
+
+    public async Task Ready(int ride, string key)
     {
-        var s=await SessionFor(id);
-        await Finish(id,s.Accepted?"Failed":Uid==s.Caller?"Cancelled":"Declined");
-    }
-    public Task Failed(int id)=>Finish(id,"Failed");
-    public override async Task OnDisconnectedAsync(Exception? exception)
-    {
-        var sessions=Active.Values.Where(s=>s.CallerConnection==Context.ConnectionId || s.CalleeConnection==Context.ConnectionId).ToArray();
-        foreach(var s in sessions)
+        Session s;
+        lock (Gate)
         {
-            bool removed=false;
-            lock(Sync){if(Active.TryGetValue(s.RideId,out var current)&&ReferenceEquals(s,current)){Active.TryRemove(s.RideId,out _);removed=true;}}
-            if(!removed)continue;
-            try
-            {
-                using var scope=scopes.CreateScope();var database=scope.ServiceProvider.GetRequiredService<UniHopDb>();
-                string result=s.ConnectedUtc.HasValue?"Ended":s.Accepted?"Failed":s.CallerConnection==Context.ConnectionId?"Cancelled":"Declined";
-                int seconds=s.ConnectedUtc.HasValue?Math.Max(0,(int)(DateTime.UtcNow-s.ConnectedUtc.Value).TotalSeconds):0;
-                await RideCallLogStore.Finished(database,s.Id,result,DateTime.UtcNow,seconds);
-                int other=s.CallerConnection==Context.ConnectionId?s.Callee:s.Caller;
-                await Clients.User(other.ToString()).SendAsync("VoiceEnded",s.RideId,Uid,null);
-            }catch{/* Disconnect should not crash the hub. */}
+            s = Find(ride, key);
+            if (Uid != s.Callee || s.Invite.ExpiresUtc <= DateTime.UtcNow || s.CalleeConnection != null)
+                throw new HubException("This call is no longer ringing.");
+            s.CalleeConnection = Context.ConnectionId;
         }
-        await base.OnDisconnectedAsync(exception);
+        try
+        {
+            await RideCallLogStore.Accepted(db, key);
+            await bus.Clients.User(Uid.ToString()).SendAsync("VoiceAnswered", key, Context.ConnectionId);
+            await bus.Clients.Client(s.CallerConnection).SendAsync("VoiceReady", ride, key);
+        }
+        catch
+        {
+            await Close(s, "Failed", false);
+            throw;
+        }
     }
-    public async Task Offer(int id,string sdp){await SessionFor(id);if(sdp==null||sdp.Length>100000)throw new HubException("Invalid SDP");await Relay(id,"VoiceOffer",sdp);}
-    public async Task Answer(int id,string sdp){await SessionFor(id);if(sdp==null||sdp.Length>100000)throw new HubException("Invalid SDP");await Relay(id,"VoiceAnswer",sdp);}
-    public async Task Ice(int id,string json){await SessionFor(id);if(json==null||json.Length>20000)throw new HubException("Invalid ICE candidate");await Relay(id,"VoiceIce",json);}
+
+    private string Peer(int ride, string key, bool? byCaller = null)
+    {
+        lock (Gate)
+        {
+            var s = Find(ride, key);
+            var caller = Uid == s.Caller && Context.ConnectionId == s.CallerConnection;
+            var callee = Uid == s.Callee && Context.ConnectionId == s.CalleeConnection;
+            if ((!caller && !callee) || s.CalleeConnection == null || (byCaller.HasValue && byCaller != caller))
+                throw new HubException("This call is on another device.");
+            return caller ? s.CalleeConnection : s.CallerConnection;
+        }
+    }
+
+    public Task Offer(int ride, string key, string sdp) => Signal(ride, key, sdp, "VoiceOffer", 100000, true);
+    public Task Answer(int ride, string key, string sdp) => Signal(ride, key, sdp, "VoiceAnswer", 100000, false);
+    public Task Ice(int ride, string key, string json) => Signal(ride, key, json, "VoiceIce", 20000, null);
+    private Task Signal(int ride, string key, string data, string evt, int limit, bool? caller)
+    {
+        if (string.IsNullOrEmpty(data) || data.Length > limit) throw new HubException("Invalid call data.");
+        return bus.Clients.Client(Peer(ride, key, caller)).SendAsync(evt, ride, key, data);
+    }
+
+    public async Task Connected(int ride, string key)
+    {
+        DateTime now;
+        lock (Gate)
+        {
+            Peer(ride, key);
+            var s = Find(ride, key);
+            if (s.Connected.HasValue) return;
+            now = DateTime.UtcNow; s.Connected = now;
+        }
+        await RideCallLogStore.Connected(db, key, now);
+    }
+
+    public Task Decline(int ride, string key)
+    {
+        Session s;
+        lock (Gate) {
+            s = Find(ride, key);
+            if (Uid != s.Callee || s.CalleeConnection != null) throw new HubException("Call is no longer ringing.");
+        }
+        return Close(s, "Declined", true);
+    }
+
+    public Task End(int ride, string key)
+    {
+        Session s; string reason;
+        lock (Gate) {
+            s = Find(ride, key);
+            if (s.CallerConnection != Context.ConnectionId && s.CalleeConnection != Context.ConnectionId)
+                throw new HubException("This call is on another device.");
+            reason = s.CalleeConnection == null ? "Cancelled" : "Ended";
+        }
+        return Close(s, reason, false);
+    }
+
+    private static bool Remove(Session s, bool onlyRinging)
+    {
+        lock (Gate)
+        {
+            if (!Active.TryGetValue(s.Invite.RideId, out var current) || current != s || (onlyRinging && s.CalleeConnection != null)) return false;
+            Active.Remove(s.Invite.RideId);
+            return true;
+        }
+    }
+
+    private Task Close(Session s, string reason, bool onlyRinging) => Remove(s, onlyRinging)
+        ? PersistEnd(s, reason, scopes, bus, alerts) : Task.CompletedTask;
+
+    private static async Task Expire(Session s, IServiceScopeFactory scopeFactory, IHubContext<RideVoiceHub> hub,
+        RideAlertDelivery delivery, ILogger log)
+    {
+        try {
+            var delay = s.Invite.ExpiresUtc - DateTime.UtcNow;
+            if (delay > TimeSpan.Zero) await Task.Delay(delay);
+            if (Remove(s, true)) await PersistEnd(s, "Missed", scopeFactory, hub, delivery);
+        } catch (Exception ex) { log.LogError(ex, "Could not complete an expired UniHop voice call."); }
+    }
+
+    private static async Task PersistEnd(Session s, string reason, IServiceScopeFactory scopeFactory,
+        IHubContext<RideVoiceHub> hub, RideAlertDelivery delivery)
+    {
+        var end = DateTime.UtcNow;
+        var status = s.Connected.HasValue ? "Ended" : reason;
+        try
+        {
+            using var scope = scopeFactory.CreateScope();
+            var database = scope.ServiceProvider.GetRequiredService<UniHopDb>();
+            await using var tx = await database.Database.BeginTransactionAsync();
+            var seconds = s.Connected.HasValue ? Math.Max(0, (int)(end - s.Connected.Value).TotalSeconds) : 0;
+            var changed = await RideCallLogStore.Finished(database, s.Invite.CallId, status, end, seconds);
+            if (changed == 1 && (status == "Missed" || status == "Cancelled")) {
+                database.RideAlerts.Add(RideAlertDelivery.New(s.Callee, s.Invite.RideId, "MissedCall", s.Invite.SenderName, ""));
+                await database.SaveChangesAsync();
+            }
+            await tx.CommitAsync();
+        }
+        finally {
+            await hub.Clients.Users(new[] { s.Caller.ToString(), s.Callee.ToString() }).SendAsync("VoiceFinished",s.Invite.CallId,status);
+            await delivery.Changed(new[] {s.Callee});
+        }
+    }
+
+    public override async Task OnDisconnectedAsync(Exception? error)
+    {
+        Session? s;
+        lock (Gate) s = Active.Values.FirstOrDefault(a => a.Published &&
+            (a.CallerConnection == Context.ConnectionId || a.CalleeConnection == Context.ConnectionId));
+        if (s != null) {
+            try { await Close(s, s.CalleeConnection == null ? "Cancelled" : "Failed", false); }
+            catch (Exception ex) { logger.LogWarning(ex, "Call could not be closed on disconnect."); }
+        }
+        await base.OnDisconnectedAsync(error);
+    }
 }

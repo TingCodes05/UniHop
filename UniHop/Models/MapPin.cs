@@ -5,7 +5,6 @@ namespace UniHop.Models;
 public readonly record struct MapPin(double Latitude, double Longitude)
 {
     public string Coordinates => FormattableString.Invariant($"{Latitude:0.#######},{Longitude:0.#######}");
-    public double[] ToArray() => [Latitude, Longitude];
 
     public static MapPin? Parse(string? value)
     {

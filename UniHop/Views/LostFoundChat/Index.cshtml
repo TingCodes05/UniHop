@@ -2,6 +2,7 @@
 @{
     Layout = null;
 
+    var hasRideAlerts = User.IsInRole("Driver") || User.IsInRole("Passenger");
     var id = (int)ViewBag.RecoveryId;
     var item = (string)ViewBag.ItemName;
     var other = (string)ViewBag.OtherParty;
@@ -144,6 +145,7 @@
 <body>
 
 <header>
+    @if (hasRideAlerts) { <div style="float:right"><partial name="_RideAlertToggle" /></div> }
     <h2>Lost & Found Chat</h2>
     <p>@item · Conversation with @other</p>
 </header>
@@ -323,5 +325,6 @@
 })();
 </script>
 
+@if (hasRideAlerts) { <partial name="_RideAlerts" /> }
 </body>
 </html>

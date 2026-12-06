@@ -34,7 +34,8 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         if (row.Booking.Status is not ("Boarded" or "Completed")) return BadRequest("Payment opens after boarding.");
 
         ViewBag.Booking = row.Booking;
-        ViewBag.Route = row.Origin + " → " + row.Destination;
+        var pickup = string.IsNullOrWhiteSpace(row.Booking.PickupPoint) ? row.Origin : row.Booking.PickupPoint;
+        ViewBag.Route = pickup + " → " + row.Destination;
         ViewBag.DriverId = row.DriverId;
         ViewBag.DriverName = row.FullName;
         ViewBag.HasDriverQr = files.GetDriver(row.DriverId).QrFile.Length != 0;

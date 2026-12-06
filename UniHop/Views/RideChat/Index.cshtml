@@ -1,152 +1,27 @@
 @{
-    Layout = null;
-    var rideId = (int)ViewBag.RequestId;
-    var other = (string)ViewBag.OtherParty;
+    bool embedded = (bool)ViewBag.Embedded;
+    Layout = embedded ? null : "_Layout";
+    ViewData["Title"] = "Ride chat";
 }
-<!doctype html><html lang="en"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width,initial-scale=1"/>
-<title>UniHop Chat</title><style>
-*{box-sizing:border-box}body{font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#faf5f8;color:#4d3346;margin:0;display:flex;flex-direction:column;height:100vh}
-header{padding:16px 18px;background:#9f507f;color:white;font-weight:750;display:flex;justify-content:space-between}header small{font-weight:400;opacity:.9} header .right{display:flex;align-items:center;gap:10px} .callbtn{background:#fff;color:#86436b;padding:7px 12px;border-radius:999px;font-weight:700} .callbtn:hover{background:#f9e4f1} .callbtn:disabled{opacity:.55;cursor:not-allowed} .voicebar{display:none;background:#f3e2ed;padding:12px;border-bottom:1px solid #e4cbdc;align-items:center;gap:8px;flex-wrap:wrap}.voicebar.show{display:flex}.voicebar #callStatus{flex:1;min-width:140px;font-size:.9rem}.voicebar button{padding:8px 12px}.voicebar .danger{background:#aa3d5d}.voicebar .positive{background:#497d5c}.voicebar .secondary{background:#765c79}
-#messages{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}.bubble{border-radius:15px;padding:9px 12px;max-width:88%;background:white;align-self:flex-start;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #eee1ea}.bubble.mine{background:#f1d5e5;align-self:flex-end}.call-event{align-self:center;border:1px solid #e6cadc;border-radius:13px;padding:9px 16px;text-align:center;background:#f6eaf1;color:#704663;font-size:.87rem;max-width:95%}.call-event .time{color:#866c7e}.time{display:block;font-size:.67rem;color:#8b7582;margin-top:5px}
-form{display:flex;gap:8px;padding:12px;background:white;border-top:1px solid #e8d5e0}input{flex:1;min-width:0;padding:11px;border:1px solid #d7b8cc;border-radius:10px;font:inherit}button{background:#a54c7d;color:white;border:0;border-radius:10px;padding:10px 15px;font-weight:650;cursor:pointer}button:disabled{opacity:.5}.error{padding:6px 12px;color:#ac395a;font-size:.8rem}
-</style></head><body>
-<header><span>UniHop Chat <small>· @other</small></span><span class="right"><span>Ride Request #@rideId</span><button id="voiceCall" type="button" class="callbtn" disabled title="Voice call in UniHop">☎ Call</button></span></header>
-<div class="voicebar" id="voiceBar" role="status"><span id="callStatus">Connecting calling service…</span><button id="acceptVoice" type="button" class="positive" hidden>Accept</button><button id="declineVoice" type="button" class="danger" hidden>Decline</button><button id="muteVoice" type="button" class="secondary" hidden>Mute</button><button id="endVoice" type="button" class="danger" hidden>End Call</button></div>
-<audio id="remoteVoice" autoplay playsinline></audio>
-<div id="messages" role="log" aria-live="polite"><div style="color:#776575;text-align:center">Loading messages…</div></div>
-<div id="err" class="error" style="display:none"></div>
-<form id="chatForm" method="post">@Html.AntiForgeryToken()
-<input id="message" name="message" maxlength="1000" required autocomplete="off" placeholder="Type a message…" aria-label="Chat message"/>
-<button id="send" type="submit">Send</button></form>
-<script>
-(()=>{const id=@rideId,box=document.getElementById('messages'),form=document.getElementById('chatForm'),input=document.getElementById('message'),error=document.getElementById('err'),send=document.getElementById('send');
-let lastData='',loaded=false;
-function report(msg){error.style.display='block';error.textContent=msg}
-async function refresh(){try{const res=await fetch('/ride-chat/'+id+'/messages',{cache:'no-store',credentials:'same-origin'});if(!res.ok)throw Error('Cannot load chat. Please sign in again.');let data=await res.json();const callsResponse=await fetch('/ride-chat/'+id+'/calls',{cache:'no-store',credentials:'same-origin'});if(!callsResponse.ok)throw Error('Cannot load call history.');const calls=await callsResponse.json();const timeline=[...data.map(m=>({...m,kind:'message',sort:m.at})),...calls.map(c=>({...c,kind:'call',sort:c.ended||c.started}))].sort((a,b)=>a.sort.localeCompare(b.sort));const key=JSON.stringify(timeline);if(key===lastData)return;const wasNearBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;lastData=key;box.replaceChildren();if(!timeline.length){const hint=document.createElement('div');hint.textContent='Your conversation starts here.';hint.style.textAlign='center';hint.style.color='#82717e';box.append(hint)}
-for(const m of timeline){if(m.kind==='call'){const e=document.createElement('div');e.className='call-event';const titles={Missed:'Missed voice call',Declined:'Declined voice call',Cancelled:'Cancelled voice call',Failed:'Failed voice call',Ended:'Voice call ended'};const label=document.createElement('strong');label.textContent=(titles[m.status]||'Voice call')+(m.status==='Ended'?' · '+Math.floor(m.duration/60)+'m '+(m.duration%60)+'s':'');e.append(label);const ts=document.createElement('span');ts.className='time';ts.textContent=(m.ended||m.started).slice(0,16).replace('T',' ')+' UTC';e.append(ts);box.append(e);continue;}const b=document.createElement('div');b.className='bubble'+(m.mine?' mine':'');const t=document.createElement('div');t.textContent=m.content;b.append(t);const ts=document.createElement('span');ts.className='time';ts.textContent=m.at.slice(0,16).replace('T',' ')+' UTC';b.append(ts);box.append(b)}if(wasNearBottom||!loaded)box.scrollTop=box.scrollHeight;loaded=true;error.style.display='none'}catch(e){report(e.message)}}
-form.addEventListener('submit',async e=>{e.preventDefault();const message=input.value.trim();if(!message)return;send.disabled=true;try{const body=new FormData(form);body.set('message',message);const res=await fetch('/ride-chat/'+id+'/send',{method:'POST',body,credentials:'same-origin'});if(!res.ok)throw Error('Message was not sent. Please retry.');input.value='';await refresh()}catch(err){report(err.message)}finally{send.disabled=false;input.focus()}});
-window.refreshRideTimeline=refresh;refresh();setInterval(()=>{if(!document.hidden)refresh()},3000);
-})();
-</script><script src="https://cdn.jsdelivr.net/npm/@@microsoft/signalr@8.0.7/dist/browser/signalr.min.js" crossorigin="anonymous"></script>
-<script>
-(() => {
-    const rideId = @rideId;
-    const call = document.getElementById('voiceCall');
-    const bar = document.getElementById('voiceBar');
-    const status = document.getElementById('callStatus');
-    const accept = document.getElementById('acceptVoice');
-    const decline = document.getElementById('declineVoice');
-    const mute = document.getElementById('muteVoice');
-    const end = document.getElementById('endVoice');
-    const remote = document.getElementById('remoteVoice');
-    const hub = window.signalR ? new signalR.HubConnectionBuilder()
-       .withUrl('/hubs/ride-voice').withAutomaticReconnect().build() : null;
-    const rtcConfig = { iceServers: [{urls: 'stun:stun.l.google.com:19302'}] }; // public STUN for prototype; TURN needed in some networks
-    let peer=null, localStream=null, iceQueue=[], state='idle', isMuted=false;
-    let sessionId=0;
-    function display(message, actions=[]) {
-        bar.classList.add('show'); status.textContent=message;
-        for(const el of [accept,decline,mute,end]) el.hidden=!actions.includes(el.id);
-    }
-    function hide() { bar.classList.remove('show'); call.disabled=!(hub && hub.state==='Connected'); }
-    function reset(message='') {
-        sessionId++;
-        if(peer) { peer.onicecandidate=null;peer.ontrack=null;peer.close(); peer=null; }
-        if(localStream) { localStream.getTracks().forEach(t=>t.stop());localStream=null; }
-        remote.srcObject=null;iceQueue=[];state='idle';isMuted=false;mute.textContent='Mute';
-        if(message) display(message); else hide();
-        call.disabled=!(hub && hub.state==='Connected');
-        if(window.refreshRideTimeline) window.refreshRideTimeline();
-    }
-    async function relay(method, ...args) {
-        if(!hub || hub.state!=='Connected') throw Error('Call server unavailable.');
-        await hub.invoke(method, rideId, ...args);
-    }
-    async function getMic() {
-        if(!navigator.mediaDevices?.getUserMedia) throw Error('Microphone needs localhost or HTTPS.');
-        localStream=await navigator.mediaDevices.getUserMedia({audio:true,video:false});
-    }
-    function makePeer() {
-        peer=new RTCPeerConnection(rtcConfig);
-        localStream.getTracks().forEach(track=>peer.addTrack(track,localStream));
-        peer.ontrack=e=>{remote.srcObject=e.streams[0];remote.play().catch(()=>display('Audio playback blocked. Tap the page to enable sound.', ['muteVoice','endVoice']));};
-        peer.onicecandidate=e=>{if(e.candidate)relay('Ice',JSON.stringify(e.candidate)).catch(console.error);};
-        peer.onconnectionstatechange=()=>{
-            if(!peer)return;
-            if(peer.connectionState==='connected') {relay('Connected').catch(console.error);display('Voice connected', ['muteVoice','endVoice']);}
-            else if(peer.connectionState==='failed') { relay('Failed').catch(()=>{});reset('Call connection failed. Try again on the same network.'); }
-        };
-    }
-    async function flushIce() {
-        if(!peer?.remoteDescription)return;
-        for(const c of iceQueue.splice(0)) await peer.addIceCandidate(c);
-    }
-    async function errorOut(err) {
-        try{await relay('Failed')}catch{}
-        reset(err?.message || 'Call failed.');
-    }
-    call.addEventListener('click',async()=>{
-        if(state!=='idle')return;
-        state='outgoing';call.disabled=true;
-        try {await getMic(); display('Calling @other…',['endVoice']);await relay('Invite');}
-        catch(err){reset(err.message)}
-    });
-    accept.addEventListener('click',async()=>{
-        if(state!=='incoming')return;
-        state='connecting';display('Connecting voice…',['endVoice']);
-        try{await getMic();makePeer();await relay('Ready')}catch(err){await errorOut(err)}
-    });
-    decline.addEventListener('click',async()=>{if(state==='incoming'){try{await relay('Decline')}catch{}reset();}});
-    end.addEventListener('click',async()=>{try{await relay('End')}catch{}reset()});
-    mute.addEventListener('click',()=>{
-        isMuted=!isMuted;
-        localStream?.getAudioTracks().forEach(t=>t.enabled=!isMuted);
-        mute.textContent=isMuted?'Unmute':'Mute';
-    });
-    if(hub){
-        hub.on('VoiceInvite',(id,from)=>{
-            if(id!==rideId || state!=='idle')return;
-            state='incoming';call.disabled=true;
-            display('Incoming voice call from @other',['acceptVoice','declineVoice']);
-        });
-        hub.on('VoiceReady',async(id)=>{
-            if(id!==rideId||state!=='outgoing')return;
-            try{
-                state='connecting';makePeer();
-                const offer=await peer.createOffer();await peer.setLocalDescription(offer);
-                await relay('Offer',peer.localDescription.sdp);
-                display('Connecting voice…',['muteVoice','endVoice']);
-            }catch(err){await errorOut(err)}
-        });
-        hub.on('VoiceOffer',async(id,from,sdp)=>{
-            if(id!==rideId||state!=='connecting'||!peer)return;
-            try{
-                await peer.setRemoteDescription({type:'offer',sdp});await flushIce();
-                const answer=await peer.createAnswer();await peer.setLocalDescription(answer);
-                await relay('Answer',peer.localDescription.sdp);
-                display('Connecting voice…',['muteVoice','endVoice']);
-            }catch(err){await errorOut(err)}
-        });
-        hub.on('VoiceAnswer',async(id,from,sdp)=>{
-            if(id!==rideId||state!=='connecting'||!peer)return;
-            try{await peer.setRemoteDescription({type:'answer',sdp});await flushIce()}
-            catch(err){await errorOut(err)}
-        });
-        hub.on('VoiceIce',async(id,from,candidateJson)=>{
-            if(id!==rideId||state==='idle')return;
-            try{const candidate=JSON.parse(candidateJson);
-                if(peer?.remoteDescription) await peer.addIceCandidate(candidate);
-                else iceQueue.push(candidate);
-            }catch(err){console.warn('Unable to apply ICE candidate',err)}
-        });
-        for(const name of ['VoiceDeclined','VoiceEnded']) hub.on(name,(id)=>{if(id===rideId&&state!=='idle')reset(name==='VoiceDeclined'?'Call declined.':'Call ended.')});
-        hub.onreconnecting(()=>{reset('Call service reconnecting…');call.disabled=true});
-        hub.onreconnected(async()=>{try{await hub.invoke('JoinRide',rideId);hide()}catch(err){display(err.message)}});
-        hub.onclose(()=>{reset('Call service disconnected.');call.disabled=true});
-        hub.start().then(()=>hub.invoke('JoinRide',rideId)).then(()=>{call.disabled=false})
-           .catch(err=>display('Voice service unavailable: '+err.message));
-    } else display('SignalR script could not load. Check your internet connection.');
-    window.addEventListener('pagehide',()=>{if(state!=='idle')relay('End').catch(()=>{});reset()});
-})();
-</script>
-</body></html>
+<style>
+.ride-chat-thread{display:flex;flex-direction:column;background:#faf5f8;color:#493345;font:15px/1.45 system-ui,sans-serif;border-radius:12px;overflow:hidden;height:min(76vh,710px);max-width:760px;margin:auto}
+.ride-chat-thread header,.ride-chat-thread form{display:flex;align-items:center;padding:10px 14px;gap:8px}
+.ride-chat-thread header{background:#90456f;color:#fff;justify-content:space-between}
+.ride-chat-thread form{background:white}.ride-chat-thread input{flex:1;min-width:0;padding:.6rem}
+.ride-chat-thread button{cursor:pointer;border-radius:8px;padding:.45rem .85rem;border:1px solid #ba99ab;background:#fff;color:#663650;font:inherit}
+.ride-chat-thread .timeline{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:14px}
+.ride-chat-thread .bubble{background:white;align-self:flex-start;border:1px solid #eadce5;border-radius:10px;padding:7px 12px;max-width:85%;overflow-wrap:anywhere;white-space:pre-wrap}
+.ride-chat-thread .mine{background:#f3dce9;align-self:flex-end}.ride-chat-thread .event{align-self:center}
+.ride-chat-thread small{display:block;font-size:.73rem;color:#785b70}.ride-chat-thread [role=status]{margin:0;padding:0 .8rem}
+</style>
+@if (embedded) { <style>html,body{margin:0;height:100%}.ride-chat-thread{height:100%;max-width:none;border-radius:0}</style> }
+<section class="ride-chat-thread" id="ride-thread" data-id="@ViewBag.RequestId" data-base="@Url.Content("~/ride-chat/")" data-peer="@ViewBag.OtherParty">
+    <header><strong>@ViewBag.OtherParty · Request #@ViewBag.RequestId</strong><button id="chat-call" type="button">Call @ViewBag.OtherParty</button></header>
+    <div class="timeline" id="chat-lines" role="log" aria-live="polite"></div>
+    <p role="status" id="chat-status"></p>
+    <form id="chat-compose" method="post">@Html.AntiForgeryToken()
+        <input name="message" maxlength="1000" required autocomplete="off" placeholder="Type a message…" aria-label="Message" />
+        <button type="submit">Send</button>
+    </form>
+</section>
+<script defer src="~/js/ride-chat.js" asp-append-version="true"></script>

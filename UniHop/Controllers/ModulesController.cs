@@ -138,14 +138,14 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     {
         if(module!="bookings")return NotFound();
         var result=await service.DriverBookingAction(id,Uid,Role,action);
-        if (action == "board" && Role == "Driver")
+        if (Role == "Driver" && (action == "accept" || action == "board"))
         {
-            // Reloading a submitted pickup opens the same booking even after the first POST succeeded.
-            var boarded = result.ok || await (from b in db.Bookings join r in db.RideOffers on b.RideOfferId equals r.Id
-                                               where b.Id == id && b.Status == "Boarded" && r.DriverId == Uid
-                                               select b.Id).AnyAsync();
-            if (boarded)
-                return RedirectToAction(nameof(RideRequestsController.BookingNavigation), "RideRequests", new { bookingId = id });
+            var expected = action == "accept" ? "Confirmed" : "Boarded";
+            var onThisLeg = result.ok || await (from b in db.Bookings join r in db.RideOffers on b.RideOfferId equals r.Id
+                                                 where b.Id == id && b.Status == expected && r.DriverId == Uid
+                                                 select b.Id).AnyAsync();
+            if (onThisLeg)
+                return RedirectToAction(nameof(RideRequestsController.BookingNavigation), "RideRequests", new { bookingId = id, launch = true });
         }
         TempData[result.ok ? "Toast" : "Error"] = result.message;
         return Redirect("/m/bookings");

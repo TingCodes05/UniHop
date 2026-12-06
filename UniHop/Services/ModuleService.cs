@@ -108,8 +108,14 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 var bq=db.Bookings.AsQueryable();
                 if(role=="Passenger")bq=bq.Where(x=>x.PassengerId==uid);
                 if(role=="Driver")bq=bq.Where(x=>db.RideOffers.Any(r=>r.Id==x.RideOfferId&&r.DriverId==uid));
+                var chatRequests = db.PassengerRideRequests.AsNoTracking()
+                    .Where(q => q.Status == "Accepted" && q.BookingId.HasValue &&
+                        ((role == "Driver" && q.AcceptedDriverId == uid) || (role == "Passenger" && q.PassengerId == uid)))
+                    .GroupBy(q => q.BookingId!.Value).Select(group => new { BookingId = group.Key, RequestId = group.Max(q => q.Id) })
+                    .ToDictionary(q => q.BookingId, q => q.RequestId);
                 m.Rows=bq.OrderByDescending(x=>x.Id).ToList().Select(x=>{
-                    var row=R(x.Id,"B-"+x.Id,(rides.TryGetValue(x.RideOfferId,out var ride)?ride.Origin+" → "+ride.Destination:"Unknown ride"),x.Seats,Money(x.TotalFare),x.Status);
+                    var row=R(x.Id,"B-"+x.Id,(rides.TryGetValue(x.RideOfferId,out var ride)?(string.IsNullOrWhiteSpace(x.PickupPoint)?ride.Origin:x.PickupPoint)+" → "+ride.Destination:"Unknown ride"),x.Seats,Money(x.TotalFare),x.Status);
+                    if (chatRequests.TryGetValue(x.Id, out var chatRequest)) row.RideRequestId = chatRequest;
                     row.AllowEdit=(role=="Admin"||x.PassengerId==uid)&&x.Status=="Requested"&&!db.Payments.Any(p=>p.BookingId==x.Id&&p.Status=="Paid");
                     // Passengers may cancel a confirmed booking, not delete their history.
                     row.AllowDelete=(role=="Admin" ? x.Status!="Completed" : x.PassengerId==uid && x.Status=="Requested")

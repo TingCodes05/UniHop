@@ -1,4 +1,5 @@
 using System.Data;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.EntityFrameworkCore;
 using UniHop.Data;
 
@@ -39,16 +40,17 @@ public static class RideCallLogStore
         ("@now",Stamp(connected)),("@id",callId));
     public static Task Accepted(UniHopDb db, string callId) => Write(db,
         "UPDATE UniHopRideCallHistory SET Status='Accepted' WHERE CallId=@id AND Status='Ringing'", ("@id",callId));
-    public static Task Finished(UniHopDb db, string callId, string status, DateTime ended, int seconds) => Write(db,
+    public static Task<int> Finished(UniHopDb db, string callId, string status, DateTime ended, int seconds) => Write(db,
         "UPDATE UniHopRideCallHistory SET Status=@status,EndedUtc=@end,DurationSeconds=@duration WHERE CallId=@id AND EndedUtc IS NULL",
         ("@status",status),("@end",Stamp(ended)),("@duration",seconds),("@id",callId));
     public static string Stamp(DateTime utc) => utc.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffZ",System.Globalization.CultureInfo.InvariantCulture);
 
     private static async Task<int> Write(UniHopDb db, string sql, params (string key, object? value)[] args)
     {
-        await using var connection=db.Database.GetDbConnection();
-        if(connection.State!=ConnectionState.Open) await connection.OpenAsync();
+        var connection=db.Database.GetDbConnection();
+        if(connection.State!=ConnectionState.Open) await db.Database.OpenConnectionAsync();
         await using var command=connection.CreateCommand();command.CommandText=sql;
+        command.Transaction=db.Database.CurrentTransaction?.GetDbTransaction();
         foreach(var (key,value) in args){var p=command.CreateParameter();p.ParameterName=key;p.Value=value??DBNull.Value;command.Parameters.Add(p);}
         return await command.ExecuteNonQueryAsync();
     }

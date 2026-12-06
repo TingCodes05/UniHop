@@ -4,6 +4,7 @@ namespace UniHop.Data;
 
 public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
 {
+    public DbSet<RideAlert> RideAlerts => Set<RideAlert>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<PassengerRideRequest> PassengerRideRequests => Set<PassengerRideRequest>();
     public DbSet<OfferLetterDocument> OfferLetterDocuments => Set<OfferLetterDocument>();
@@ -37,6 +38,7 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
         b.Entity<AppUser>().HasIndex(x=>x.ReferralCode).IsUnique();
         b.Entity<StudentIdDocument>().HasIndex(x=>x.UserId).IsUnique();
         b.Entity<StudentIdDocument>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.UserId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<RideAlert>().HasIndex(a => new { a.RecipientId, a.ReadUtc, a.Id });
         b.Entity<Vehicle>().HasIndex(x=>x.PlateNumber).IsUnique();
         b.Entity<DriverApplication>().HasIndex(x=>x.DriverId).IsUnique();
         b.Entity<DriverApplication>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.DriverId).OnDelete(DeleteBehavior.Restrict);

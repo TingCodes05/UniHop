@@ -5,7 +5,6 @@
  var role=(string)ViewBag.Role;
  var vehicles=(List<Vehicle>)ViewBag.Vehicles;
  var people=(Dictionary<int,string>)ViewBag.Passengers;
- var contactPhones=(Dictionary<int,string>)(ViewBag.ContactPhones ?? new Dictionary<int,string>());
  var bookingStatuses = (Dictionary<int, string>)ViewBag.BookingStatuses;
 }
 <style>
@@ -41,9 +40,9 @@
  else{<div class="ur-grid">
  @foreach(var r in Model){
  var status = r.BookingId.HasValue ? bookingStatuses.GetValueOrDefault(r.BookingId.Value) : null;
- <article class="ur-card">
+ <article class="ur-card" id="request-@r.Id">
  <div class="ur-card-top"><span class="ur-name">@people.GetValueOrDefault(r.PassengerId,"Passenger")</span><span class="ur-status @r.Status.ToLowerInvariant()">@r.Status</span></div>
- <div class="ur-route"><div><span class="ur-route-label">Pickup</span>@r.Origin</div><div><span class="ur-route-label">Destination</span>@r.Destination</div></div>
+ <div class="ur-route"><div><span class="ur-route-label">Pickup</span>@if(role=="Admin"){<text>@r.Origin</text>}else{<partial name="_RidePlace" model="r.Origin" />}</div><div><span class="ur-route-label">Destination</span>@if(role=="Admin"){<text>@r.Destination</text>}else{<partial name="_RidePlace" model="r.Destination" />}</div></div>
  <div class="ur-detail"><span>Departure: @r.Departure.ToString("dd MMM yyyy · h:mm tt")</span><span>@r.Seats seat(s)</span></div>
  <div class="ur-fare">RM @r.TotalFare.ToString("0.00")</div>
  <div class="ur-actions">
@@ -54,33 +53,21 @@
  <form method="post" action="/ride-requests/cancel/@r.Id">@Html.AntiForgeryToken()<button class="btn subtle small" type="submit" onclick="return confirm('Cancel this open ride request?')">Cancel</button></form>
  }else if(r.BookingId.HasValue){<a class="btn subtle small" href="/m/bookings">View Booking</a>
  @if((role=="Driver" && r.AcceptedDriverId.HasValue) || (role=="Passenger" && r.AcceptedDriverId.HasValue)){
- <button class="btn primary small" type="button" onclick="openUniHopChat(@r.Id)">Chat @(role=="Driver"?"Passenger":"Driver")</button>
+ <button class="btn primary small" type="button" onclick="openUniHopChat(@r.Id)">Message or call @(role=="Driver"?"passenger":"driver")</button>
  }
  @if(role == "Driver" && status == "Confirmed") {
-    <a class="btn subtle small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId">Navigate to pickup</a>
+    <a class="btn subtle small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId" asp-route-launch="true">Waze to pickup</a>
     <form class="inline-post" method="post" asp-controller="Modules" asp-action="BoardBooking" asp-route-module="bookings" asp-route-id="@r.BookingId">
-        <button class="btn primary small" type="submit">Passenger picked up · Navigate to destination</button>
+        <button class="btn primary small" type="submit">Passenger picked up · Waze to drop-off</button>
     </form>
  }
  @if(role == "Driver" && status == "Boarded") {
-    <a class="btn primary small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId">Resume navigation</a>
+    <a class="btn primary small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId" asp-route-launch="true">Waze to drop-off</a>
  }
  @if(role=="Passenger" && (status=="Boarded" || status=="Completed")) {
-    <a class="btn subtle small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId">View Trip Navigation</a>
+    <a class="btn subtle small" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@r.BookingId">View trip details</a>
  }
  }
  </div></article>}
  </div>}
 </section>
-
-<div id="unihop-chat-overlay" role="dialog" aria-modal="true" aria-label="UniHop ride chat" style="display:none;position:fixed;inset:0;background:#170b18aa;z-index:10000;align-items:center;justify-content:center;padding:12px">
- <div style="width:min(480px,100%);height:min(650px,90vh);display:flex;flex-direction:column;background:#faf5f8;border-radius:18px;overflow:hidden;box-shadow:0 20px 75px #19091777">
-  <div style="display:flex;align-items:center;justify-content:space-between;padding:8px 14px;background:#8f4572;color:white;font-weight:700">UniHop Chat <button type="button" onclick="closeUniHopChat()" aria-label="Close chat" style="border:1px solid #ffffff88;background:transparent;color:white;padding:6px 12px;border-radius:8px;cursor:pointer">Close</button></div>
-  <iframe id="unihop-chat-frame" title="UniHop Chat" style="border:0;flex:1;width:100%" referrerpolicy="same-origin"></iframe>
- </div>
-</div>
-<script>
-function openUniHopChat(id){let d=document.getElementById('unihop-chat-overlay');d.style.display='flex';document.getElementById('unihop-chat-frame').src='/ride-chat/'+id;return false}
-function closeUniHopChat(){document.getElementById('unihop-chat-overlay').style.display='none';document.getElementById('unihop-chat-frame').src='about:blank'}
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeUniHopChat()});
-</script>

@@ -4,13 +4,27 @@
     ViewData["Title"]="UniHop Driver Wallet";
     var rows=(List<DriverWalletRow>)(ViewBag.WalletRows ?? new List<DriverWalletRow>());
     var total=(decimal)(ViewBag.WalletTotal ?? 0m);
-    var cash=(decimal)(ViewBag.CashTotal ?? 0m);
-    var electronic=(decimal)(ViewBag.ElectronicTotal ?? 0m);
+    var totals = (Dictionary<string,DriverWalletRow>)ViewBag.ChannelTotals;
+    var channel = (string)ViewBag.Channel;
+    var methods = new List<(string Key, string Label)> { ("cash", "Cash"), ("qr", "DuitNow QR") };
+    if (totals.ContainsKey("other")) methods.Add(("other", "Other recorded methods"));
     var available=(decimal)(ViewBag.AvailableBalance ?? 0m);
     var pending=(decimal)(ViewBag.PendingWithdrawal ?? 0m);
     var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
 }
 <div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawal requests and bank destination.</p></div></div>
+<div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:16px 0">
+@foreach (var type in methods)
+{
+    var amount = totals.GetValueOrDefault(type.Key) ?? new DriverWalletRow();
+    <section class="panel" style="padding:18px">
+        <h2 style="font-size:1.08rem">@(type.Key == "other" ? type.Label : type.Label + " received")</h2>
+        <strong style="font-size:1.45rem">RM @amount.Gross.ToString("0.00")</strong>
+        <p>Driver earnings <strong>RM @amount.DriverShare.ToString("0.00")</strong><br />Commission RM @amount.Commission.ToString("0.00")</p>
+    </section>
+}
+</div>
+<p>Total driver earnings after commission <strong>RM @total.ToString("0.00")</strong></p>
 <div class="panel form-panel">
     <h2>My receiving QR</h2>
     <p>Upload the reusable receiving QR from your bank app. Passengers will see the same image on every ride with you.</p>
@@ -26,15 +40,15 @@
         <button class="btn primary" type="submit">@(string.IsNullOrWhiteSpace(Model.QrFile) ? "Save receiving QR" : "Replace receiving QR")</button>
     </form>
 </div>
-<div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:18px 0">
-<div class="panel" style="padding:20px"><div class="muted">Recorded driver share (90%)</div><h2>RM @total.ToString("0.00")</h2></div>
-<div class="panel" style="padding:20px"><div class="muted">Cash received / locally confirmed</div><h2>RM @cash.ToString("0.00")</h2></div>
-<div class="panel" style="padding:20px"><div class="muted">Confirmed bank payments (recorded)</div><h2>RM @electronic.ToString("0.00")</h2></div>
-</div>
-<div class="panel form-panel"><h2>My earnings ledger</h2><p>Each row shows a confirmed payment and the recorded driver share. Payments made to your receiving QR go directly to your bank account.</p>
+<div class="panel form-panel" id="earnings-ledger"><h2>My earnings ledger</h2><p>Each row shows a confirmed payment and the recorded driver share. Payments made to your receiving QR go directly to your bank account.</p>
+<nav aria-label="Filter earnings by payment method" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:10px 0">
+    <a class="btn @(channel=="all"?"primary":"subtle")" asp-action="Index" asp-fragment="earnings-ledger">All</a>
+    @foreach (var type in methods)
+    { <a class="btn @(channel==type.Key?"primary":"subtle")" asp-action="Index" asp-route-method="@type.Key" asp-fragment="earnings-ledger">@type.Label</a> }
+</nav>
 <div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Driver 90%</th></tr></thead><tbody>
 @foreach(var row in rows){<tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>@row.Method</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td></tr>}
-@if(rows.Count==0){<tr><td colspan="6">No confirmed paid bookings yet.</td></tr>}
+@if(rows.Count==0){<tr><td colspan="6">No confirmed payments in this view.</td></tr>}
 </tbody></table></div>
 </div>
 <div class="panel form-panel">

@@ -1,0 +1,13 @@
+@model string
+@{
+    var stops = Model.Split(" → ", StringSplitOptions.None);
+}
+@for (var i = 0; i < stops.Length; i++)
+{
+    if (i > 0) { <text> → </text> }
+    if (MapPin.Parse(stops[i]) is { } pin)
+    {
+        <span data-ride-pin="@pin.Coordinates">Pinned location</span>
+    }
+    else { <text>@stops[i]</text> }
+}

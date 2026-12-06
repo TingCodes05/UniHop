@@ -11,7 +11,7 @@ namespace UniHop.Controllers;
 public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db, WalletWithdrawalService withdrawals):Controller
 {
     private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:0;
-    [HttpGet] public async Task<IActionResult> Index()
+    [HttpGet] public async Task<IActionResult> Index(string? method)
     {
         var payments=await (from p in db.Payments.AsNoTracking()
                             join b in db.Bookings.AsNoTracking() on p.BookingId equals b.Id
@@ -19,17 +19,20 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
                             where r.DriverId==Uid && p.Status=="Paid" && b.Status!="Cancelled"
                             orderby p.RecordedAt descending
                             select new {p.Id,p.Method,p.Amount,p.RecordedAt,BookingId=b.Id}).ToListAsync();
-        // Bookkeeping only. No funds have been credited to a real financial wallet.
-        var transactions=payments.Select(p=>new UniHop.Models.DriverWalletRow
-        {
-            PaymentId=p.Id,BookingId=p.BookingId,Method=p.Method,Gross=p.Amount,
-            Commission=decimal.Round(p.Amount*0.10m,2,MidpointRounding.AwayFromZero),
-            RecordedAt=p.RecordedAt
-        }).ToList();
-        ViewBag.WalletRows=transactions;
-        ViewBag.WalletTotal=transactions.Where(x=>x.Method!="UniHop QR (Demo)").Sum(x=>x.DriverShare);
-        ViewBag.CashTotal=transactions.Where(x=>x.Method=="Cash").Sum(x=>x.DriverShare);
-        ViewBag.ElectronicTotal=transactions.Where(x=>x.Method!="Cash" && x.Method!="UniHop QR (Demo)").Sum(x=>x.DriverShare);
+        // UniHop accepts one full fare per booking. Exclude simulated credits before reconciling legacy duplicate rows.
+        var transactions = payments.Where(p => !p.Method.Trim().Equals("UniHop QR (Demo)", StringComparison.OrdinalIgnoreCase))
+            .GroupBy(p => p.BookingId).Select(group => group.OrderByDescending(p => p.Id).First())
+            .OrderByDescending(p => p.RecordedAt).ThenByDescending(p => p.Id)
+            .Select(p => new DriverWalletRow {
+                PaymentId=p.Id, BookingId=p.BookingId, Method=p.Method, Gross=p.Amount,
+                Commission=decimal.Round(p.Amount * .10m, 2, MidpointRounding.AwayFromZero), RecordedAt=p.RecordedAt
+            }).ToList();
+        var channel = method is "cash" or "qr" or "other" ? method : "all";
+        ViewBag.Channel = channel;
+        ViewBag.WalletRows = transactions.Where(row => channel == "all" || row.Channel == channel).ToList();
+        ViewBag.WalletTotal = transactions.Sum(row => row.DriverShare);
+        ViewBag.ChannelTotals = transactions.GroupBy(row => row.Channel).ToDictionary(group => group.Key,
+            group => new DriverWalletRow { Gross = group.Sum(row => row.Gross), Commission = group.Sum(row => row.Commission) });
         var canWithdraw = db.Database.IsSqlite();
         ViewBag.CanWithdraw = canWithdraw;
         var history = canWithdraw ? withdrawals.GetRequests(Uid) : new List<WalletWithdrawal>();

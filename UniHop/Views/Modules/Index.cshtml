@@ -81,26 +81,32 @@
     data-status="@(Model.Headers.Count>0?row.Cells.LastOrDefault():"")"
     data-driver="@(Model.Slug == "reviews" ? row.Cells[1] : "")"
 >
- @foreach(var cell in row.Cells){<td><span class="cell-text">@cell</span></td>}
+ @for (var cellIndex = 0; cellIndex < row.Cells.Count; cellIndex++)
+ {
+     var cell = row.Cells[cellIndex];
+     <td><span class="cell-text">@if (Model.Slug == "bookings" && cellIndex == 1 && role != "Admin") { <partial name="_RidePlace" model="cell" /> } else { <text>@cell</text> }</span></td>
+ }
  <td><div class="row-actions">
  <a class="link-action" href="/m/@Model.Slug/view/@row.Id">@(Model.Slug=="bookings"?"Trip Details":"View")</a>
  @if(row.AllowEdit && Model.CanManage && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action" href="/m/@Model.Slug/edit/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Change Seats":"Edit")</a>}
  @if(row.AllowDelete && Model.CanManage && !(role=="Admin" && (Model.Slug=="vehicles" || Model.Slug=="reviews")) && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void Payment":Model.Slug=="users"?"Block User":Model.Slug=="rewards"?"Deactivate":Model.Slug=="lostfound"?"Close Record":"Change Status")</a>}
+ @if (Model.Slug == "bookings" && row.RideRequestId is int chatRequest)
+ {<button class="link-action button-link" type="button" onclick="openUniHopChat(@chatRequest)">Message or call @(role == "Driver" ? "passenger" : "driver")</button>}
  @if(Model.Slug=="bookings"&&role=="Passenger"&&row.CanRecordPayment) {<a class="link-action" href="/m/payments">Payment History</a>}
  @if(Model.Slug=="bookings" && role=="Passenger" && row.Cells.Count >= 5 && (row.Cells[4]=="Boarded" || row.Cells[4]=="Completed"))
- {<a class="link-action" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@row.Id">View Trip Navigation</a>}
+ {<a class="link-action" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@row.Id">View trip details</a>}
  @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Requested")
  {<form class="inline-post" method="post" action="/m/bookings/accept/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit">Accept</button></form>
   <form class="inline-post" method="post" action="/m/bookings/reject/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link danger" type="submit" onclick="return confirm('Decline this passenger request?')">Decline</button></form>}
  @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Confirmed")
- {<a class="link-action" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@row.Id">Navigate to pickup</a>
-  <form class="inline-post" method="post" action="/m/bookings/board/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit">Passenger picked up · Navigate to destination</button></form>}
+ {<a class="link-action" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@row.Id" asp-route-launch="true">Waze to pickup</a>
+  <form class="inline-post" method="post" action="/m/bookings/board/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit">Passenger picked up · Waze to drop-off</button></form>}
  @if(Model.Slug=="bookings" && role=="Passenger" && row.Cells.Count>=5 && row.Cells[4]=="Confirmed")
  {<span class="input-help">Payment available after boarding</span>}
  @if(Model.Slug=="bookings" && role=="Passenger" && row.Cells.Count>=5 && (row.Cells[4]=="Boarded" || row.Cells[4]=="Completed") && !row.CanRecordPayment)
  {<a class="link-action" href="/TripPayment/Checkout/@row.Id">Pay for Ride</a>}
  @if(Model.Slug=="bookings" && role=="Driver" && row.Cells.Count>=5 && row.Cells[4]=="Boarded")
- {<a class="link-action" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@row.Id">Resume navigation</a>
+ {<a class="link-action" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@row.Id" asp-route-launch="true">Waze to drop-off</a>
   <form class="inline-post" method="post" action="/m/bookings/dropoff/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Confirm this passenger has actually been dropped off? Any unpaid fare will remain unpaid.')">Complete Drop-off</button></form>}
  @if(Model.Slug=="payments" && role=="Driver" && row.Cells.Count>=5 && row.Cells[3]=="Cash" && row.Cells[4]=="Pending")
  {<form class="inline-post" method="post" action="/m/payments/confirmcash/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Confirm only after personally receiving the full cash amount.')">Confirm Cash Received</button></form>}

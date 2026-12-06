@@ -1,0 +1,34 @@
+@using System.Security.Claims
+<link rel="stylesheet" href="~/css/ride-alerts.css" asp-append-version="true" />
+<div id="ride-alerts" data-user="@User.FindFirstValue(ClaimTypes.NameIdentifier)" data-feed="@Url.Action("Inbox","RideAlerts")"
+     data-chat="@Url.Content("~/ride-chat/")" data-requests="@Url.Action("Index","RideRequests")" data-hub="@Url.Content("~/hubs/ride-voice")">
+    <div id="ra-token" hidden>@Html.AntiForgeryToken()</div>
+    <aside id="ra-inbox" class="ra-card" hidden aria-label="Ride notifications">
+        <header><h2>Ride alerts</h2><button type="button" id="ra-close-inbox" aria-label="Close alerts">Close</button></header>
+        <div id="ra-items"></div>
+        <button id="ra-permission" type="button" hidden>Enable background alerts</button>
+        <p id="ra-inbox-status" role="status"></p>
+    </aside>
+    <div id="ra-toasts" aria-live="polite" aria-relevant="additions"></div>
+    <section id="ra-call" class="ra-card" hidden aria-label="UniHop voice call" aria-live="assertive">
+        <h2 id="ra-call-title">Voice call</h2><p id="ra-call-status"></p>
+        <div class="ra-actions">
+            <button type="button" id="ra-answer" class="ra-primary" hidden>Answer</button>
+            <button type="button" id="ra-decline" hidden>Decline</button>
+            <button type="button" id="ra-mute" hidden>Mute</button>
+            <button type="button" id="ra-end" hidden>End call</button>
+            <button type="button" id="ra-audio-play" hidden>Play call audio</button>
+            <button type="button" id="ra-close-call" hidden>Close</button>
+        </div>
+        <audio id="ra-audio" autoplay playsinline></audio>
+    </section>
+    <section id="ra-chat" hidden role="dialog" aria-label="Ride chat">
+        <div class="ra-chat-card">
+            <header><strong>Ride chat</strong><button id="ra-chat-close" type="button">Close chat</button></header>
+            <iframe id="ra-chat-frame" title="Private ride chat" referrerpolicy="same-origin"></iframe>
+        </div>
+    </section>
+</div>
+<script defer src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+<script defer src="~/js/ride-voice.js" asp-append-version="true"></script>
+<script defer src="~/js/ride-alerts.js" asp-append-version="true"></script>

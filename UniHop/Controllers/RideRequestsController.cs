@@ -9,13 +9,13 @@ using UniHop.Services;
 namespace UniHop.Controllers;
 [Authorize]
 [Route("ride-requests")]
-public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService fareService):Controller
+public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService fareService, RideAlertDelivery delivery):Controller
 {
     private int Uid => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id)?id:0;
     private string Role => User.FindFirstValue(ClaimTypes.Role)??"";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int? requestId)
     {
         if(Role is not ("Passenger" or "Driver" or "Admin"))return Denied();
         var requests=db.PassengerRideRequests.AsNoTracking().AsQueryable();
@@ -32,12 +32,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             "Passenger" => await bookings.Where(b => b.PassengerId == Uid).ToDictionaryAsync(b => b.Id, b => b.Status),
             _ => new Dictionary<int, string>()
         };
-        // Phone numbers are disclosed only to the driver who accepted that request.
-        ViewBag.ContactPhones=Role=="Driver" ? await db.PassengerRideRequests.AsNoTracking()
-            .Where(r=>r.AcceptedDriverId==Uid && r.Status=="Accepted")
-            .Join(db.Users.AsNoTracking(), r=>r.PassengerId, u=>u.Id, (r,u)=>new {r.Id,u.Phone})
-            .ToDictionaryAsync(x=>x.Id,x=>x.Phone) : new Dictionary<int,string>();
-        return View(await requests.OrderByDescending(x=>x.CreatedAt).Take(200).ToListAsync());
+        return View(await requests.OrderByDescending(x=>x.Id == requestId).ThenByDescending(x=>x.CreatedAt).Take(200).ToListAsync());
     }
     [Authorize(Roles = "Driver,Passenger")]
     [HttpGet("navigate/{id:int}")]
@@ -49,25 +44,33 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                         (driver ? r.AcceptedDriverId == Uid : r.PassengerId == Uid))
             .Select(r => r.BookingId).SingleOrDefaultAsync();
         if (!bookingId.HasValue) return NotFound();
-        return RedirectToAction(nameof(BookingNavigation), new { bookingId = bookingId.Value });
+        return RedirectToAction(nameof(BookingNavigation), new { bookingId = bookingId.Value, launch = driver });
     }
 
     [Authorize(Roles = "Driver,Passenger")]
     [HttpGet("navigation/booking/{bookingId:int}")]
-    public async Task<IActionResult> BookingNavigation(int bookingId)
+    public async Task<IActionResult> BookingNavigation(int bookingId, bool launch = false)
     {
         var trip = await FindTripAsync(bookingId);
         if (trip == null) return NotFound();
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
-        timeout.CancelAfter(TimeSpan.FromSeconds(7));
-        var stops = await Task.WhenAll(
-            fareService.NavigationStopAsync(trip.Pickup, trip.SavedPickupPin, timeout.Token),
-            fareService.NavigationStopAsync(trip.Destination, trip.SavedDestinationPin, timeout.Token));
-        trip.PickupPoint = stops[0].Point;
-        trip.DestinationPoint = stops[1].Point;
-        trip.PickupLabel = stops[0].Label ?? "Pinned pickup (place name unavailable)";
-        trip.DestinationLabel = stops[1].Label ?? "Pinned drop-off (place name unavailable)";
-        trip.RetryPlaceNames = stops[0].Label == null || stops[1].Label == null;
+        var pickup = trip.Stage == "pickup";
+        var address = pickup ? trip.Pickup : trip.Destination;
+        var pin = MapPin.Parse(pickup ? trip.SavedPickupPin : trip.SavedDestinationPin)
+            ?? MapPin.Parse(address) ?? GoogleRouteFareService.KnownPlacePin(address);
+        // Old address-only bookings get a named Waze search if the original location cannot be recovered.
+        if (!pin.HasValue && !string.IsNullOrWhiteSpace(address))
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+            limit.CancelAfter(TimeSpan.FromSeconds(3));
+            pin = await fareService.NavigationPointAsync(address, limit.Token);
+        }
+        var driverLeg = trip.Stage is "pickup" or "destination";
+        trip.AutoLaunch = driverLeg && launch;
+        const string waze = "https://waze.com/ul?utm_source=unihop";
+        trip.HasWazePin = pin.HasValue;
+        trip.WazeUrl = pin is { } target
+            ? waze + "&ll=" + Uri.EscapeDataString(target.Coordinates) + (driverLeg ? "&navigate=yes" : "")
+            : waze + "&q=" + Uri.EscapeDataString(address);
         return View("Navigate", trip);
     }
 
@@ -88,36 +91,15 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
 
         var saved = await db.PassengerRideRequests.AsNoTracking()
             .Where(q => q.BookingId == bookingId && q.Status == "Accepted")
-            .Select(q => new { q.Origin, q.Destination, q.OriginPin, q.DestinationPin }).FirstOrDefaultAsync();
+            .Select(q => new { q.Id, q.Origin, q.Destination, q.OriginPin, q.DestinationPin }).FirstOrDefaultAsync();
         // If the booking has since been edited, use its current address instead of a stale pin.
+        trip.RideRequestId = saved?.Id;
         trip.SavedPickupPin = saved?.Origin == trip.Pickup ? saved?.OriginPin : null;
         trip.SavedDestinationPin = saved?.Destination == trip.Destination ? saved?.DestinationPin : null;
         return trip;
     }
 
-    [Authorize(Roles = "Driver,Passenger")]
-    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    [HttpGet("navigation/booking/{bookingId:int}/road")]
-    public async Task<IActionResult> Road(int bookingId, string? position)
-    {
-        var trip = await FindTripAsync(bookingId);
-        if (trip == null) return NotFound();
-        var gps = MapPin.Parse(position);
-        if (position != null && (gps == null || !trip.IsDriver || trip.Stage == "overview")) return BadRequest();
-        using var limit = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
-        limit.CancelAfter(TimeSpan.FromSeconds(7));
-        var start = trip.SavedPickupPin ?? trip.Pickup;
-        var end = trip.SavedDestinationPin ?? trip.Destination;
-        var points = await Task.WhenAll(
-            fareService.NavigationPointAsync(gps?.Coordinates ?? start, limit.Token),
-            fareService.NavigationPointAsync(gps.HasValue && trip.Stage == "pickup" ? start : end, limit.Token));
-        if (points[0] is not { } from || points[1] is not { } to) return UnprocessableEntity();
-        try { return Json(await fareService.NavigationRoadAsync(from, to, limit.Token)); }
-        catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException)
-        { return StatusCode(StatusCodes.Status503ServiceUnavailable); }
-    }
-
-    [Authorize(Roles = "Passenger")]
+    [Authorize(Roles = "Passenger,Driver")]
     [HttpGet("place-name")]
     public async Task<IActionResult> PlaceName(string pin)
     {
@@ -169,8 +151,19 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         try
         {
             var quote=await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
-            db.PassengerRideRequests.Add(new PassengerRideRequest {PassengerId=Uid,Origin=origin,Destination=destination,OriginPin=quote.OriginPin,DestinationPin=quote.DestinationPin,Departure=departure,Seats=seats,TotalFare=quote.TotalFare,Status="Open"});
+            var request = new PassengerRideRequest { PassengerId=Uid, Origin=origin, Destination=destination,
+                OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, Departure=departure, Seats=seats,
+                TotalFare=quote.TotalFare, Status="Open" };
+            await using var tx = await db.Database.BeginTransactionAsync();
+            db.PassengerRideRequests.Add(request);
             await db.SaveChangesAsync();
+            var drivers = await db.Users.Where(u => u.Role == "Driver" && u.Status == "Active" && u.Id != Uid)
+                .Select(u => u.Id).ToListAsync();
+            db.RideAlerts.AddRange(drivers.Select(d => RideAlertDelivery.New(d, request.Id, "Request",
+                User.Identity?.Name ?? "Passenger", origin + " → " + destination)));
+            await db.SaveChangesAsync();
+            await tx.CommitAsync();
+            await delivery.Changed(drivers);
             TempData["Toast"]="Ride request posted. Drivers can now choose to accept it.";
             return RedirectToAction(nameof(Index));
         }
@@ -261,7 +254,13 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         var request=await db.PassengerRideRequests.FirstOrDefaultAsync(r=>r.Id==id && r.PassengerId==Uid);
         if(request==null)return NotFound();
         if(request.Status!="Open"){TempData["Error"]="Only open requests may be cancelled.";return RedirectToAction(nameof(Index));}
-        request.Status="Cancelled";await db.SaveChangesAsync();return RedirectToAction(nameof(Index));
+        var changed = await db.PassengerRideRequests.Where(r => r.Id == id && r.PassengerId == Uid && r.Status == "Open")
+            .ExecuteUpdateAsync(update => update.SetProperty(r => r.Status, "Cancelled"));
+        if (changed == 0) TempData["Error"] = "This request was already accepted or closed.";
+        var recipients = await db.RideAlerts.Where(a => a.RideRequestId == id && a.Kind == "Request" && a.ReadUtc == null)
+            .Select(a => a.RecipientId).ToListAsync();
+        await delivery.Changed(recipients);
+        return RedirectToAction(nameof(Index));
     }
     [HttpPost("accept/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> Accept(int id,int vehicleId)
@@ -275,6 +274,12 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         try
         {
             var request=await db.PassengerRideRequests.FirstOrDefaultAsync(x=>x.Id==id && x.Status=="Open");
+            if (request == null)
+            {
+                var ownBooking = await db.PassengerRideRequests.AsNoTracking()
+                    .Where(r => r.Id == id && r.Status == "Accepted" && r.AcceptedDriverId == Uid).Select(r => r.BookingId).SingleOrDefaultAsync();
+                if (ownBooking.HasValue) return RedirectToAction(nameof(BookingNavigation), new { bookingId=ownBooking.Value, launch=true });
+            }
             if(request==null || request.PassengerId==Uid || request.Departure<=DateTime.Now || request.Seats>vehicle.PassengerCapacity){TempData["Error"]="Request unavailable or your vehicle has insufficient seats.";return RedirectToAction(nameof(Index));}
             // Reject overlapping commitments for this driver/vehicle.
             var min=request.Departure.AddHours(-2);var max=request.Departure.AddHours(2);
@@ -285,8 +290,13 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             var booking=new Booking{RideOfferId=ride.Id,PassengerId=request.PassengerId,Seats=request.Seats,PickupPoint=request.Origin,Status="Confirmed",TotalFare=request.TotalFare};
             db.Bookings.Add(booking);await db.SaveChangesAsync();
             request.Status="Accepted";request.AcceptedDriverId=Uid;request.BookingId=booking.Id;
-            await db.SaveChangesAsync();await transaction.CommitAsync();
-            TempData["Toast"]="Ride accepted. Passenger booking is now Confirmed.";
+            db.RideAlerts.Add(RideAlertDelivery.New(request.PassengerId, id, "Accepted", user.FullName, "Your driver accepted your ride request."));
+            await db.SaveChangesAsync();
+            var recipients = await db.RideAlerts.Where(a => a.RideRequestId == id && a.ReadUtc == null)
+                .Select(a => a.RecipientId).Distinct().ToListAsync();
+            await transaction.CommitAsync();
+            await delivery.Changed(recipients);
+            return RedirectToAction(nameof(BookingNavigation), new { bookingId=booking.Id, launch=true });
         }
         catch(DbUpdateException){TempData["Error"]="The request has already been accepted or could not be saved. Please refresh.";}
         catch(Microsoft.Data.Sqlite.SqliteException){TempData["Error"]="Another driver may have accepted this request. Please refresh.";}

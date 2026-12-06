@@ -108,6 +108,10 @@
         }
       </nav>
       <div class="unihop-header-actions">
+        @if (role == "Driver" || role == "Passenger")
+        {
+          <partial name="_RideAlertToggle" />
+        }
         <button type="button" class="theme-switch" data-theme-toggle aria-label="Switch color theme"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button>
         <a class="unihop-account-pill" href="/Account/Profile" title="My profile"><span class="unihop-account-avatar">@(fullName.Length>0?fullName[..1].ToUpper():"U")</span><span class="unihop-account-name">@fullName</span></a>
         <form method="post" action="/Account/Logout" class="unihop-signout-form">@Html.AntiForgeryToken()<button type="submit" class="unihop-signout" aria-label="Log out">Log out</button></form>
@@ -128,6 +132,7 @@ else
 {
   <div class="guest-theme-control"><button type="button" class="theme-switch" data-theme-toggle aria-label="Switch to dark mode"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button></div><main class="auth-wrap">@RenderBody()</main>
 }
+@if (renderAppLayout && (role == "Driver" || role == "Passenger")) { <partial name="_RideAlerts" /><script defer src="~/js/ride-place-names.js" data-url="@Url.Action("PlaceName", "RideRequests")" asp-append-version="true"></script> }
 <script src="~/js/unihop-theme.js" asp-append-version="true"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/unihop-maps.js" asp-append-version="true"></script>

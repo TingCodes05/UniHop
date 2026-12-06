@@ -12,6 +12,7 @@ using UniHop.Hubs;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSignalR();
+builder.Services.AddSingleton<RideAlertDelivery>();
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add<PointsExpiryFilter>();
@@ -103,6 +104,7 @@ using (var scope = app.Services.CreateScope())
     LostFoundSchemaUpgrade.Apply(db);
     LostFoundRecoverySchemaUpgrade.Apply(db);
     TeacherRequirementsSchemaUpgrade.Apply(db);
+    RideAlertSchema.Apply(db);
     // Deactivate accounts only after five full years without recorded activity.
     var inactivityCutoff=DateTime.UtcNow.AddYears(-5);
     foreach(var account in db.Users.Where(u=>u.Status=="Active" && (u.LastActivityAt??u.JoinedAt)<inactivityCutoff).ToList())account.Status="Deactivated";

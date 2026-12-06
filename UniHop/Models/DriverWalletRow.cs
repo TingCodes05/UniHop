@@ -6,6 +6,12 @@ public sealed class DriverWalletRow
     public int PaymentId {get;set;}
     public int BookingId {get;set;}
     public string Method {get;set;}="";
+    public string Channel => Method.Trim() switch
+    {
+        var method when method.Equals("Cash", StringComparison.OrdinalIgnoreCase) => "cash",
+        var method when method.Equals("DuitNow QR", StringComparison.OrdinalIgnoreCase) => "qr",
+        _ => "other"
+    };
     public decimal Gross {get;set;}
     public decimal Commission {get;set;}
     public decimal DriverShare=>Gross-Commission;

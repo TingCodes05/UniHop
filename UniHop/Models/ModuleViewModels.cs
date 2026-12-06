@@ -19,6 +19,7 @@ public class RowVm
     public int Id { get; set; }
     public bool AllowEdit { get; set; } = true;
     public bool AllowDelete { get; set; } = true;
+    public int? RideRequestId { get; set; }
     public bool CanRecordPayment { get; set; }
     public bool CanMarkPaid { get; set; }
     public bool CanComplete { get; set; }

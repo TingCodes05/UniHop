@@ -1,78 +1,57 @@
 @model UniHop.Models.TripNavigationVm
-@using System.Text.Json
 @{
-    var heading = Model.Stage switch { "pickup" => "Navigate to pickup", "destination" => "Navigate to destination", _ => "Trip route" };
-    ViewData["Title"] = heading;
-    string Location(double[]? pin, string address) => pin is { Length: 2 }
-        ? new MapPin(pin[0], pin[1]).Coordinates : address;
-    var from = Location(Model.PickupPoint, Model.Pickup);
-    var to = Location(Model.DestinationPoint, Model.Destination);
-    const string osm = "https://www.openstreetmap.org/directions?engine=fossgis_osrm_car";
-    var routeUrl = Model.PickupPoint != null && Model.DestinationPoint != null
-        ? osm + "&route=" + Uri.EscapeDataString(from + ";" + to)
-        : osm + "&from=" + Uri.EscapeDataString(from) + "&to=" + Uri.EscapeDataString(to);
-    var targetPoint = Model.Stage == "pickup" ? Model.PickupPoint : Model.DestinationPoint;
-    var wazeUrl = targetPoint != null ? "https://waze.com/ul?ll=" +
-        Uri.EscapeDataString(new MapPin(targetPoint[0], targetPoint[1]).Coordinates) + "&navigate=yes" : null;
+    var pickup = Model.Stage == "pickup";
+    var driving = Model.IsDriver && Model.Stage != "overview";
+    var target = pickup ? "pickup" : "drop-off";
+    ViewData["Title"] = driving ? (pickup ? "Pick up your passenger" : "Drive to drop-off") : "Trip details";
 }
-<link id="trip-leaflet-style" rel="stylesheet" href="~/lib/leaflet/leaflet.css" asp-append-version="true" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="anonymous" onerror="this.onerror=null;this.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css'" />
-<style>
-.trip-nav {max-width:1100px;margin:1.5rem auto}
-.trip-nav .section-head {margin:0 0 1rem}
-.trip-nav .section-head p,.trip-nav .section-head h1 {margin:0}
-.trip-nav .nav-endpoints {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr));gap:1rem;margin:1rem 0}
-.trip-nav .nav-endpoints label {display:block;font-weight:700}
-.trip-nav .nav-endpoints input {box-sizing:border-box;width:100%;margin-top:.35rem;padding:.65rem .8rem;font:inherit}
-.trip-nav .nav-actions,.trip-nav .nav-links {display:flex;gap:.55rem;flex-wrap:wrap;align-items:center;margin:.8rem 0}
-.trip-nav #trip-map {min-height:280px;height:min(52vh,480px);border-radius:12px;isolation:isolate;background:#eae7e9;overflow:hidden}
-.trip-nav [hidden] {display:none!important}
-.trip-nav #trip-map .leaflet-tile,.trip-nav .leaflet-pane img {max-width:none!important;max-height:none!important}
-.trip-nav #next-turn:not(:empty) {display:block;font-size:1.15rem;margin:.5rem 0}
-.trip-nav p:empty {display:none}
-.trip-nav details,.trip-nav form {margin:1rem 0}
-.trip-nav #nav-steps li {padding:.3rem}
-</style>
-<section id="trip-navigation" class="panel form-panel trip-nav" data-stage="@Model.Stage" data-retry-names="@(Model.RetryPlaceNames ? "true" : "false")"
-    data-road="@Url.Action("Road", "RideRequests", new { bookingId = Model.BookingId })"
-    data-pickup="@JsonSerializer.Serialize(Model.PickupPoint)" data-destination="@JsonSerializer.Serialize(Model.DestinationPoint)">
+<section id="waze-trip" class="panel form-panel" style="max-width:800px;margin:1.5rem auto" data-launch="@(Model.AutoLaunch ? "yes" : "no")">
     <div class="section-head">
-        <div><p class="muted">Booking B-@Model.BookingId · @Model.Status</p><h1>@heading</h1></div>
-        <a class="btn subtle" href="~/m/bookings">Back to Bookings</a>
+        <div><p class="muted">Booking B-@Model.BookingId · @Model.Status</p><h1>@ViewData["Title"]</h1></div>
+        <a class="btn subtle" asp-controller="Modules" asp-action="Index" asp-route-module="bookings">Back to Bookings</a>
     </div>
-    <div class="nav-endpoints">
-        <label for="nav-pickup">Pickup<input id="nav-pickup" type="text" value="@Model.PickupLabel" readonly /></label>
-        <label for="nav-dropoff">Drop-off<input id="nav-dropoff" type="text" value="@Model.DestinationLabel" readonly /></label>
-    </div>
-    <div class="nav-links">
-        <a id="nav-external" class="btn primary" href="@routeUrl" target="_blank" rel="noopener noreferrer">Open pickup-to-drop-off directions</a>
-        @if (Model.IsDriver && Model.Stage != "overview" && wazeUrl != null)
-        {
-            <a class="btn subtle" href="@wazeUrl" target="_blank" rel="noopener noreferrer">@(Model.Stage == "pickup" ? "Waze from my location to pickup" : "Waze from my location to drop-off")</a>
-        }
-    </div>
-    <p id="route-summary" role="status">Both stops are filled in. You can open the driving directions above.</p>
-    <strong id="next-turn" role="status"></strong>
-    <div id="trip-map" aria-label="Trip route map" hidden></div>
-    <p id="map-message" class="muted" role="status"></p>
-    <div class="nav-actions">
-        <button id="nav-gps" type="button" class="btn subtle" hidden>Show my location</button>
-        <button id="nav-center" type="button" class="btn subtle" hidden>Center map</button>
-        <a id="nav-retry" class="btn subtle" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@Model.BookingId">Retry route</a>
-    </div>
-    <p id="gps-message" class="muted" role="status"></p>
-    <details id="nav-directions" hidden><summary>Driving directions</summary><ol id="nav-steps"></ol></details>
-    @if (Model.Stage == "pickup")
+    <dl style="display:grid;gap:.8rem;margin:1rem 0">
+        <div><dt><strong>Pickup</strong></dt><dd style="margin:0"><partial name="_RidePlace" model="Model.Pickup" /></dd></div>
+        <div><dt><strong>Drop-off</strong></dt><dd style="margin:0"><partial name="_RidePlace" model="Model.Destination" /></dd></div>
+    </dl>
+    @if (Model.RideRequestId is int chatRequest)
     {
-        <form method="post" asp-controller="Modules" asp-action="BoardBooking" asp-route-module="bookings" asp-route-id="@Model.BookingId">
-            <button class="btn primary" type="submit">Passenger picked up · Navigate to destination</button>
-        </form>
+        <button class="btn subtle" type="button" onclick="openUniHopChat(@chatRequest)">Message or call @(Model.IsDriver ? "passenger" : "driver")</button>
     }
-    @if (Model.Stage == "destination")
+    @if (driving)
     {
-        <form method="post" asp-controller="Modules" asp-action="CompleteDropoff" asp-route-module="bookings" asp-route-id="@Model.BookingId" onsubmit="return confirm('Has the passenger been dropped off at the destination?')">
-            <button class="btn subtle" type="submit">Confirm passenger drop-off</button>
-        </form>
+        <a id="waze-link" class="btn primary" href="@Model.WazeUrl" rel="external">
+            @(Model.HasWazePin ? $"Open Waze to {target}" : $"Find {target} in Waze")
+        </a>
+        <p class="muted">@(Model.HasWazePin ? "Waze starts from your current location." : "This older booking only has an address. Select the matching place in Waze to start driving.")</p>
+        @if (pickup)
+        {
+            <form method="post" asp-controller="Modules" asp-action="BoardBooking" asp-route-module="bookings" asp-route-id="@Model.BookingId">
+                <button class="btn primary" type="submit">Passenger picked up · Waze to drop-off</button>
+            </form>
+        }
+        else
+        {
+            <form method="post" asp-controller="Modules" asp-action="CompleteDropoff" asp-route-module="bookings" asp-route-id="@Model.BookingId" onsubmit="return confirm('Has the passenger been dropped off?')">
+                <button class="btn subtle" type="submit">Confirm passenger drop-off</button>
+            </form>
+        }
+    }
+    else if (Model.WazeUrl.Length > 0)
+    {
+        <a class="btn subtle" href="@Model.WazeUrl" target="_blank" rel="noopener noreferrer">View drop-off in Waze</a>
     }
 </section>
-<script id="trip-map-library" src="~/lib/leaflet/leaflet.js" asp-append-version="true" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin="anonymous" async></script>
-<partial name="_TripNavigationClient" />
+<script>
+(() => {
+    const trip = document.getElementById('waze-trip');
+    const link = document.getElementById('waze-link');
+    const here = new URL(window.location.href);
+    if (trip.dataset.launch === 'yes' && link && here.searchParams.has('launch')) {
+        here.searchParams.delete('launch');
+        history.replaceState(history.state, '', here.pathname + here.search + here.hash);
+        window.location.assign(link.href);
+    }
+    window.addEventListener('pageshow', e => { if (e.persisted) window.location.reload(); });
+})();
+</script>

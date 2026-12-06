@@ -108,16 +108,16 @@ public sealed class GoogleRouteFareService(HttpClient http)
         catch (JsonException) { return null; }
     }
 
-    internal async Task<(string? Label, double[]? Point)> NavigationStopAsync(string address, string? savedPin, CancellationToken token)
+    internal static MapPin? KnownPlacePin(string address)
     {
-        var raw = MapPin.Parse(address);
-        var point = MapPin.Parse(savedPin) ?? raw;
-        var coords = point?.ToArray() ?? await NavigationPointAsync(address, token);
-        var label = raw is { } rawPin ? await PlaceNameAsync(point ?? rawPin, token) : address;
-        return (string.IsNullOrWhiteSpace(label) ? null : label, coords);
+        if (address.Equals("TAR UMT", StringComparison.OrdinalIgnoreCase) ||
+            address.Equals("TARUMT", StringComparison.OrdinalIgnoreCase) || IsSabahCampusAddress(address))
+            return new MapPin(6.02849d, 116.12928d);
+        return GeocodingCache.TryGetValue(Normalise(address), out var cached) && cached.Expires > DateTimeOffset.UtcNow
+            ? new MapPin(cached.Lat, cached.Lon) : null;
     }
 
-    internal async Task<double[]?> NavigationPointAsync(string address, CancellationToken token)
+    internal async Task<MapPin?> NavigationPointAsync(string address, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(address)) return null;
         var text = address.Trim();
@@ -129,23 +129,12 @@ public sealed class GoogleRouteFareService(HttpClient http)
             var point = await Locate(text, token);
             if (!double.IsFinite(point.Lat) || !double.IsFinite(point.Lon) ||
                 Math.Abs(point.Lat) > 90 || Math.Abs(point.Lon) > 180) return null;
-            return [point.Lat, point.Lon];
+            return new MapPin(point.Lat, point.Lon);
         }
         catch (InvalidOperationException) { return null; }
         catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
         catch (JsonException) { return null; }
         catch (KeyNotFoundException) { return null; }
-    }
-
-    internal async Task<JsonElement> NavigationRoadAsync(double[] from, double[] to, CancellationToken token)
-    {
-        var coordinates = FormattableString.Invariant($"{from[1]:R},{from[0]:R};{to[1]:R},{to[0]:R}");
-        using var doc = await GetJson("https://router.project-osrm.org/route/v1/driving/" + coordinates +
-            "?steps=true&overview=full&geometries=geojson", token);
-        if (!doc.RootElement.TryGetProperty("code", out var status) || status.GetString() != "Ok" ||
-            !doc.RootElement.TryGetProperty("routes", out var routes) || routes.ValueKind != JsonValueKind.Array ||
-            routes.GetArrayLength() == 0) throw new InvalidOperationException("No driving route found.");
-        return doc.RootElement.Clone();
     }
 
     private async Task<(double Lat, double Lon)> Locate(string address, CancellationToken cancellationToken)
@@ -155,10 +144,7 @@ public sealed class GoogleRouteFareService(HttpClient http)
         // does not reliably recognise the university's current/former name; never
         // approximate it with a city-wide search, which produces a false fare.
         // OSM way 1272668972 (TAR UMT Sabah Branch, Alamesra, Kota Kinabalu).
-        if (IsSabahCampusAddress(text))
-            return (6.02849d, 116.12928d);
-        if (GeocodingCache.TryGetValue(text, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
-            return (cached.Lat, cached.Lon);
+        if (KnownPlacePin(text) is { } known) return (known.Latitude, known.Longitude);
 
         // Support a map picker storing raw latitude,longitude (if present).
         if (MapPin.Parse(text) is { } pin) return (pin.Latitude, pin.Longitude);
