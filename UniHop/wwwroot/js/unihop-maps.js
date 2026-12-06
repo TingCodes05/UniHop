@@ -120,8 +120,8 @@
   }
 
   function initForms() {
-    // The ride search page uses the free OpenStreetMap picker instead.
-    if (document.querySelector('[data-ride-search-map]')) return;
+    // These forms already manage their own OpenStreetMap pins and place names.
+    if (document.querySelector('[data-ride-search-map], [data-request-map], [data-free-map-target]')) return;
     // /m/rides/create: Origin, Destination
     // /m/bookings/create: PickupPoint
     // /Home/Explore: origin, destination

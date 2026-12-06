@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Caching.Memory;
+using UniHop.Models;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Net;
@@ -8,13 +10,18 @@ namespace UniHop.Services;
 
 // The record name and constructor signature are retained to avoid changing the rest of UniHop.
 public sealed record GoogleFareQuote(decimal TotalFare, decimal Kilometres, decimal Minutes,
-    decimal CongestionMinutes, decimal FarePerSeat, int PayingSeats);
+    decimal CongestionMinutes, decimal FarePerSeat, int PayingSeats)
+{
+    internal string OriginPin { get; init; } = "";
+    internal string DestinationPin { get; init; } = "";
+}
 
 // Free OSM/Nominatim geocoding + public OSRM routing for low-volume educational use.
 // No API key, billing account or live-traffic information is needed or provided.
 // Public services can be unavailable or throttled; never fabricate a route or fare.
 public sealed class GoogleRouteFareService(HttpClient http)
 {
+    private static readonly MemoryCache PlaceNames = new(new MemoryCacheOptions { SizeLimit = 2000 });
     private const decimal RatePerKm = 1.50m;
     // Shared across all users/requests, respecting public Nominatim's 1 req/sec maximum.
     private static readonly SemaphoreSlim PublicApiGate = new(1, 1);
@@ -72,6 +79,44 @@ public sealed class GoogleRouteFareService(HttpClient http)
         return isTarUmt && isSabahCampus;
     }
 
+    internal async Task<string?> PlaceNameAsync(MapPin pin, CancellationToken token)
+    {
+        if (PlaceNames.TryGetValue(pin.Coordinates, out string? cached)) return cached;
+        var query = FormattableString.Invariant($"lat={pin.Latitude:R}&lon={pin.Longitude:R}");
+        try
+        {
+            using var result = await GetJson("https://nominatim.openstreetmap.org/reverse?format=jsonv2&addressdetails=1&zoom=18&accept-language=en&" + query, token);
+            if (!result.RootElement.TryGetProperty("display_name", out var value) ||
+                value.ValueKind != JsonValueKind.String) return null;
+            var address = value.GetString();
+            if (string.IsNullOrWhiteSpace(address) || MapPin.Parse(address).HasValue) return null;
+            // Keep full place components that fit in the application's existing address fields.
+            var parts = address.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var label = "";
+            foreach (var part in parts)
+            {
+                var candidate = label.Length == 0 ? part : label + ", " + part;
+                if (candidate.Length > 110) break;
+                label = candidate;
+            }
+            if (label.Length == 0) label = address[..Math.Min(address.Length, 110)].Trim();
+            PlaceNames.Set(pin.Coordinates, label, new MemoryCacheEntryOptions().SetSize(1).SetAbsoluteExpiration(TimeSpan.FromDays(14)));
+            return label;
+        }
+        catch (InvalidOperationException) { return null; }
+        catch (OperationCanceledException) when (token.IsCancellationRequested) { return null; }
+        catch (JsonException) { return null; }
+    }
+
+    internal async Task<(string? Label, double[]? Point)> NavigationStopAsync(string address, string? savedPin, CancellationToken token)
+    {
+        var raw = MapPin.Parse(address);
+        var point = MapPin.Parse(savedPin) ?? raw;
+        var coords = point?.ToArray() ?? await NavigationPointAsync(address, token);
+        var label = raw is { } rawPin ? await PlaceNameAsync(point ?? rawPin, token) : address;
+        return (string.IsNullOrWhiteSpace(label) ? null : label, coords);
+    }
+
     internal async Task<double[]?> NavigationPointAsync(string address, CancellationToken token)
     {
         if (string.IsNullOrWhiteSpace(address)) return null;
@@ -92,6 +137,17 @@ public sealed class GoogleRouteFareService(HttpClient http)
         catch (KeyNotFoundException) { return null; }
     }
 
+    internal async Task<JsonElement> NavigationRoadAsync(double[] from, double[] to, CancellationToken token)
+    {
+        var coordinates = FormattableString.Invariant($"{from[1]:R},{from[0]:R};{to[1]:R},{to[0]:R}");
+        using var doc = await GetJson("https://router.project-osrm.org/route/v1/driving/" + coordinates +
+            "?steps=true&overview=full&geometries=geojson", token);
+        if (!doc.RootElement.TryGetProperty("code", out var status) || status.GetString() != "Ok" ||
+            !doc.RootElement.TryGetProperty("routes", out var routes) || routes.ValueKind != JsonValueKind.Array ||
+            routes.GetArrayLength() == 0) throw new InvalidOperationException("No driving route found.");
+        return doc.RootElement.Clone();
+    }
+
     private async Task<(double Lat, double Lon)> Locate(string address, CancellationToken cancellationToken)
     {
         var text = Normalise(address);
@@ -105,12 +161,7 @@ public sealed class GoogleRouteFareService(HttpClient http)
             return (cached.Lat, cached.Lon);
 
         // Support a map picker storing raw latitude,longitude (if present).
-        var parts = text.Split(',', StringSplitOptions.TrimEntries);
-        if (parts.Length == 2 &&
-            double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var lat0) &&
-            double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var lon0) &&
-            lat0 is >= -90 and <= 90 && lon0 is >= -180 and <= 180)
-            return (lat0, lon0);
+        if (MapPin.Parse(text) is { } pin) return (pin.Latitude, pin.Longitude);
 
         // Some Malaysian postal addresses begin with unit and floor identifiers that
         // public Nominatim cannot resolve. Search the original address first, then
@@ -202,6 +253,10 @@ public sealed class GoogleRouteFareService(HttpClient http)
         var each = decimal.Round(routeFare / payers, 2, MidpointRounding.AwayFromZero);
         var total = each * payers;
         return new GoogleFareQuote(total, decimal.Round(km, 2),
-            decimal.Round((decimal)seconds / 60m, 1), 0m, each, payers);
+            decimal.Round((decimal)seconds / 60m, 1), 0m, each, payers)
+        {
+            OriginPin = new MapPin(start.Lat, start.Lon).Coordinates,
+            DestinationPin = new MapPin(end.Lat, end.Lon).Coordinates
+        };
     }
 }

@@ -248,6 +248,8 @@ public class PassengerRideRequest
     public int PassengerId { get; set; }
     [Required, StringLength(110)] public string Origin { get; set; } = "";
     [Required, StringLength(110)] public string Destination { get; set; } = "";
+    [StringLength(52)] public string? OriginPin { get; set; }
+    [StringLength(52)] public string? DestinationPin { get; set; }
     public DateTime Departure { get; set; }
     [Range(1,7)] public int Seats { get; set; } = 1;
     public decimal TotalFare { get; set; }

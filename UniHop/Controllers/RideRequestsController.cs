@@ -56,6 +56,23 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     [HttpGet("navigation/booking/{bookingId:int}")]
     public async Task<IActionResult> BookingNavigation(int bookingId)
     {
+        var trip = await FindTripAsync(bookingId);
+        if (trip == null) return NotFound();
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        timeout.CancelAfter(TimeSpan.FromSeconds(7));
+        var stops = await Task.WhenAll(
+            fareService.NavigationStopAsync(trip.Pickup, trip.SavedPickupPin, timeout.Token),
+            fareService.NavigationStopAsync(trip.Destination, trip.SavedDestinationPin, timeout.Token));
+        trip.PickupPoint = stops[0].Point;
+        trip.DestinationPoint = stops[1].Point;
+        trip.PickupLabel = stops[0].Label ?? "Pinned pickup (place name unavailable)";
+        trip.DestinationLabel = stops[1].Label ?? "Pinned drop-off (place name unavailable)";
+        trip.RetryPlaceNames = stops[0].Label == null || stops[1].Label == null;
+        return View("Navigate", trip);
+    }
+
+    private async Task<TripNavigationVm?> FindTripAsync(int bookingId)
+    {
         var isDriver = Role == "Driver";
         var trip = await (from b in db.Bookings.AsNoTracking()
                           join r in db.RideOffers on b.RideOfferId equals r.Id
@@ -67,16 +84,48 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                               Pickup = b.PickupPoint.Trim() != "" ? b.PickupPoint : r.Origin,
                               Destination = r.Destination, IsDriver = isDriver
                           }).SingleOrDefaultAsync();
-        if (trip == null) return NotFound();
+        if (trip == null) return null;
 
-        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
-        timeout.CancelAfter(TimeSpan.FromSeconds(5));
+        var saved = await db.PassengerRideRequests.AsNoTracking()
+            .Where(q => q.BookingId == bookingId && q.Status == "Accepted")
+            .Select(q => new { q.Origin, q.Destination, q.OriginPin, q.DestinationPin }).FirstOrDefaultAsync();
+        // If the booking has since been edited, use its current address instead of a stale pin.
+        trip.SavedPickupPin = saved?.Origin == trip.Pickup ? saved?.OriginPin : null;
+        trip.SavedDestinationPin = saved?.Destination == trip.Destination ? saved?.DestinationPin : null;
+        return trip;
+    }
+
+    [Authorize(Roles = "Driver,Passenger")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [HttpGet("navigation/booking/{bookingId:int}/road")]
+    public async Task<IActionResult> Road(int bookingId, string? position)
+    {
+        var trip = await FindTripAsync(bookingId);
+        if (trip == null) return NotFound();
+        var gps = MapPin.Parse(position);
+        if (position != null && (gps == null || !trip.IsDriver || trip.Stage == "overview")) return BadRequest();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        limit.CancelAfter(TimeSpan.FromSeconds(7));
+        var start = trip.SavedPickupPin ?? trip.Pickup;
+        var end = trip.SavedDestinationPin ?? trip.Destination;
         var points = await Task.WhenAll(
-            fareService.NavigationPointAsync(trip.Pickup, timeout.Token),
-            fareService.NavigationPointAsync(trip.Destination, timeout.Token));
-        trip.PickupPoint = points[0];
-        trip.DestinationPoint = points[1];
-        return View("Navigate", trip);
+            fareService.NavigationPointAsync(gps?.Coordinates ?? start, limit.Token),
+            fareService.NavigationPointAsync(gps.HasValue && trip.Stage == "pickup" ? start : end, limit.Token));
+        if (points[0] is not { } from || points[1] is not { } to) return UnprocessableEntity();
+        try { return Json(await fareService.NavigationRoadAsync(from, to, limit.Token)); }
+        catch (Exception e) when (e is InvalidOperationException or OperationCanceledException or System.Text.Json.JsonException)
+        { return StatusCode(StatusCodes.Status503ServiceUnavailable); }
+    }
+
+    [Authorize(Roles = "Passenger")]
+    [HttpGet("place-name")]
+    public async Task<IActionResult> PlaceName(string pin)
+    {
+        if (MapPin.Parse(pin) is not { } point) return BadRequest();
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        limit.CancelAfter(TimeSpan.FromSeconds(5));
+        var name = await fareService.PlaceNameAsync(point, limit.Token);
+        return Json(new { name });
     }
 
     [HttpGet("new")]
@@ -88,16 +137,13 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             s.Contains("Tunku Abdul Rahman University", StringComparison.OrdinalIgnoreCase)) return true;
         // A campus pin selected on the free map is represented as latitude,longitude.
         // Accept only coordinates near TAR UMT Sabah Branch, not an arbitrary point.
-        var parts = s.Split(',', StringSplitOptions.TrimEntries);
-        if (parts.Length != 2 ||
-            !double.TryParse(parts[0], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lat) ||
-            !double.TryParse(parts[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var lon)) return false;
-        double x = (lon - 116.12928d) * 111320d * Math.Cos(6.02849d * Math.PI / 180d);
-        double y = (lat - 6.02849d) * 111320d;
+        if (MapPin.Parse(s) is not { } pin) return false;
+        double x = (pin.Longitude - 116.12928d) * 111320d * Math.Cos(6.02849d * Math.PI / 180d);
+        double y = (pin.Latitude - 6.02849d) * 111320d;
         return x*x + y*y <= 350d*350d;
     }
     [HttpPost("new")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(string origin,string destination,DateTime departure,int seats)
+    public async Task<IActionResult> Create(string origin,string destination,DateTime departure,int seats, string? originPin, string? destinationPin)
     {
         if(Role!="Passenger")return Denied();
         origin=(origin??"").Trim();destination=(destination??"").Trim();
@@ -105,19 +151,25 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.Destination = destination;
         ViewBag.Departure = departure == default ? "" : departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = seats;
+        ViewBag.OriginPin = originPin; ViewBag.DestinationPin = destinationPin;
+        var start = MapPin.Parse(originPin);
+        var end = MapPin.Parse(destinationPin);
         string? error = null;
-        if (origin.Length is < 3 or > 110) error = "Please select a valid pickup location.";
+        if ((!string.IsNullOrWhiteSpace(originPin) && start == null) ||
+            (!string.IsNullOrWhiteSpace(destinationPin) && end == null))
+            error = "Select the map location again or enter an address.";
+        else if (origin.Length is < 3 or > 110) error = "Please select a valid pickup location.";
         else if (destination.Length is < 3 or > 110) error = "Please select a valid destination.";
-        else if (origin.Equals(destination, StringComparison.OrdinalIgnoreCase)) error = "Pickup and destination must be different locations.";
-        else if (!IsCampus(origin) && !IsCampus(destination)) error = "Pickup or destination must be TAR UMT Sabah Branch.";
+        else if ((start?.Coordinates ?? origin).Equals(end?.Coordinates ?? destination, StringComparison.OrdinalIgnoreCase)) error = "Pickup and destination must be different locations.";
+        else if (!IsCampus(start?.Coordinates ?? origin) && !IsCampus(end?.Coordinates ?? destination)) error = "Pickup or destination must be TAR UMT Sabah Branch.";
         else if (departure == default) error = "Please select a departure date and time.";
         else if (departure <= DateTime.Now) error = "Please select a future departure date and time.";
         else if (seats is < 1 or > 7) error = "Passenger seats must be between 1 and 7.";
         if (error != null) { ViewBag.Error=error; return View(); }
         try
         {
-            var quote=await fareService.Quote(origin,destination,seats);
-            db.PassengerRideRequests.Add(new PassengerRideRequest {PassengerId=Uid,Origin=origin,Destination=destination,Departure=departure,Seats=seats,TotalFare=quote.TotalFare,Status="Open"});
+            var quote=await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
+            db.PassengerRideRequests.Add(new PassengerRideRequest {PassengerId=Uid,Origin=origin,Destination=destination,OriginPin=quote.OriginPin,DestinationPin=quote.DestinationPin,Departure=departure,Seats=seats,TotalFare=quote.TotalFare,Status="Open"});
             await db.SaveChangesAsync();
             TempData["Toast"]="Ride request posted. Drivers can now choose to accept it.";
             return RedirectToAction(nameof(Index));
@@ -138,14 +190,20 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             return RedirectToAction(nameof(Index));
         }
         ViewBag.EditId = request.Id;
-        ViewBag.Origin = request.Origin;
-        ViewBag.Destination = request.Destination;
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+        limit.CancelAfter(TimeSpan.FromSeconds(6));
+        async Task<string> EditLabel(string value) => MapPin.Parse(value) is { } pin
+            ? await fareService.PlaceNameAsync(pin, limit.Token) ?? "" : value;
+        var labels = await Task.WhenAll(EditLabel(request.Origin), EditLabel(request.Destination));
+        ViewBag.Origin = labels[0]; ViewBag.Destination = labels[1];
+        ViewBag.OriginPin = request.OriginPin ?? MapPin.Parse(request.Origin)?.Coordinates;
+        ViewBag.DestinationPin = request.DestinationPin ?? MapPin.Parse(request.Destination)?.Coordinates;
         ViewBag.Departure = request.Departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = request.Seats;
         return View("Create");
     }
     [HttpPost("edit/{id:int}")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, string origin, string destination, DateTime departure, int seats)
+    public async Task<IActionResult> Edit(int id, string origin, string destination, DateTime departure, int seats, string? originPin, string? destinationPin)
     {
         if (Role != "Passenger") return Denied();
         var request = await db.PassengerRideRequests
@@ -161,28 +219,36 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.Origin = origin; ViewBag.Destination = destination;
         ViewBag.Departure = departure == default ? "" : departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = seats;
+        ViewBag.OriginPin = originPin; ViewBag.DestinationPin = destinationPin;
+        var start = MapPin.Parse(originPin);
+        var end = MapPin.Parse(destinationPin);
         string? error = null;
-        if (origin.Length is < 3 or > 110) error = "Please select a valid pickup location.";
+        if ((!string.IsNullOrWhiteSpace(originPin) && start == null) ||
+            (!string.IsNullOrWhiteSpace(destinationPin) && end == null))
+            error = "Select the map location again or enter an address.";
+        else if (origin.Length is < 3 or > 110) error = "Please select a valid pickup location.";
         else if (destination.Length is < 3 or > 110) error = "Please select a valid destination.";
-        else if (origin.Equals(destination, StringComparison.OrdinalIgnoreCase)) error = "Pickup and destination must be different.";
-        else if (!IsCampus(origin) && !IsCampus(destination)) error = "Pickup or destination must be TAR UMT Sabah Branch.";
+        else if ((start?.Coordinates ?? origin).Equals(end?.Coordinates ?? destination, StringComparison.OrdinalIgnoreCase)) error = "Pickup and destination must be different.";
+        else if (!IsCampus(start?.Coordinates ?? origin) && !IsCampus(end?.Coordinates ?? destination)) error = "Pickup or destination must be TAR UMT Sabah Branch.";
         else if (departure <= DateTime.Now) error = "Please select a future departure time.";
         else if (seats is < 1 or > 7) error = "Passenger seats must be between 1 and 7.";
         if (error != null) { ViewBag.Error = error; return View("Create"); }
         try
         {
-            var quote = await fareService.Quote(origin, destination, seats);
-            // Recheck current state before committing to prevent overwriting an accepted request.
-            await db.Entry(request).ReloadAsync();
-            if (request.Status != "Open")
+            var quote = await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
+            // An acceptance and an edit cannot commit competing stop information.
+            var updated = await db.PassengerRideRequests
+                .Where(r => r.Id == id && r.PassengerId == Uid && r.Status == "Open")
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(r => r.Origin, origin).SetProperty(r => r.Destination, destination)
+                    .SetProperty(r => r.OriginPin, quote.OriginPin).SetProperty(r => r.DestinationPin, quote.DestinationPin)
+                    .SetProperty(r => r.Departure, departure).SetProperty(r => r.Seats, seats)
+                    .SetProperty(r => r.TotalFare, quote.TotalFare));
+            if (updated == 0)
             {
-                TempData["Error"] = "A driver has already accepted this request. Changes were not saved.";
+                TempData["Error"] = "This request was accepted or closed before the changes could be saved.";
                 return RedirectToAction(nameof(Index));
             }
-            request.Origin = origin; request.Destination = destination;
-            request.Departure = departure; request.Seats = seats;
-            request.TotalFare = quote.TotalFare;
-            await db.SaveChangesAsync();
             TempData["Toast"] = "Your ride request has been updated.";
             return RedirectToAction(nameof(Index));
         }

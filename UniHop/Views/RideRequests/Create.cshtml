@@ -10,6 +10,8 @@
 
 @if(ViewBag.Error!=null){<div class="alert error">@ViewBag.Error</div>}
 <form id="rideRequestForm" method="post" action="@(editId.HasValue ? $"/ride-requests/edit/{editId.Value}" : "/ride-requests/new")">@Html.AntiForgeryToken()
+<input type="hidden" id="requestOriginPin" name="originPin" value="@ViewBag.OriginPin" />
+<input type="hidden" id="requestDestinationPin" name="destinationPin" value="@ViewBag.DestinationPin" />
 <div class="form-group"><label>Pickup point *</label><input id="requestOrigin" name="origin" maxlength="110" value="@ViewBag.Origin" required placeholder="TAR UMT Sabah Branch, Kota Kinabalu" />
 <button class="btn subtle small" type="button" data-request-map="origin">Choose Pickup on Map</button> <button class="btn subtle small" type="button" data-campus="origin">Use TAR UMT</button></div>
 <div class="form-group"><label>Destination *</label><input id="requestDestination" name="destination" maxlength="110" value="@ViewBag.Destination" required placeholder="Exact destination or selected map pin" />
@@ -28,6 +30,8 @@
  <div style="display:flex;flex-wrap:wrap;gap:8px"><input id="requestMapSearch" type="search" placeholder="e.g. Damai Plaza, Kota Kinabalu" style="flex:1;min-width:200px;padding:10px;border:1px solid #d3ccda;border-radius:9px" /><button class="btn primary" id="requestMapSearchButton" type="button">Search</button><button class="btn subtle" id="requestMapGPS" type="button">Current Location</button></div>
  <div id="requestMapSearchFeedback" role="status" class="input-help" aria-live="polite"></div><div id="requestMapResults" style="max-height:125px;overflow:auto"></div></div>
  <div id="requestMapCanvas" style="height:min(55vh,450px);min-height:300px;border-radius:10px;background:#e0e6e7"></div>
+ <label for="requestMapPlaceLabel" style="display:block;margin-top:12px">Place or street name</label>
+ <input id="requestMapPlaceLabel" maxlength="110" placeholder="Name of the selected place" disabled style="width:100%" />
  <div style="display:flex;justify-content:space-between;align-items:center;gap:16px;margin-top:14px;flex-wrap:wrap"><span id="requestMapFeedback" class="input-help" role="status">Choose a point on the map</span><button class="btn primary" type="button" id="requestMapUse" disabled>Use This Location</button></div>
 </dialog>
 
@@ -39,6 +43,12 @@
  const feedback=document.getElementById('requestMapFeedback');
  const use=document.getElementById('requestMapUse');
  let map=null, marker=null, point=null, target=null;
+ const placeLabel=document.getElementById('requestMapPlaceLabel');
+ const pins={origin:document.getElementById('requestOriginPin'),destination:document.getElementById('requestDestinationPin')};
+ let lookupTimer, lookupId=0, lookupController;
+ function cancelLookup(){lookupId++;clearTimeout(lookupTimer);lookupController?.abort();}
+ function updateUse(){use.disabled=!point || placeLabel.value.trim().length<3;}
+ placeLabel.addEventListener('input',()=>{cancelLookup();updateUse();});
  const searchInput=document.getElementById('requestMapSearch');
  const searchButton=document.getElementById('requestMapSearchButton');
  const gpsButton=document.getElementById('requestMapGPS');
@@ -52,7 +62,7 @@
  const form=document.getElementById('rideRequestForm');
  let fareTimer=null,requestNumber=0;
  async function quoteFare(){
-  const origin=inputs.origin.value.trim(),destination=inputs.destination.value.trim();
+  const origin=pins.origin.value||inputs.origin.value.trim(),destination=pins.destination.value||inputs.destination.value.trim();
   const count=Number(seats.value); const n=++requestNumber;
   if(!origin||!destination||!Number.isInteger(count)||count<1||count>7){fareResult.textContent='Choose two locations and a valid seat count to calculate the fare.';return;}
   fareResult.textContent='Calculating road distance and fare…';fareButton.disabled=true;
@@ -70,8 +80,10 @@
   if(inputs.origin.value.trim()&&inputs.destination.value.trim()&&Number(seats.value)>0)fareTimer=setTimeout(quoteFare,850);
  }
  fareButton.addEventListener('click',()=>{clearTimeout(fareTimer);quoteFare();});
+ for(const side of ['origin','destination']) inputs[side].addEventListener('input',()=>{pins[side].value='';});
  [...Object.values(inputs),seats].forEach(input=>{input.addEventListener('change',scheduleFare);input.addEventListener('input',()=>{clearTimeout(fareTimer);requestNumber++;fareResult.textContent='Click Calculate Fare, or finish selecting the location to see the price.';});input.addEventListener('blur',scheduleFare);});
  async function searchLocation(){
+  const opened=openVersion;
   const q=searchInput.value.trim();if(q.length<3){searchFeedback.textContent='Enter at least 3 characters.';return;}
   if(searching)return;
   if(Date.now()-lastSearchAt<1100){searchFeedback.textContent='Please wait a moment before searching again.';return;}
@@ -80,11 +92,11 @@
    const params=new URLSearchParams({q,format:'jsonv2',limit:'5',addressdetails:'1',countrycodes:'my'});
    const response=await fetch('https://nominatim.openstreetmap.org/search?'+params,{headers:{Accept:'application/json'}});
    if(!response.ok)throw new Error('Search is temporarily unavailable.');
-   const results=await response.json();if(!results.length){searchFeedback.textContent='No results. Try another place name or tap the map.';return;}
+   const results=await response.json();if(opened!==openVersion||!dialog.open)return;if(!results.length){searchFeedback.textContent='No results. Try another place name or tap the map.';return;}
    searchFeedback.textContent='Select a result, adjust the pin if needed, then click Use This Location.';
    for(const r of results){const b=document.createElement('button');b.type='button';b.className='btn subtle';b.style='display:block;text-align:left;width:100%;margin:4px 0;white-space:normal';b.textContent=r.display_name;
-    b.addEventListener('click',()=>{if(!map)return;const lat=Number(r.lat),lng=Number(r.lon);pin(lat,lng);map.setView([lat,lng],16);searchResults.replaceChildren();});searchResults.appendChild(b);}
-  }catch(err){searchFeedback.textContent=err.message||'Search failed';}
+    b.addEventListener('click',()=>{if(!map)return;const lat=Number(r.lat),lng=Number(r.lon);pin(lat,lng,r.display_name);map.setView([lat,lng],16);searchResults.replaceChildren();});searchResults.appendChild(b);}
+  }catch(err){if(opened===openVersion&&dialog.open)searchFeedback.textContent=err.message||'Search failed';}
   finally{searching=false;searchButton.disabled=false;}
  }
  searchButton.addEventListener('click',searchLocation);
@@ -96,38 +108,71 @@
    pin(p.coords.latitude,p.coords.longitude);map.setView([p.coords.latitude,p.coords.longitude],16);searchFeedback.textContent='Current location selected. Confirm the pin position before using it.';
   },()=>{gpsButton.disabled=false;gpsButton.textContent='Current Location';searchFeedback.textContent='Unable to get current location. Allow location access or use Search.';},{enableHighAccuracy:true,timeout:15000});
  });
- document.querySelectorAll('[data-campus]').forEach(b=>b.addEventListener('click',()=>{inputs[b.dataset.campus].value='TAR UMT Sabah Branch, Kota Kinabalu, Sabah, Malaysia';inputs[b.dataset.campus].dispatchEvent(new Event('change',{bubbles:true}));}));
+ document.querySelectorAll('[data-campus]').forEach(b=>b.addEventListener('click',()=>{pins[b.dataset.campus].value='6.02849,116.12928';inputs[b.dataset.campus].value='TAR UMT Sabah Branch, Kota Kinabalu, Sabah, Malaysia';inputs[b.dataset.campus].dispatchEvent(new Event('change',{bubbles:true}));}));
  function loadLeaflet(){
-  if(window.L)return Promise.resolve();
   if(!document.getElementById('unihopLeafletCss')){
-   const css=document.createElement('link');css.id='unihopLeafletCss';css.rel='stylesheet';css.href='https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';document.head.appendChild(css);
+   const css=document.createElement('link');css.id='unihopLeafletCss';css.rel='stylesheet';css.href='@Url.Content("~/lib/leaflet/leaflet.css")';css.onerror=()=>{css.onerror=null;css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css';};document.head.appendChild(css);
   }
+  if(window.L)return Promise.resolve();
   return new Promise((resolve,reject)=>{
    const old=document.getElementById('unihopLeafletJs');
    if(old){old.addEventListener('load',resolve,{once:true});old.addEventListener('error',()=>reject(Error('Free map unavailable')),{once:true});if(window.L)resolve();return;}
-   const js=document.createElement('script');js.id='unihopLeafletJs';js.src='https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
-   js.onload=resolve;js.onerror=()=>reject(Error('Unable to load free map. Check internet connection.'));document.head.appendChild(js);
+   const js=document.createElement('script');js.id='unihopLeafletJs';js.src='@Url.Content("~/lib/leaflet/leaflet.js")';
+   js.onload=resolve;js.onerror=()=>{
+    js.onerror=()=>{js.remove();reject(Error('Unable to load the map. Close and reopen it to retry.'));};
+    js.src='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.js';
+   };document.head.appendChild(js);
   });
  }
- function pin(lat,lng){point={lat,lng};if(marker)marker.setLatLng([lat,lng]);else marker=L.marker([lat,lng]).addTo(map);
-   use.disabled=false;feedback.textContent='Selected: '+lat.toFixed(6)+', '+lng.toFixed(6);}
+ function shortLabel(value){
+  const parts=(value||'').split(',').map(s=>s.trim()).filter(Boolean);
+  let label='';
+  for(const part of parts){const next=label?label+', '+part:part;if(next.length>110)break;label=next;}
+  return label||(value||'').slice(0,110).trim();
+ }
+ function pin(lat,lng,knownName=''){
+  cancelLookup();
+  point={lat,lng}; if(marker)marker.setLatLng([lat,lng]);else marker=L.marker([lat,lng]).addTo(map);
+  placeLabel.disabled=false;placeLabel.value=shortLabel(knownName);updateUse();
+  if(placeLabel.value){feedback.textContent='Check the selected place name and pin.';return;}
+  const lookup=lookupId;
+  feedback.textContent='Looking up this place. You can also enter its name below the map.';
+  lookupTimer=setTimeout(async()=>{
+   const controller=new AbortController();lookupController=controller;
+   const timeout=setTimeout(()=>controller.abort(),6500);
+   try{
+    const url=new URL('@Url.Action("PlaceName", "RideRequests")',window.location.href);
+    url.searchParams.set('pin',lat.toFixed(7)+','+lng.toFixed(7));
+    const response=await fetch(url,{credentials:'same-origin',signal:controller.signal});
+    if(!response.ok)throw Error();
+    const data=await response.json();if(lookup!==lookupId||!dialog.open)return;
+    placeLabel.value=shortLabel(data.name);
+   }catch{if(lookup!==lookupId||!dialog.open)return;}
+   finally{clearTimeout(timeout);}
+   feedback.textContent=placeLabel.value?'Check the selected place name and pin.':'Enter the place or street name for this pin.';
+   updateUse();
+  },450);
+ }
  async function openMap(which){
-  openVersion++;target=which;point=null;use.disabled=true;feedback.textContent='Tap on the map to choose a point';searchInput.value='';searchFeedback.textContent='';searchResults.replaceChildren();
+  const version=++openVersion;cancelLookup();target=which;point=null;
+  if(marker){marker.remove();marker=null;}
+  placeLabel.value='';placeLabel.disabled=true;use.disabled=true;feedback.textContent='Tap on the map to choose a point';searchInput.value='';searchFeedback.textContent='';searchResults.replaceChildren();
   document.getElementById('requestMapTitle').textContent=which==='origin'?'Choose Pickup on Map':'Choose Destination on Map';
   dialog.showModal();
   try{
    await loadLeaflet();
+   if(version!==openVersion||!dialog.open)return;
    if(!map){map=L.map(mapEl).setView([5.9804,116.0735],13);
     L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
     map.on('click',e=>pin(e.latlng.lat,e.latlng.lng));}
    setTimeout(()=>map.invalidateSize(),100);
-   const m=inputs[which].value.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
-   if(m){const lat=Number(m[1]),lng=Number(m[2]);if(lat>=-90&&lat<=90&&lng>=-180&&lng<=180){pin(lat,lng);map.setView([lat,lng],16);}}
+   const m=(pins[which].value||inputs[which].value).match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+   if(m && !point){const lat=Number(m[1]),lng=Number(m[2]);if(lat>=-90&&lat<=90&&lng>=-180&&lng<=180){pin(lat,lng,pins[which].value?inputs[which].value:'');map.setView([lat,lng],16);}}
   }catch(err){feedback.textContent=err.message||'Free map unavailable';}
  }
  document.querySelectorAll('[data-request-map]').forEach(b=>b.addEventListener('click',()=>openMap(b.dataset.requestMap)));
- document.getElementById('requestMapClose').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{openVersion++;});
- use.addEventListener('click',()=>{if(!point||!target)return;inputs[target].value=point.lat.toFixed(7)+','+point.lng.toFixed(7);inputs[target].dispatchEvent(new Event('change',{bubbles:true}));dialog.close();});
+ document.getElementById('requestMapClose').addEventListener('click',()=>dialog.close());dialog.addEventListener('close',()=>{if(!dialog.open){openVersion++;cancelLookup();}});
+ use.addEventListener('click',()=>{if(!point||!target||use.disabled)return;pins[target].value=point.lat.toFixed(7)+','+point.lng.toFixed(7);inputs[target].value=placeLabel.value.trim();inputs[target].dispatchEvent(new Event('change',{bubbles:true}));dialog.close();});
 })();
 </script>
 
