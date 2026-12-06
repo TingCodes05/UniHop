@@ -100,7 +100,11 @@
      {
          var isSuspended = row.Cells[3] == "Suspended";
          var operation = isSuspended ? "unblock" : "block";
-         <a class="link-action @(isSuspended ? "" : "danger")" href="/m/users/account-status/@row.Id/@operation">@(isSuspended ? "Unblock User" : "Block User")</a>
+         var confirmation = isSuspended ? "Unblock this user and restore account access?" : "Block this user? Account records will be retained.";
+         <form class="inline-post" method="post" action="/m/users/account-status/@row.Id/@operation" onsubmit="return confirm(this.dataset.confirmMessage);" data-confirm-message="@confirmation">
+             @Html.AntiForgeryToken()
+             <button class="link-action button-link @(isSuspended ? "" : "danger")" type="submit" style="@(isSuspended ? "color:#15803d;" : "")">@(isSuspended ? "Unblock User" : "Block User")</button>
+         </form>
      }
  }
  else if(row.AllowDelete && Model.CanManage && !(role=="Admin" && (Model.Slug=="vehicles" || Model.Slug=="reviews")) && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void Payment":Model.Slug=="rewards"?"Deactivate":Model.Slug=="lostfound"?"Close Record":"Change Status")</a>}

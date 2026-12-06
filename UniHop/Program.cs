@@ -24,7 +24,10 @@ builder.Services.AddDbContext<UniHopDb>(options =>
     if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
         options.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer") ?? throw new InvalidOperationException("Missing SqlServer connection string."));
     else
-        options.UseSqlite(builder.Configuration.GetConnectionString("UniHop") ?? "Data Source=unihop.db");
+    {
+        var dbPath = Path.Combine(builder.Environment.ContentRootPath, "unihop_v2.db");
+        options.UseSqlite($"Data Source={dbPath}");
+    }
 });
 builder.Services.AddHttpClient<GoogleRouteFareService>();
 builder.Services.AddScoped<ModuleService>();
