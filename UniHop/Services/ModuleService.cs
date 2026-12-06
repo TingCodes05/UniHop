@@ -78,7 +78,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                  mod=="rewards" && role=="Passenger" ?
                  "Browse available rewards, spend earned points and review your redemptions." : Subtitle(mod),
             // Passenger bookings must start by selecting a specific ride from Find a Ride.
-            CanCreate = CanEdit(mod, role)
+            CanCreate = mod != "users" && CanEdit(mod, role)
                 && (mod != "bookings" || role == "Admin")
                 && (mod != "reviews" || (role is "Passenger" or "Driver")),
 
@@ -475,19 +475,19 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         }
     }
     private static string NormalEmail(string email)=>email.ToLowerInvariant();
-    private static string NewCode()=>"UH"+Guid.NewGuid().ToString("N")[..8].ToUpperInvariant();
 
     public async Task<(bool ok,string message)> Save(string mod,int? id,IFormCollection f,int uid,string role)
     {
         try
         {
             Check(CanEdit(mod,role),"You do not have permission to edit this module.");
+            Check(id.HasValue || !string.Equals(mod,"users",StringComparison.OrdinalIgnoreCase),"New users must register through the registration page.");
             if(id.HasValue)Check(CanAccess(mod,id.Value,uid,role,true),"You cannot edit this record.");
             switch(mod)
             {
                 case "users":
                 {
-                    var u=id.HasValue?db.Users.Find(id.Value):new AppUser();Check(u!=null,"User not found.");
+                    var u=db.Users.Find(id!.Value);Check(u!=null,"User not found.");
                     var name=Get(f,"FullName");var email=NormalEmail(Get(f,"Email"));Need(name,"Full name");Need(email,"Email");
                     Check(new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email),"Enter a valid email address.");
                     Check(!db.Users.Any(x=>x.Email==email&&x.Id!=u!.Id),"Email already exists.");
@@ -496,7 +496,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     u.Status=Get(f,"Status");Check(new[]{"Active","Pending","Rejected","Suspended"}.Contains(u.Status),"Select a valid account status.");
                     if(id==uid)Check(u.Role=="Admin" && u.Status=="Active","You cannot demote or suspend your own admin account.");
                     u.EmergencyContactName=Get(f,"EmergencyContactName");u.EmergencyContactPhone=Get(f,"EmergencyContactPhone");
-                    var pw=Get(f,"Password");if(!id.HasValue){Check(pw.Length>=8,"Initial password must contain at least 8 characters.");u.ReferralCode=NewCode();db.Users.Add(u);}
+                    var pw=Get(f,"Password");
                     if(pw!=""){Check(pw.Length>=8,"Password must contain at least 8 characters.");u.PasswordHash=hasher.HashPassword(u,pw);}
                     break;
                 }

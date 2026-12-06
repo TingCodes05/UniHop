@@ -62,6 +62,7 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     [HttpGet("create")]
     public IActionResult Create(string module)
     {
+        if(string.Equals(module,"users",StringComparison.OrdinalIgnoreCase))return Denied();
         if(!ModuleService.CanEdit(module,Role))return Denied();
         if((Role=="Admin" || Role=="Driver") && module=="rides")return Denied();
         // Passenger must select an actual eligible ride first, as in a ride-booking flow.
@@ -87,6 +88,7 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     [HttpPost("create")][ValidateAntiForgeryToken]
     public async Task<IActionResult> CreatePost(string module)
     {
+        if(string.Equals(module,"users",StringComparison.OrdinalIgnoreCase))return Denied();
         if(!ModuleService.CanEdit(module,Role))return Denied();
         if((Role=="Admin" || Role=="Driver") && module=="rides")return Denied();
         var saved=await service.Save(module,null,Request.Form,Uid,Role);
