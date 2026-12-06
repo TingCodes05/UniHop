@@ -11,7 +11,7 @@
 <div class="section-head"><div><div class="eyebrow blue">UNIHOP · QR</div><h1>Pay to Driver</h1><p>Scan the driver's bank payment QR.</p></div><a class="btn subtle" href="/TripPayment/Checkout/@booking.Id">Back to Checkout</a></div>
 <div class="panel form-panel" style="max-width:680px;margin:20px auto;text-align:center">
  <h2>Booking B-@booking.Id</h2>
- <p><partial name="_RidePlace" model="route" /></p>
+ <p>@route</p>
  <p>Assigned Driver: <strong>@driver</strong></p>
  <h2 style="color:#a34978">RM @booking.TotalFare.ToString("0.00")</h2>
  @if(existing != null)

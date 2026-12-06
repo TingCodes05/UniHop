@@ -94,7 +94,16 @@
  <td><div class="row-actions">
  <a class="link-action" href="/m/@Model.Slug/view/@row.Id">@(Model.Slug=="bookings"?"Trip Details":"View")</a>
  @if(row.AllowEdit && Model.CanManage && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action" href="/m/@Model.Slug/edit/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Change Seats":"Edit")</a>}
- @if(row.AllowDelete && Model.CanManage && !(role=="Admin" && (Model.Slug=="vehicles" || Model.Slug=="reviews")) && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void Payment":Model.Slug=="users"?"Block User":Model.Slug=="rewards"?"Deactivate":Model.Slug=="lostfound"?"Close Record":"Change Status")</a>}
+ @if (Model.Slug == "users" && role == "Admin")
+ {
+     if (row.AllowDelete && Model.CanManage)
+     {
+         var isSuspended = row.Cells[3] == "Suspended";
+         var operation = isSuspended ? "unblock" : "block";
+         <a class="link-action @(isSuspended ? "" : "danger")" href="/m/users/account-status/@row.Id/@operation">@(isSuspended ? "Unblock User" : "Block User")</a>
+     }
+ }
+ else if(row.AllowDelete && Model.CanManage && !(role=="Admin" && (Model.Slug=="vehicles" || Model.Slug=="reviews")) && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void Payment":Model.Slug=="rewards"?"Deactivate":Model.Slug=="lostfound"?"Close Record":"Change Status")</a>}
  @if (Model.Slug == "bookings" && row.RideRequestId is int chatRequest)
  {<button class="link-action button-link" type="button" onclick="openUniHopChat(@chatRequest)">Message or call @(role == "Driver" ? "passenger" : "driver")</button>}
  @if(Model.Slug=="bookings"&&role=="Passenger"&&row.CanRecordPayment) {<a class="link-action" href="/m/payments">Payment History</a>}

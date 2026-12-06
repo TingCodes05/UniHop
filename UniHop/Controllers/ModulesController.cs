@@ -188,9 +188,38 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
         TempData[result.ok?"Toast":"Error"]=result.message;
         return Redirect("/m/rides");
     }
+    [HttpGet("account-status/{id:int}/{operation}")]
+    public async Task<IActionResult> ConfirmAccountStatus(string module,int id,string operation)
+    {
+        if(module!="users")return NotFound();
+        if(Role!="Admin" || id==Uid)return Denied();
+        if(operation is not ("block" or "unblock"))return NotFound();
+        var account=await db.Users.AsNoTracking().FirstOrDefaultAsync(u=>u.Id==id);
+        var expected=operation=="block"?"Active":"Suspended";
+        if(account==null || account.Status!=expected)
+        {
+            TempData["Error"]="User not found or account status has changed. Refresh the list and try again.";
+            return Redirect("/m/users");
+        }
+        ViewData["AccountOperation"]=operation;
+        return View("~/Views/Modules/AccountStatus.cshtml",account);
+    }
+
+    [HttpPost("account-status/{id:int}/{operation}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> ChangeAccountStatus(string module,int id,string operation)
+    {
+        if(module!="users")return NotFound();
+        if(Role!="Admin" || id==Uid)return Denied();
+        if(operation is not ("block" or "unblock"))return NotFound();
+        var result=await service.SetUserBlocked(id,Uid,Role,operation=="block");
+        TempData[result.ok?"Toast":"Error"]=result.message;
+        return Redirect("/m/users");
+    }
+
     [HttpGet("delete/{id:int}")]
     public IActionResult Delete(string module, int id)
     {
+        if(module=="users")return RedirectToAction(nameof(ConfirmAccountStatus),new {module,id,operation="block"});
         if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
             return Denied();
 

@@ -88,7 +88,12 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         {
             case "users":
                 m.Headers=["Name","Email","Role","Status","Points"];
-                m.Rows=db.Users.OrderBy(x=>x.Id).ToList().Select(x=>R(x.Id,x.FullName,x.Email,x.Role,x.Status,x.Points+" pts")).ToList();break;
+                m.Rows=db.Users.OrderBy(x=>x.Id).ToList().Select(x=>{
+                    var row=R(x.Id,x.FullName,x.Email,x.Role,x.Status,x.Points+" pts");
+                    // Pending/rejected applications and inactive accounts have separate status workflows.
+                    row.AllowDelete=x.Id!=uid && (x.Status is "Active" or "Suspended");
+                    return row;
+                }).ToList();break;
             case "vehicles":
                 m.Headers=["Plate","Vehicle","Capacity","Insurance expiry","Road tax expiry"];
                 m.Rows=db.Vehicles.Where(x=>role=="Admin" || x.OwnerId==uid).OrderByDescending(x=>x.Id).ToList().Select(x=>R(x.Id,x.PlateNumber,x.Make+" "+x.Model,x.PassengerCapacity+" seats",Date(x.InsuranceExpiry),Date(x.RoadTaxExpiry))).ToList();break;
@@ -913,6 +918,24 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         return(true,"Ride completed after boarding and recorded payment verification.");
     }
 
+    // Explicit transitions: a repeated or stale request must never reverse an account action.
+    public async Task<(bool ok,string message)> SetUserBlocked(int id,int uid,string role,bool block)
+    {
+        if(role!="Admin")return(false,"Only administrators can change account suspension status.");
+        if(id==uid)return(false,"You cannot block or unblock your own admin account.");
+        var expected=block?"Active":"Suspended";
+        var next=block?"Suspended":"Active";
+        try
+        {
+            var changed=await db.Users.Where(u=>u.Id==id && u.Status==expected)
+                .ExecuteUpdateAsync(setters=>setters.SetProperty(u=>u.Status,next));
+            if(changed==0)return(false,"User not found or account status has changed. Refresh the list and try again.");
+            return(true,block?"User blocked successfully. Account records are retained.":"User unblocked successfully. The account is active again.");
+        }
+        catch(DbUpdateException)
+        {return(false,"Unable to update the account status. Please try again.");}
+    }
+
     public async Task<(bool ok,string message)> Delete(string mod,int id,int uid,string role)
     {
         try
@@ -921,9 +944,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             switch(mod)
             {
                 case "users":
-                    var u=db.Users.Find(id);Check(u!=null,"User not found.");Check(u!.Id!=uid,"You cannot remove your own admin account.");
-                    bool linked=db.Vehicles.Any(x=>x.OwnerId==id)||db.Bookings.Any(x=>x.PassengerId==id)||db.RideOffers.Any(x=>x.DriverId==id)||db.Reviews.Any(x=>x.ReviewerId==id)||db.LostFound.Any(x=>x.ReporterId==id)||db.Referrals.Any(x=>x.ReferrerId==id||x.NewUserId==id)||db.PointsLedger.Any(x=>x.UserId==id);
-                    if(linked)u.Status="Suspended";else db.Users.Remove(u);break;
+                    // Preserve compatibility with the old delete URL, but never delete user data.
+                    return await SetUserBlocked(id,uid,role,true);
                 case "vehicles":
                     var v=db.Vehicles.Find(id);Check(v!=null,"Vehicle not found.");Check(!db.RideOffers.Any(x=>x.VehicleId==id),"Vehicle is linked to rides. Remove those rides first.");db.Vehicles.Remove(v!);break;
                 case "rides":

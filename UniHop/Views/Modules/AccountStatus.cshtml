@@ -1,0 +1,26 @@
+@model UniHop.Models.AppUser
+@{
+    var operation = (string?)ViewData["AccountOperation"] ?? "block";
+    var unblock = operation == "unblock";
+    var actionLabel = unblock ? "Unblock User" : "Block User";
+    ViewData["Title"] = actionLabel;
+}
+<div class="section-head">
+    <div><div class="eyebrow blue">CONFIRM ACTION</div><h1>@(actionLabel)?</h1><p>User Management</p></div>
+</div>
+<div class="panel delete-panel">
+    <h2>Are you sure?</h2>
+    <p>@(unblock ? "This account will become active again and the user can sign in." : "This account will be suspended. The user will not be able to sign in or access authenticated pages. All existing account and trip records will be retained.")</p>
+    <div class="detail-list">
+        <div><span>Name</span><b>@Model.FullName</b></div>
+        <div><span>Email</span><b>@Model.Email</b></div>
+        <div><span>Role</span><b>@Model.Role</b></div>
+        <div><span>Current status</span><b>@Model.Status</b></div>
+        <div><span>New status</span><b>@(unblock ? "Active" : "Suspended")</b></div>
+    </div>
+    <form method="post" action="/m/users/account-status/@Model.Id/@operation">
+        @Html.AntiForgeryToken()
+        <button type="submit" class="btn @(unblock ? "primary" : "danger-btn")">Yes, @actionLabel</button>
+        <a class="btn subtle" href="/m/users">Cancel</a>
+    </form>
+</div>
