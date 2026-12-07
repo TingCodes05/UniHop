@@ -17,7 +17,7 @@
     var qrRows = (List<DriverWalletRow>)ViewBag.QrRows;
     var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
 }
-<div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, self-service demo withdrawals and bank destination.</p></div><a class="btn primary" href="/m/payments">Payment Confirmations</a></div>
+<div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawals and bank destination.</p></div><a class="btn primary" href="/m/payments">Payment Confirmations</a></div>
 <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:16px 0">
 @foreach (var type in methods)
 {
@@ -48,7 +48,7 @@
 </div>
 <div class="panel form-panel">
 <h2>Bank account details</h2>
-<p>Save a bank destination for self-service demo withdrawals. No automated bank transfer takes place.</p>
+<p>Save your bank account details for withdrawals. No actual bank transfer takes place.</p>
 <form method="post" action="/DriverPayout/Save" enctype="multipart/form-data">@Html.AntiForgeryToken()
 <div class="form-grid">
 <div class="form-group">
@@ -77,21 +77,26 @@
 @if ((bool)ViewBag.CanWithdraw)
 {
 <div class="panel form-panel">
-<h2>Withdraw to Bank (Demo)</h2>
-<p>Available for demo withdrawal: <strong>RM @available.ToString("0.00")</strong> · Reserved by previous requests: RM @pending.ToString("0.00")</p>
-<p>Only confirmed UniHop QR receipts are withdrawable. New demo withdrawals complete immediately without administrator approval and reduce your available balance. No real bank transfer takes place. Previous pending or approved requests remain reserved until resolved.</p>
+<h2>Withdraw to Bank</h2>
+<p>Reserved by previous requests: <strong>RM @pending.ToString("0.00")</strong></p>
+<p>Only confirmed UniHop QR receipts are withdrawable. Self-service withdrawals are automatically approved within UniHop and reduce your available balance. Approval records the withdrawal only; no actual bank transfer takes place. Previous pending or approved requests remain reserved until resolved.</p>
 <h3>Recorded Bank Payments — UniHop QR</h3>
 <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th><th>Recorded Bank Payment</th><th>Commission (10%)</th><th>Recorded Driver Share (90%)</th><th>Date</th></tr></thead><tbody>
 @foreach(var row in qrRows)
 { <tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td><td>@row.RecordedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td></tr> }
 @if(qrRows.Count==0){<tr><td colspan="6">No confirmed UniHop QR payments yet.</td></tr>}
 </tbody></table></div>
-<p>These are all eligible QR payment records, not individual unspent transactions. The available balance above is net of completed demo withdrawals and reserved or completed legacy requests.</p>
-<form method="post" asp-controller="DriverPayout" asp-action="RequestWithdrawal" onsubmit="return confirm('Complete this simulated withdrawal? No real money will be transferred.');">
+<p>These are all eligible QR payment records. The available balance excludes recorded withdrawals and amounts reserved by previous requests.</p>
+<form method="post" asp-controller="DriverPayout" asp-action="RequestWithdrawal" onsubmit="return confirm('Confirm withdrawal? This updates your wallet balance only; no actual bank transfer takes place.');">
 @Html.AntiForgeryToken()
 <input type="hidden" name="requestToken" value="@Guid.NewGuid()" />
-<div class="form-group"><label for="withdrawAmount">Amount (RM)</label><input id="withdrawAmount" type="number" name="amount" min="0.01" max="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" step="0.01" required /></div>
-<button class="btn primary" type="submit" disabled="@(available <= 0)">Withdraw Now (Demo)</button>
+<div class="panel" style="padding:16px 18px;margin:16px 0;border:1px solid currentColor;border-radius:12px" id="withdrawAvailableBalance">
+    <div style="font-weight:600">Available Withdrawal Balance</div>
+    <strong style="display:block;font-size:1.85rem;margin:6px 0">RM @available.ToString("0.00")</strong>
+    <div style="font-size:.9rem">@(available > 0m ? "You can withdraw up to this amount." : "No funds available for withdrawal.")</div>
+</div>
+<div class="form-group"><label for="withdrawAmount">Amount (RM)</label><input id="withdrawAmount" type="number" name="amount" min="0.01" max="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" step="0.01" aria-describedby="withdrawAvailableBalance" placeholder="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" disabled="@(available <= 0)" required /></div>
+<button class="btn primary" type="submit" disabled="@(available <= 0)">Withdraw Now</button>
 </form>
 </div>
 <div class="panel form-panel">
@@ -106,7 +111,7 @@
         @Html.AntiForgeryToken()<input type="hidden" name="id" value="@w.Id" /><button class="btn subtle" type="submit">Cancel Request</button>
     </form>
 }
-else if(w.IsSimulated) { <span>No bank transfer</span> }
+else if(w.IsSimulated) { <span>—</span> }
 </td></tr>
 }
 @if(history.Count==0){<tr><td colspan="6">No withdrawals yet.</td></tr>}

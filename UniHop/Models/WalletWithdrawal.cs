@@ -11,7 +11,7 @@ public sealed class WalletWithdrawal
     public const string DriverCancelledNote = "Cancelled by driver before approval.";
     public bool IsSimulated { get; set; }
     public bool IsDriverCancelled => Status == "Rejected" && Note == DriverCancelledNote;
-    public string DisplayStatus => IsSimulated ? "Completed (Demo)" : IsDriverCancelled ? "Cancelled" : Status;
+    public string DisplayStatus => IsSimulated ? "Approved" : IsDriverCancelled ? "Cancelled" : Status;
     public string BankName { get; set; } = "";
     public string AccountName { get; set; } = "";
     public string AccountNumber { get; set; } = "";

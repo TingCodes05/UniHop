@@ -180,10 +180,10 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
             // The legacy schema uses Transferred for consumed balances. DemoRequestKey explicitly
             // distinguishes simulation from a real manual transfer in every displayed status.
             Add(cmd, "@key", requestKey);
-            Add(cmd, "@note", "Self-service demo withdrawal. No bank transfer occurred.");
+            Add(cmd, "@note", "Self-service withdrawal recorded. No bank transfer occurred.");
             cmd.ExecuteNonQuery();
             tx.Commit();
-            return (true, "Demo withdrawal completed. Your available wallet balance has been reduced. No bank transfer has occurred.");
+            return (true, "Withdrawal recorded. Your available wallet balance has been reduced. No bank transfer has occurred.");
         }
         finally { Gate.Release(); }
     }
