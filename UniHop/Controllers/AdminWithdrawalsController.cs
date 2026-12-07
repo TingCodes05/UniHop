@@ -8,18 +8,20 @@ using UniHop.Services;
 namespace UniHop.Controllers;
 
 [Authorize(Roles = "Admin")]
-public sealed class AdminWithdrawalsController(UniHopDb db, WalletWithdrawalService withdrawals) : Controller
+public sealed class AdminWithdrawalsController(UniHopDb db, WalletWithdrawalService withdrawals, PrivatePaymentFiles files) : Controller
 {
     [HttpGet]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Index()
     {
-        if (!db.Database.IsSqlite())
+        if (!db.Database.IsSqlite() && !db.Database.IsSqlServer())
         {
-            TempData["Error"] = "Withdrawal management currently requires the SQLite ledger.";
+            TempData["Error"] = "Unsupported withdrawal database.";
             return View(new List<WalletWithdrawal>());
         }
 
-        var requests = withdrawals.GetRequests();
+        ViewBag.HasPlatformQr = files.GetPlatformQr().HasValue;
+        var requests = withdrawals.GetRequests(showAccount: true);
         var driverIds = requests.Select(request => request.DriverId).Distinct().ToArray();
         if (driverIds.Length > 0)
         {
@@ -36,12 +38,26 @@ public sealed class AdminWithdrawalsController(UniHopDb db, WalletWithdrawalServ
 
     [HttpPost]
     [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SavePlatformQr(IFormFile? qrImage)
+    {
+        if (qrImage == null || qrImage.Length == 0)
+            TempData["Error"] = "Choose the UniHop platform receiving QR image.";
+        else
+        {
+            try { await files.SavePlatformQrAsync(qrImage); TempData["Toast"] = "Platform receiving QR saved."; }
+            catch (InvalidOperationException ex) { TempData["Error"] = ex.Message; }
+        }
+        return RedirectToAction(nameof(Index));
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
     public async Task<IActionResult> Update([FromForm] long id,
         [FromForm(Name = "action")] string? operation, [FromForm] string? note)
     {
-        if (!db.Database.IsSqlite())
+        if (!db.Database.IsSqlite() && !db.Database.IsSqlServer())
         {
-            TempData["Error"] = "Withdrawal management currently requires the SQLite ledger.";
+            TempData["Error"] = "Unsupported withdrawal database.";
             return RedirectToAction(nameof(Index));
         }
 

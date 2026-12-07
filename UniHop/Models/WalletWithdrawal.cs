@@ -10,6 +10,7 @@ public sealed class WalletWithdrawal
     public string Status { get; set; } = "Pending";
     public string BankName { get; set; } = "";
     public string AccountName { get; set; } = "";
+    public string AccountNumber { get; set; } = "";
     public string AccountLast4 { get; set; } = "";
     public DateTime RequestedAt { get; set; }
     public DateTime? ProcessedAt { get; set; }

@@ -13,30 +13,18 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
     private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:0;
     [HttpGet] public async Task<IActionResult> Index(string? method)
     {
-        var payments=await (from p in db.Payments.AsNoTracking()
-                            join b in db.Bookings.AsNoTracking() on p.BookingId equals b.Id
-                            join r in db.RideOffers.AsNoTracking() on b.RideOfferId equals r.Id
-                            where r.DriverId==Uid && p.Status=="Paid" && b.Status!="Cancelled"
-                            orderby p.RecordedAt descending
-                            select new {p.Id,p.Method,p.Amount,p.RecordedAt,BookingId=b.Id}).ToListAsync();
-        // UniHop accepts one full fare per booking. Exclude simulated credits before reconciling legacy duplicate rows.
-        var transactions = payments.Where(p => !p.Method.Trim().Equals("UniHop QR (Demo)", StringComparison.OrdinalIgnoreCase))
-            .GroupBy(p => p.BookingId).Select(group => group.OrderByDescending(p => p.Id).First())
-            .OrderByDescending(p => p.RecordedAt).ThenByDescending(p => p.Id)
-            .Select(p => new DriverWalletRow {
-                PaymentId=p.Id, BookingId=p.BookingId, Method=p.Method, Gross=p.Amount,
-                Commission=decimal.Round(p.Amount * .10m, 2, MidpointRounding.AwayFromZero), RecordedAt=p.RecordedAt
-            }).ToList();
-        var channel = method is "cash" or "qr" or "other" ? method : "all";
+        var transactions = await withdrawals.PaidRowsAsync(Uid);
+        ViewBag.QrRows = transactions.Where(p => p.Method == "UniHop QR").ToList();
+        var channel = method is "cash" or "qr" or "directqr" or "other" ? method : "all";
         ViewBag.Channel = channel;
         ViewBag.WalletRows = transactions.Where(row => channel == "all" || row.Channel == channel).ToList();
         ViewBag.WalletTotal = transactions.Sum(row => row.DriverShare);
         ViewBag.ChannelTotals = transactions.GroupBy(row => row.Channel).ToDictionary(group => group.Key,
             group => new DriverWalletRow { Gross = group.Sum(row => row.Gross), Commission = group.Sum(row => row.Commission) });
-        var canWithdraw = db.Database.IsSqlite();
+        var canWithdraw = db.Database.IsSqlite() || db.Database.IsSqlServer();
         ViewBag.CanWithdraw = canWithdraw;
         var history = canWithdraw ? withdrawals.GetRequests(Uid) : new List<WalletWithdrawal>();
-        var earnedCents = canWithdraw ? await withdrawals.EarnedCentsAsync(Uid) : 0L;
+        var earnedCents = transactions.Where(p => p.Method == "UniHop QR").Sum(p => (long)decimal.Round(p.DriverShare * 100m, 0, MidpointRounding.AwayFromZero));
         var reservedCents = history.Where(x => x.Status is "Pending" or "Approved" or "Transferred").Sum(x => x.AmountCents);
         ViewBag.WithdrawalHistory = history;
         ViewBag.AvailableBalance = Math.Max(0m, (earnedCents - reservedCents) / 100m);
@@ -76,7 +64,8 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
     [HttpPost][ValidateAntiForgeryToken]
     public async Task<IActionResult> RequestWithdrawal(decimal amount)
     {
-        if (!db.Database.IsSqlite()) return BadRequest("Withdrawals require the SQLite ledger.");
+        if (!db.Database.IsSqlite() && !db.Database.IsSqlServer()) return BadRequest("Unsupported withdrawal database.");
+        if (!ModelState.IsValid) { TempData["Error"] = "Enter a valid amount."; return RedirectToAction(nameof(Index)); }
         var (ok, message) = await withdrawals.RequestAsync(Uid, amount, files.GetDriver(Uid));
         TempData[ok ? "Toast" : "Error"] = message;
         return RedirectToAction(nameof(Index));

@@ -9,7 +9,8 @@ public sealed class DriverWalletRow
     public string Channel => Method.Trim() switch
     {
         var method when method.Equals("Cash", StringComparison.OrdinalIgnoreCase) => "cash",
-        var method when method.Equals("DuitNow QR", StringComparison.OrdinalIgnoreCase) => "qr",
+        var method when method.Equals("UniHop QR", StringComparison.OrdinalIgnoreCase) => "qr",
+        var method when method.Equals("DuitNow QR", StringComparison.OrdinalIgnoreCase) => "directqr",
         _ => "other"
     };
     public decimal Gross {get;set;}

@@ -140,7 +140,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     role=="Admin" || (owns.TryGetValue(x.BookingId,out var owned) &&
                     (owned.PassengerId==uid || (role=="Driver" && db.RideOffers.Any(r=>r.Id==owned.RideOfferId && r.DriverId==uid))))).Select(x=>{
                     var row=R(x.Id,"P-"+x.Id,"B-"+x.BookingId,Money(x.Amount),x.Method,x.Status);
-                    row.AllowEdit=role=="Admin" && x.Status=="Pending";
+                    row.AllowEdit=role=="Admin" && x.Status=="Pending" && x.Method!="UniHop QR";
                     row.AllowDelete=role=="Admin" && x.Status!="Paid";
                     row.CanMarkPaid=role=="Admin" && x.Status=="Pending" &&
                         owns.TryGetValue(x.BookingId,out var booking) && booking.Status!="Cancelled";
@@ -666,7 +666,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 {
                     var p=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();Check(p!=null,"Payment record not found.");
                     Check(!id.HasValue || p!.Status!="Paid","Paid payment records are kept for audit and cannot be edited.");
-                    if(id.HasValue)Check(p!.Status=="Pending","Only pending payment records can be edited.");
+                    if(id.HasValue)Check(p!.Status=="Pending" && p.Method!="UniHop QR","Platform QR receipts must be verified using Mark Paid; other pending records can be edited.");
                     int bookingId=Int(f,"BookingId");if(id.HasValue&&bookingId==0)bookingId=p!.BookingId;
                     if(id.HasValue)Check(bookingId==p!.BookingId,"Existing payments cannot be moved to another booking.");
                     var b=db.Bookings.Find(bookingId);Check(b!=null,"Booking not found.");
@@ -795,14 +795,27 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     public async Task<(bool ok,string message)> MarkPaymentPaid(int paymentId,int uid,string role)
     {
         if(role!="Admin")return(false,"Only administrators can confirm payments.");
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        if(db.Database.IsSqlServer())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Payments WITH (UPDLOCK) WHERE Id = {paymentId}");
         var payment=await db.Payments.FindAsync(paymentId);
         if(payment==null || payment.Status!="Pending")return(false,"Only pending payments can be marked paid.");
         if(!CanAccess("payments",paymentId,uid,role,true))return(false,"Not permitted to manage this payment.");
         var booking=await db.Bookings.FindAsync(payment.BookingId);
         if(booking==null||booking.Status=="Cancelled")return(false,"Cannot mark payment for a cancelled booking.");
+        if(payment.Method=="UniHop QR")
+        {
+            if(booking.Status is not ("Boarded" or "Completed") || payment.Amount!=booking.TotalFare ||
+               payment.Amount<=0 || string.IsNullOrWhiteSpace(payment.Reference))
+                return(false,"Platform QR payment must match the fare and have a submitted receipt.");
+            if(await db.Payments.AnyAsync(p=>p.BookingId==booking.Id && p.Id!=payment.Id && p.Status=="Paid"))
+                return(false,"A paid record already exists for this booking.");
+        }
         payment.Status="Paid";
+        await db.SaveChangesAsync();
         await AwardFarePointsIfEligible(booking);
         await db.SaveChangesAsync();
+        await transaction.CommitAsync();
         return(true,"Payment manually marked as paid. No funds have been transferred by UniHop.");
     }
 

@@ -72,6 +72,15 @@ public sealed class PrivatePaymentFiles(IWebHostEnvironment env)
         catch { File.Delete(Path.Combine(Root, key)); throw; }
     }
 
+    public (byte[], string)? GetPlatformQr() => ReadImage(ReadText(Path.Combine(Root, "platform.qr-ref")));
+
+    public async Task SavePlatformQrAsync(IFormFile image)
+    {
+        var key = await SaveImage(image);
+        try { WriteText(Path.Combine(Root, "platform.qr-ref"), key); }
+        catch { File.Delete(Path.Combine(Root, key)); throw; }
+    }
+
     public async Task<string> SaveImage(IFormFile file)
     {
         const int limit = 3 * 1024 * 1024;

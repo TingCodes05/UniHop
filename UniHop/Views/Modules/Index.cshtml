@@ -36,7 +36,7 @@
 @if(Model.Slug=="payments" && role=="Passenger")
 {<div class="highlight-bar"><div><strong>Your payment history</strong><span>Only payment records for your own bookings are shown. Cash payments are confirmed by the driver; transfer receipts must be checked against money actually received.</span></div><a href="/m/bookings" class="btn subtle">My Bookings</a></div>}
 @if(Model.Slug=="payments" && role=="Admin")
-{<div class="highlight-bar"><div><strong>Manage payment records</strong><span>Create records from bookings, review payment methods and confirm pending payments. No real banking gateway is connected.</span></div><a href="/m/bookings" class="btn subtle">View Bookings</a></div>}
+{<div class="highlight-bar"><div><strong>Manage payment records</strong><span>Review receipts and verify UniHop QR payments. No real banking gateway is connected.</span></div><a href="/AdminWithdrawals" class="btn subtle">Configure UniHop QR</a><a href="/m/bookings" class="btn subtle">View Bookings</a></div>}
 @if(Model.Slug=="rewards" && role=="Passenger")
 {
  <div class="stat-grid three">
@@ -128,12 +128,14 @@
   <form class="inline-post" method="post" action="/m/bookings/dropoff/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Confirm this passenger has actually been dropped off? Any unpaid fare will remain unpaid.')">Complete Drop-off</button></form>}
  @if(Model.Slug=="payments" && role=="Driver" && row.Cells.Count>=5 && row.Cells[3]=="Cash" && row.Cells[4]=="Pending")
  {<form class="inline-post" method="post" action="/m/payments/confirmcash/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Confirm only after personally receiving the full cash amount.')">Confirm Cash Received</button></form>}
- @if(Model.Slug=="payments" && role=="Passenger" && row.Cells.Count>=5 && (row.Cells[3]=="Bank Transfer" || row.Cells[3]=="DuitNow QR"))
+ @if(Model.Slug=="payments" && role=="Passenger" && row.Cells.Count>=5 && (row.Cells[3]=="Bank Transfer" || row.Cells[3]=="DuitNow QR" || row.Cells[3]=="UniHop QR"))
  {<a class="link-action" target="_blank" href="/TripPayment/Proof/@row.Id">My Receipt</a>}
  @if(Model.Slug=="payments" && role=="Driver" && row.Cells.Count>=5 && (row.Cells[3]=="Bank Transfer" || row.Cells[3]=="DuitNow QR") && row.Cells[4]=="Pending")
  {<a class="link-action" href="/TripPayment/Proof/@row.Id" target="_blank">View Receipt</a>
   <form class="inline-post" method="post" action="/m/payments/confirmtransfer/@row.Id">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Have you checked your actual bank account and confirmed that the full payment arrived? A screenshot alone is not proof.')">Confirm Funds Received</button></form>}
- @if(Model.Slug=="payments"&&row.CanMarkPaid){<form method="post" action="/m/payments/paid/@row.Id" class="inline-post">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Mark this payment as paid in the local UniHop record? No real money transfer occurs.')">Mark Paid</button></form>}
+ @if(Model.Slug=="payments" && role=="Admin" && row.Cells.Count>=5 && row.Cells[3]=="UniHop QR")
+ {<a class="link-action" href="/TripPayment/Proof/@row.Id" target="_blank">View QR Receipt</a>}
+ @if(Model.Slug=="payments"&&row.CanMarkPaid){<form method="post" action="/m/payments/paid/@row.Id" class="inline-post">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Confirm only after verifying the full payment was received by the correct recipient. UniHop does not initiate a bank transfer.')">Mark Paid</button></form>}
  @if(Model.Slug=="rides"&&row.CanComplete){<form method="post" action="/m/rides/complete/@row.Id" class="inline-post">@Html.AntiForgeryToken()<button class="link-action button-link" type="submit" onclick="return confirm('Complete this trip after passengers have boarded and payment is verified?')">Complete Trip</button></form>}
  @if(Model.Slug=="rewards"&&role=="Passenger")
  {if(row.CanRedeem){<form method="post" action="/Features/Redeem" class="inline-post">@Html.AntiForgeryToken()<input type="hidden" name="rewardId" value="@row.Id"/><button type="submit" class="link-action button-link" onclick="return confirm('Redeem this reward using your loyalty points?')">Redeem</button></form>}
@@ -145,7 +147,7 @@
  @if(!Model.Rows.Any()){<div class="empty-state">@if (Model.UpcomingOnly) { <span>No upcoming rides. <a class="text-link" asp-controller="RideRequests" asp-action="Index">View passenger requests</a> to find your next trip.</span> } else if(Model.Slug=="bookings"&&role=="Passenger"){<span>You have no accepted trips yet. <a class="text-link" href="/ride-requests/new">Request a Ride</a> to get started.</span>}else{<span>No records yet. @(Model.CanCreate?"Create the first record to get started.":"Check again later.")</span>}</div>}
  <div id="filterEmpty" class="empty-state" hidden>No matching records. Try another search or clear the filters.</div>
  </div>
-@if(Model.Slug=="payments"){<div class="demo-note"><b>Payment status</b> · Receipts submitted for cash or DuitNow QR payments stay Pending until receipt of funds is confirmed.</div>}
+@if(Model.Slug=="payments"){<div class="demo-note"><b>Payment status</b> · Cash is confirmed by the driver. UniHop QR receipts are verified by Admin before wallet credit.</div>}
 @if(Model.Slug=="rewards" && role=="Passenger")
 {
  <section class="panel padded-table" style="margin-top:24px">

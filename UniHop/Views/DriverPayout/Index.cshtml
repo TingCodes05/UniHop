@@ -4,37 +4,38 @@
     ViewData["Title"]="UniHop Driver Wallet";
     var rows=(List<DriverWalletRow>)(ViewBag.WalletRows ?? new List<DriverWalletRow>());
     var total=(decimal)(ViewBag.WalletTotal ?? 0m);
-    var cash=(decimal)(ViewBag.CashTotal ?? 0m);
-    var electronic=(decimal)(ViewBag.ElectronicTotal ?? 0m);
+    var totals = (Dictionary<string,DriverWalletRow>)ViewBag.ChannelTotals;
+    var channel = (string)ViewBag.Channel;
+    var methods = new List<(string Key, string Label)> { ("cash", "Cash"), ("qr", "UniHop QR") };
+    if (totals.ContainsKey("directqr")) methods.Add(("directqr", "Legacy direct QR"));
+    if (totals.ContainsKey("other")) methods.Add(("other", "Other recorded methods"));
     var available=(decimal)(ViewBag.AvailableBalance ?? 0m);
     var pending=(decimal)(ViewBag.PendingWithdrawal ?? 0m);
+    var qrRows = (List<DriverWalletRow>)ViewBag.QrRows;
     var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
 }
 <div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawal requests and bank destination.</p></div></div>
-<div class="panel form-panel">
-    <h2>My receiving QR</h2>
-    <p>Upload the reusable receiving QR from your bank app. Passengers will see the same image on every ride with you.</p>
-    @if (!string.IsNullOrWhiteSpace(Model.QrFile))
-    {
-        <img src="@Url.Action("MyQr", "DriverPayout")" alt="Your saved bank receiving QR" style="display:block;max-width:220px;width:100%;height:auto;margin:12px 0" />
-    }
-    <form asp-controller="DriverPayout" asp-action="SaveQr" asp-antiforgery="true" method="post" enctype="multipart/form-data">
-        <div class="form-group">
-            <label for="qrImage">Bank receiving QR (PNG, JPG or WebP, up to 3 MB)</label>
-            <input id="qrImage" name="qrImage" type="file" accept="image/png,image/jpeg,image/webp" required />
-        </div>
-        <button class="btn primary" type="submit">@(string.IsNullOrWhiteSpace(Model.QrFile) ? "Save receiving QR" : "Replace receiving QR")</button>
-    </form>
+<div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:16px 0">
+@foreach (var type in methods)
+{
+    var amount = totals.GetValueOrDefault(type.Key) ?? new DriverWalletRow();
+    <section class="panel" style="padding:18px">
+        <h2 style="font-size:1.08rem">@(type.Key == "other" ? type.Label : type.Label + " received")</h2>
+        <strong style="font-size:1.45rem">RM @amount.Gross.ToString("0.00")</strong>
+        <p>Driver earnings <strong>RM @amount.DriverShare.ToString("0.00")</strong><br />Commission RM @amount.Commission.ToString("0.00")</p>
+    </section>
+}
 </div>
-<div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:16px;margin:18px 0">
-<div class="panel" style="padding:20px"><div class="muted">Recorded driver share (90%)</div><h2>RM @total.ToString("0.00")</h2></div>
-<div class="panel" style="padding:20px"><div class="muted">Cash received / locally confirmed</div><h2>RM @cash.ToString("0.00")</h2></div>
-<div class="panel" style="padding:20px"><div class="muted">Confirmed bank payments (recorded)</div><h2>RM @electronic.ToString("0.00")</h2></div>
-</div>
-<div class="panel form-panel"><h2>My earnings ledger</h2><p>Each row shows a confirmed payment and the recorded driver share. Payments made to your receiving QR go directly to your bank account.</p>
-<div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Driver 90%</th></tr></thead><tbody>
+<p>Total driver earnings after commission <strong>RM @total.ToString("0.00")</strong></p>
+<div class="panel form-panel" id="earnings-ledger"><h2>My earnings ledger</h2><p>Each row shows a confirmed payment and the recorded driver share. Only confirmed UniHop platform QR payments are held for withdrawal. Cash and legacy direct QR are not withdrawable.</p>
+<nav aria-label="Filter earnings by payment method" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:10px 0">
+    <a class="btn @(channel=="all"?"primary":"subtle")" asp-action="Index" asp-fragment="earnings-ledger">All</a>
+    @foreach (var type in methods)
+    { <a class="btn @(channel==type.Key?"primary":"subtle")" asp-action="Index" asp-route-method="@type.Key" asp-fragment="earnings-ledger">@type.Label</a> }
+</nav>
+<div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Recorded Driver Share (90%)</th></tr></thead><tbody>
 @foreach(var row in rows){<tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>@row.Method</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td></tr>}
-@if(rows.Count==0){<tr><td colspan="6">No confirmed paid bookings yet.</td></tr>}
+@if(rows.Count==0){<tr><td colspan="6">No confirmed payments in this view.</td></tr>}
 </tbody></table></div>
 </div>
 <div class="panel form-panel">
@@ -70,7 +71,14 @@
 <div class="panel form-panel">
 <h2>Request Withdrawal</h2>
 <p>Available internal recorded balance: <strong>RM @available.ToString("0.00")</strong> · Pending or approved requests: RM @pending.ToString("0.00")</p>
-<p>This balance covers eligible payments held for withdrawal. Cash and direct DuitNow QR payments have already been collected by the driver.</p>
+<p>Only verified UniHop QR receipts contribute to the available balance. Pending, approved and transferred withdrawal amounts are deducted; rejected requests release the reservation.</p>
+<h3>Recorded Bank Payments — UniHop QR</h3>
+<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th><th>Recorded Bank Payment</th><th>Commission (10%)</th><th>Recorded Driver Share (90%)</th><th>Date</th></tr></thead><tbody>
+@foreach(var row in qrRows)
+{ <tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td><td>@row.RecordedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td></tr> }
+@if(qrRows.Count==0){<tr><td colspan="6">No confirmed UniHop QR payments yet.</td></tr>}
+</tbody></table></div>
+<p>These are all eligible QR payment records, not individual unspent transactions. The available balance above is net of withdrawal requests.</p>
 <form method="post" asp-controller="DriverPayout" asp-action="RequestWithdrawal">
 @Html.AntiForgeryToken()
 <div class="form-group"><label for="withdrawAmount">Amount (RM)</label><input id="withdrawAmount" type="number" name="amount" min="0.01" max="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" step="0.01" required /></div>

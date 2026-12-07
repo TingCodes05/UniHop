@@ -38,7 +38,7 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         ViewBag.Route = pickup + " → " + row.Destination;
         ViewBag.DriverId = row.DriverId;
         ViewBag.DriverName = row.FullName;
-        ViewBag.HasDriverQr = files.GetDriver(row.DriverId).QrFile.Length != 0;
+        ViewBag.HasPlatformQr = files.GetPlatformQr().HasValue;
         ViewBag.Existing = await db.Payments.AsNoTracking()
             .Where(p => p.BookingId == bookingId && p.Status != "Void")
             .OrderByDescending(p => p.Id).FirstOrDefaultAsync();
@@ -50,7 +50,7 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Submit(int bookingId, string method, IFormFile? receiptImage)
     {
-        if (method is not ("Cash" or "DuitNow QR")) return BadRequest("Choose Cash or DuitNow QR.");
+        if (method is not ("Cash" or "UniHop QR")) return BadRequest("Choose Cash or UniHop QR.");
         await using var tx = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
         if (db.Database.IsSqlServer())
             await db.Database.ExecuteSqlInterpolatedAsync(
@@ -62,17 +62,18 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
                            select new { b.Status, b.TotalFare, r.DriverId }).SingleOrDefaultAsync();
         if (order == null) return NotFound();
         if (order.Status is not ("Boarded" or "Completed")) return BadRequest("Payment opens after boarding.");
+        if (order.TotalFare <= 0) return BadRequest("Invalid booking fare.");
         if (await db.Payments.AnyAsync(p => p.BookingId == bookingId && p.Status != "Void"))
             return RedirectToAction(nameof(Checkout), new { bookingId });
 
         var reference = "";
-        if (method == "DuitNow QR")
+        if (method == "UniHop QR")
         {
-            if (files.GetDriver(order.DriverId).QrFile.Length == 0)
-                return BadRequest("This driver has not saved a receiving QR yet.");
+            if (!files.GetPlatformQr().HasValue)
+                return BadRequest("UniHop has not configured its receiving QR yet.");
             if (receiptImage == null || receiptImage.Length == 0)
             {
-                TempData["Error"] = "Upload the receipt after paying your driver.";
+                TempData["Error"] = "Upload your receipt after paying UniHop.";
                 return RedirectToAction(nameof(Checkout), new { bookingId });
             }
             try { reference = await files.SaveImage(receiptImage); }
@@ -90,8 +91,19 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         TempData["Toast"] = method == "Cash" ? "Cash selected. Your driver will confirm receipt."
-            : "Payment receipt sent to your driver for confirmation.";
+            : "QR receipt submitted for UniHop administrator verification.";
         return RedirectToAction("Index", "Modules", new { module = "payments" });
+    }
+
+    [Authorize(Roles = "Passenger,Admin")]
+    [HttpGet("PlatformQr/{bookingId:int}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public async Task<IActionResult> PlatformQr(int bookingId)
+    {
+        if (!User.IsInRole("Admin") && !await db.Bookings.AnyAsync(b => b.Id == bookingId &&
+            b.PassengerId == UserId && (b.Status == "Boarded" || b.Status == "Completed"))) return Forbid();
+        var image = files.GetPlatformQr();
+        return image.HasValue ? File(image.Value.Item1, image.Value.Item2) : NotFound();
     }
 
     [Authorize(Roles = "Passenger,Driver,Admin")]

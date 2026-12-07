@@ -5,6 +5,16 @@
 <div class="section-head"><div><div class="eyebrow blue">ADMIN · FINANCE</div><h1>Withdrawal Management</h1><p>Review drivers' internal withdrawal requests and record manual bank transfers.</p></div></div>
 <div class="alert warning">Project-only manual withdrawal tracking. Approving a request does not transfer any money. Mark Transferred only after an actual external bank transfer has been independently completed.</div>
 <div class="panel form-panel">
+  <h2>UniHop Platform Receiving QR</h2>
+  <p>Upload the QR of the platform's authorised receiving account, not a driver's personal QR. For a classroom demonstration use a non-payment sample QR and simulated records only.</p>
+  @if (ViewBag.HasPlatformQr == true) { <img src="/TripPayment/PlatformQr/0" alt="UniHop platform receiving QR" style="max-width:200px;width:100%;height:auto;display:block;margin:12px 0" /> }
+  <form method="post" asp-controller="AdminWithdrawals" asp-action="SavePlatformQr" enctype="multipart/form-data">
+    @Html.AntiForgeryToken()
+    <div class="form-group"><label>Receiving QR image (PNG, JPG or WebP)</label><input name="qrImage" type="file" accept="image/png,image/jpeg,image/webp" required /></div>
+    <button class="btn primary" type="submit">Save UniHop QR</button>
+  </form>
+</div>
+<div class="panel form-panel">
   <h2>Withdrawal requests (@Model.Count)</h2>
   <div style="overflow-x:auto"><table class="data-table" style="width:100%">
     <thead><tr><th>ID</th><th>Driver</th><th>Amount</th><th>Bank destination</th><th>Requested</th><th>Status</th><th>Actions</th></tr></thead>
@@ -13,7 +23,8 @@
     {
       <tr>
         <td>W-@w.Id</td><td>@w.DriverName</td><td>RM @w.Amount.ToString("0.00")</td>
-        <td>@w.BankName · @w.AccountName · ****@w.AccountLast4</td>
+        <td>@w.BankName · @w.AccountName · ****@w.AccountLast4
+          @if(w.Status is "Pending" or "Approved") { <div>@(string.IsNullOrEmpty(w.AccountNumber) ? "Full account unavailable; verify original bank destination before processing." : w.AccountNumber)</div> }</td>
         <td>@w.RequestedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td><td>@w.Status</td>
         <td>
           @if(w.Status == "Pending")
