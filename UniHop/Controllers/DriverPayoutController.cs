@@ -62,12 +62,22 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
         return RedirectToAction(nameof(Index));
     }
     [HttpPost][ValidateAntiForgeryToken]
-    public async Task<IActionResult> RequestWithdrawal(decimal amount)
+    public async Task<IActionResult> RequestWithdrawal(decimal amount, Guid requestToken)
     {
         if (!db.Database.IsSqlite() && !db.Database.IsSqlServer()) return BadRequest("Unsupported withdrawal database.");
         if (!ModelState.IsValid) { TempData["Error"] = "Enter a valid amount."; return RedirectToAction(nameof(Index)); }
-        var (ok, message) = await withdrawals.RequestAsync(Uid, amount, files.GetDriver(Uid));
+        var (ok, message) = await withdrawals.WithdrawDemoAsync(Uid, amount, files.GetDriver(Uid), requestToken);
         TempData[ok ? "Toast" : "Error"] = message;
+        return RedirectToAction(nameof(Index));
+    }
+    [HttpPost][ValidateAntiForgeryToken]
+    public async Task<IActionResult> CancelPendingWithdrawal(long id)
+    {
+        if (!db.Database.IsSqlite() && !db.Database.IsSqlServer()) return BadRequest("Unsupported withdrawal database.");
+        var ok = ModelState.IsValid && await withdrawals.CancelPendingAsync(Uid, id);
+        TempData[ok ? "Toast" : "Error"] = ok
+            ? "Pending request cancelled. The amount is available in your wallet again."
+            : "This request cannot be cancelled. Only your own pending requests can be cancelled.";
         return RedirectToAction(nameof(Index));
     }
     [HttpPost]

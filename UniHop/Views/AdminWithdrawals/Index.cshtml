@@ -2,8 +2,8 @@
 @{
     ViewData["Title"] = "Withdrawal Management";
 }
-<div class="section-head"><div><div class="eyebrow blue">ADMIN · FINANCE</div><h1>Withdrawal Management</h1><p>Review drivers' internal withdrawal requests and record manual bank transfers.</p></div></div>
-<div class="alert warning">Project-only manual withdrawal tracking. Approving a request does not transfer any money. Mark Transferred only after an actual external bank transfer has been independently completed.</div>
+<div class="section-head"><div><div class="eyebrow blue">ADMIN · FINANCE</div><h1>Withdrawal Management</h1><p>View self-service demo withdrawals and manage previous manual withdrawal requests.</p></div></div>
+<div class="alert warning">Self-service demo withdrawals require no approval and do not transfer real money. Legacy manual requests remain available for review. Mark Transferred only after an actual external bank transfer has been independently completed.</div>
 <div class="panel form-panel">
   <h2>UniHop Platform Receiving QR</h2>
   <p>Upload the QR of the platform's authorised receiving account, not a driver's personal QR. For a classroom demonstration use a non-payment sample QR and simulated records only.</p>
@@ -15,7 +15,7 @@
   </form>
 </div>
 <div class="panel form-panel">
-  <h2>Withdrawal requests (@Model.Count)</h2>
+  <h2>Withdrawal records (@Model.Count)</h2>
   <div style="overflow-x:auto"><table class="data-table" style="width:100%">
     <thead><tr><th>ID</th><th>Driver</th><th>Amount</th><th>Bank destination</th><th>Requested</th><th>Status</th><th>Actions</th></tr></thead>
     <tbody>
@@ -25,9 +25,10 @@
         <td>W-@w.Id</td><td>@w.DriverName</td><td>RM @w.Amount.ToString("0.00")</td>
         <td>@w.BankName · @w.AccountName · ****@w.AccountLast4
           @if(w.Status is "Pending" or "Approved") { <div>@(string.IsNullOrEmpty(w.AccountNumber) ? "Full account unavailable; verify original bank destination before processing." : w.AccountNumber)</div> }</td>
-        <td>@w.RequestedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td><td>@w.Status</td>
+        <td>@w.RequestedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td><td>@w.DisplayStatus</td>
         <td>
-          @if(w.Status == "Pending")
+          @if(w.IsSimulated) { <span>Self-service demo — no bank transfer.</span> }
+          else if(w.Status == "Pending")
           {
             <form method="post" asp-controller="AdminWithdrawals" asp-action="Update" style="display:inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@w.Id"/><input type="hidden" name="action" value="Approve"/><button type="submit" class="btn primary">Approve</button></form>
             <form method="post" asp-controller="AdminWithdrawals" asp-action="Update" style="display:inline">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@w.Id"/><input type="hidden" name="action" value="Reject"/><button type="submit" class="btn subtle">Reject</button></form>

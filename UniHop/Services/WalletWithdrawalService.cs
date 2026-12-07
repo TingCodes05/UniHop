@@ -8,7 +8,8 @@ using UniHop.Models;
 
 namespace UniHop.Services;
 
-// Project-only manual payout ledger. Never presents local statuses as actual bank transfers.
+// Project-only payout ledger with self-service simulated withdrawals and legacy manual requests.
+// A simulated withdrawal never initiates a bank transfer.
 // Supports the project SQLite and SQL Server databases; not for production money movement.
 public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider protection)
 {
@@ -37,7 +38,7 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
                       Status TEXT NOT NULL CHECK(Status IN ('Pending','Approved','Transferred','Rejected')),
                       BankName TEXT NOT NULL, AccountName TEXT NOT NULL, AccountLast4 TEXT NOT NULL,
                       RequestedAt TEXT NOT NULL, ProcessedAt TEXT NULL, Note TEXT NOT NULL DEFAULT '',
-                      AccountProtected TEXT NOT NULL DEFAULT ''
+                      AccountProtected TEXT NOT NULL DEFAULT '', DemoRequestKey TEXT NULL
                     );
                     CREATE INDEX IF NOT EXISTS IX_WalletWithdrawals_Driver ON WalletWithdrawalRequests(DriverId);
                     """ : """
@@ -50,23 +51,30 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
                         BankName NVARCHAR(80) NOT NULL, AccountName NVARCHAR(100) NOT NULL,
                         AccountLast4 NVARCHAR(4) NOT NULL, RequestedAt NVARCHAR(40) NOT NULL,
                         ProcessedAt NVARCHAR(40) NULL, Note NVARCHAR(200) NOT NULL DEFAULT '',
-                        AccountProtected NVARCHAR(MAX) NOT NULL DEFAULT ''
+                        AccountProtected NVARCHAR(MAX) NOT NULL DEFAULT '', DemoRequestKey NVARCHAR(32) NULL
                       );
                       CREATE INDEX IX_WalletWithdrawals_Driver ON dbo.WalletWithdrawalRequests(DriverId);
                     END;
                     IF COL_LENGTH('dbo.WalletWithdrawalRequests','AccountProtected') IS NULL
                       ALTER TABLE dbo.WalletWithdrawalRequests ADD AccountProtected NVARCHAR(MAX) NOT NULL DEFAULT '';
+                    IF COL_LENGTH('dbo.WalletWithdrawalRequests','DemoRequestKey') IS NULL
+                      ALTER TABLE dbo.WalletWithdrawalRequests ADD DemoRequestKey NVARCHAR(32) NULL;
                     """;
                 cmd.ExecuteNonQuery();
                 if (db.Database.IsSqlite())
                 {
                     cmd.CommandText = "PRAGMA table_info(WalletWithdrawalRequests)";
-                    bool found = false;
+                    var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                     using (var reader = cmd.ExecuteReader())
-                        while (reader.Read()) if (reader.GetString(1) == "AccountProtected") found = true;
-                    if (!found)
+                        while (reader.Read()) columns.Add(reader.GetString(1));
+                    if (!columns.Contains("AccountProtected"))
                     {
                         cmd.CommandText = "ALTER TABLE WalletWithdrawalRequests ADD COLUMN AccountProtected TEXT NOT NULL DEFAULT ''";
+                        cmd.ExecuteNonQuery();
+                    }
+                    if (!columns.Contains("DemoRequestKey"))
+                    {
+                        cmd.CommandText = "ALTER TABLE WalletWithdrawalRequests ADD COLUMN DemoRequestKey TEXT NULL";
                         cmd.ExecuteNonQuery();
                     }
                 }
@@ -94,7 +102,7 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
     private List<WalletWithdrawal> Read(DbConnection con, int? driverId, bool showAccount)
     {
         using var cmd = con.CreateCommand();
-        cmd.CommandText = "SELECT Id, DriverId, AmountCents, Status, BankName, AccountName, AccountLast4, RequestedAt, ProcessedAt, Note, AccountProtected FROM WalletWithdrawalRequests" +
+        cmd.CommandText = "SELECT Id, DriverId, AmountCents, Status, BankName, AccountName, AccountLast4, RequestedAt, ProcessedAt, Note, AccountProtected, DemoRequestKey FROM WalletWithdrawalRequests" +
                           (driverId.HasValue ? " WHERE DriverId = @driver" : "") + " ORDER BY Id DESC";
         if (driverId.HasValue) Add(cmd, "@driver", driverId.Value);
         using var reader = cmd.ExecuteReader();
@@ -106,6 +114,7 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
             AccountLast4 = reader.GetString(6), RequestedAt = DateTime.Parse(reader.GetString(7), System.Globalization.CultureInfo.InvariantCulture),
             ProcessedAt = reader.IsDBNull(8) ? null : DateTime.Parse(reader.GetString(8), System.Globalization.CultureInfo.InvariantCulture),
             Note = reader.GetString(9),
+            IsSimulated = !reader.IsDBNull(11),
             AccountNumber = showAccount && reader.GetString(3) is ("Pending" or "Approved") ? DecodeAccount(reader.GetString(10)) : ""
         });
         return result;
@@ -121,8 +130,9 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
         using var con = Connect();
         return Read(con, driverId, showAccount);
     }
-    public async Task<(bool ok, string message)> RequestAsync(int driverId, decimal amount, DriverPayoutInfo bank)
+    public async Task<(bool ok, string message)> WithdrawDemoAsync(int driverId, decimal amount, DriverPayoutInfo bank, Guid requestToken)
     {
+        if (driverId <= 0 || requestToken == Guid.Empty) return (false, "Invalid withdrawal request. Reload the wallet and try again.");
         if (amount <= 0 || amount != decimal.Round(amount, 2) || amount > 100000m)
             return (false, "Enter a valid withdrawal amount (maximum RM 100,000.00).");
         if (string.IsNullOrWhiteSpace(bank.BankName) || bank.BankName.Length > 80 || string.IsNullOrWhiteSpace(bank.AccountName) || bank.AccountName.Length > 100 ||
@@ -136,6 +146,16 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
             var earned = await EarnedCentsAsync(driverId);
             using var con = Connect();
             using var tx = con.BeginTransaction(System.Data.IsolationLevel.Serializable);
+            var requestKey = requestToken.ToString("N");
+            using (var existing = con.CreateCommand())
+            {
+                existing.Transaction = tx;
+                existing.CommandText = "SELECT COUNT(*) FROM WalletWithdrawalRequests WHERE DriverId=@d AND DemoRequestKey=@key";
+                Add(existing, "@d", driverId);
+                Add(existing, "@key", requestKey);
+                if (Convert.ToInt64(existing.ExecuteScalar()) > 0)
+                    return (true, "This simulated withdrawal was already recorded. No bank transfer has occurred.");
+            }
             using var used = con.CreateCommand();
             used.Transaction = tx;
             used.CommandText = "SELECT COALESCE(SUM(AmountCents),0) FROM WalletWithdrawalRequests WHERE DriverId=@d AND Status IN ('Pending','Approved','Transferred')";
@@ -146,8 +166,8 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
             using var cmd = con.CreateCommand();
             cmd.Transaction = tx;
             cmd.CommandText = """
-                INSERT INTO WalletWithdrawalRequests (DriverId, AmountCents, Status, BankName, AccountName, AccountLast4, RequestedAt, Note, AccountProtected)
-                VALUES (@driver, @amount, 'Pending', @bank, @name, @last4, @date, '', @account)
+                INSERT INTO WalletWithdrawalRequests (DriverId, AmountCents, Status, BankName, AccountName, AccountLast4, RequestedAt, ProcessedAt, Note, AccountProtected, DemoRequestKey)
+                VALUES (@driver, @amount, 'Transferred', @bank, @name, @last4, @date, @date, @note, @account, @key)
                 """;
             Add(cmd, "@driver", driverId);
             Add(cmd, "@amount", cents);
@@ -157,9 +177,33 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
             Add(cmd, "@last4", digits.Length <= 4 ? digits : digits[^4..]);
             Add(cmd, "@date", DateTime.UtcNow.ToString("O"));
             Add(cmd, "@account", Protector.Protect(digits));
+            // The legacy schema uses Transferred for consumed balances. DemoRequestKey explicitly
+            // distinguishes simulation from a real manual transfer in every displayed status.
+            Add(cmd, "@key", requestKey);
+            Add(cmd, "@note", "Self-service demo withdrawal. No bank transfer occurred.");
             cmd.ExecuteNonQuery();
             tx.Commit();
-            return (true, "Withdrawal request submitted for administrator review. No bank transfer has occurred.");
+            return (true, "Demo withdrawal completed. Your available wallet balance has been reduced. No bank transfer has occurred.");
+        }
+        finally { Gate.Release(); }
+    }
+    public async Task<bool> CancelPendingAsync(int driverId, long requestId)
+    {
+        if (driverId <= 0 || requestId <= 0) return false;
+        await Gate.WaitAsync();
+        try
+        {
+            using var con = Connect();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText = """
+                UPDATE WalletWithdrawalRequests SET Status='Rejected', ProcessedAt=@now, Note=@note
+                WHERE Id=@id AND DriverId=@driver AND Status='Pending' AND DemoRequestKey IS NULL
+                """;
+            Add(cmd, "@now", DateTime.UtcNow.ToString("O"));
+            Add(cmd, "@note", WalletWithdrawal.DriverCancelledNote);
+            Add(cmd, "@id", requestId);
+            Add(cmd, "@driver", driverId);
+            return cmd.ExecuteNonQuery() == 1;
         }
         finally { Gate.Release(); }
     }
@@ -181,7 +225,7 @@ public sealed class WalletWithdrawalService(UniHopDb db, IDataProtectionProvider
             using var cmd = con.CreateCommand();
             cmd.CommandText = """
                 UPDATE WalletWithdrawalRequests SET Status=@new, ProcessedAt=@now, Note=@note
-                WHERE Id=@id AND Status=@old
+                WHERE Id=@id AND Status=@old AND DemoRequestKey IS NULL
                 """;
             Add(cmd, "@new", transition.to);
             Add(cmd, "@old", transition.from);

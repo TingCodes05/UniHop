@@ -8,6 +8,10 @@ public sealed class WalletWithdrawal
     public long AmountCents { get; set; }
     public decimal Amount => AmountCents / 100m;
     public string Status { get; set; } = "Pending";
+    public const string DriverCancelledNote = "Cancelled by driver before approval.";
+    public bool IsSimulated { get; set; }
+    public bool IsDriverCancelled => Status == "Rejected" && Note == DriverCancelledNote;
+    public string DisplayStatus => IsSimulated ? "Completed (Demo)" : IsDriverCancelled ? "Cancelled" : Status;
     public string BankName { get; set; } = "";
     public string AccountName { get; set; } = "";
     public string AccountNumber { get; set; } = "";
