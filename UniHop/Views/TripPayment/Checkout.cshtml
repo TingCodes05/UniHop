@@ -17,7 +17,7 @@
   @if (existing != null)
   {
      <div class="alert warning">Payment status: <strong>@existing.Status</strong> · @existing.Method.
-         @if (existing.Status == "Pending") { <span>Waiting for payment confirmation.</span> }
+         @if (existing.Status == "Pending") { <span>Waiting for your assigned driver to confirm payment.</span> }
          <a href="/m/payments">Payment History</a>
      </div>
      @if (!string.IsNullOrWhiteSpace(existing.Reference) && (existing.Method == "DuitNow QR" || existing.Method == "UniHop QR"))
@@ -54,7 +54,7 @@
             <label for="uh-qr-receipt">Upload payment receipt (PNG, JPG or WebP, maximum 3 MB)</label>
             <input id="uh-qr-receipt" name="receiptImage" type="file" accept="image/png,image/jpeg,image/webp" disabled />
           </div>
-          <p class="uh-wallet-note">Upload your receipt for administrator verification. The driver share is recorded in the internal wallet after confirmation.</p>
+          <p class="uh-wallet-note">Upload your receipt for your assigned driver to review. After confirmation, the driver share is recorded automatically in the internal wallet.</p>
           <a class="uh-qr-link" href="/TripPayment/WalletQR/@booking.Id">Open QR payment page</a>
         }
         else
@@ -115,7 +115,7 @@
   }
   choices.forEach(c=>c.addEventListener('change',refresh));
   form.addEventListener('submit',e=>{
-    if(document.getElementById('uh-method-qr').checked && !confirm('Have you paid UniHop and uploaded your receipt? An administrator must verify the payment.'))e.preventDefault();
+    if(document.getElementById('uh-method-qr').checked && !confirm('Have you paid UniHop and uploaded your receipt? Your assigned driver must confirm the payment.'))e.preventDefault();
   });
   refresh();
 })();

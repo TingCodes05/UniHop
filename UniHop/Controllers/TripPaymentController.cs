@@ -91,7 +91,7 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         await db.SaveChangesAsync();
         await tx.CommitAsync();
         TempData["Toast"] = method == "Cash" ? "Cash selected. Your driver will confirm receipt."
-            : "QR receipt submitted for UniHop administrator verification.";
+            : "QR receipt submitted. Your assigned driver will review and confirm the payment.";
         return RedirectToAction("Index", "Modules", new { module = "payments" });
     }
 

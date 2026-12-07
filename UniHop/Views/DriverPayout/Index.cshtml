@@ -14,7 +14,7 @@
     var qrRows = (List<DriverWalletRow>)ViewBag.QrRows;
     var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
 }
-<div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawal requests and bank destination.</p></div></div>
+<div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawal requests and bank destination.</p></div><a class="btn primary" href="/m/payments">Payment Confirmations</a></div>
 <div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:16px 0">
 @foreach (var type in methods)
 {
@@ -71,7 +71,7 @@
 <div class="panel form-panel">
 <h2>Request Withdrawal</h2>
 <p>Available internal recorded balance: <strong>RM @available.ToString("0.00")</strong> · Pending or approved requests: RM @pending.ToString("0.00")</p>
-<p>Only verified UniHop QR receipts contribute to the available balance. Pending, approved and transferred withdrawal amounts are deducted; rejected requests release the reservation.</p>
+<p>Only driver-confirmed UniHop QR receipts contribute to the internal available balance. Pending, approved and transferred withdrawal amounts are deducted; rejected requests release the reservation.</p>
 <h3>Recorded Bank Payments — UniHop QR</h3>
 <div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th><th>Recorded Bank Payment</th><th>Commission (10%)</th><th>Recorded Driver Share (90%)</th><th>Date</th></tr></thead><tbody>
 @foreach(var row in qrRows)

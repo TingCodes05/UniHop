@@ -24,7 +24,7 @@
    @Html.AntiForgeryToken()
    <input type="hidden" name="method" value="UniHop QR" />
    <div class="form-group" style="text-align:left"><label>Payment receipt (PNG, JPG or WebP, max 3 MB)</label><input type="file" name="receiptImage" accept="image/png,image/jpeg,image/webp" required /></div>
-   <p class="muted">Payment stays Pending until an administrator verifies receipt in the UniHop account.</p>
+   <p class="muted">Payment stays Pending until your assigned driver reviews and confirms the receipt. The internal wallet updates automatically after confirmation.</p>
    <button class="btn primary" type="submit">Submit QR Receipt</button>
   </form>
  }

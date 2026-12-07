@@ -142,7 +142,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     var row=R(x.Id,"P-"+x.Id,"B-"+x.BookingId,Money(x.Amount),x.Method,x.Status);
                     row.AllowEdit=role=="Admin" && x.Status=="Pending" && x.Method!="UniHop QR";
                     row.AllowDelete=role=="Admin" && x.Status!="Paid";
-                    row.CanMarkPaid=role=="Admin" && x.Status=="Pending" &&
+                    row.CanMarkPaid=role=="Admin" && x.Status=="Pending" && x.Method is not ("UniHop QR" or "Cash") &&
                         owns.TryGetValue(x.BookingId,out var booking) && booking.Status!="Cancelled";
                     return row;
                 }).ToList();break;
@@ -361,14 +361,16 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 break;
             case "payments":
                 var pay=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();if(pay==null)break;
-                m.Fields=[Options("BookingId","Booking",pay.BookingId>0?pay.BookingId.ToString():"",BookingOptions(uid,role,paymentEligibleOnly:!id.HasValue)),Choose("Method","Payment method",pay.Method,"Cash","Bank Transfer","DuitNow (record only)"),F("Reference","Payment reference",pay.Reference, "text", false, "Recorded payment reference only. No real funds are collected.")];
+                m.Fields=[Options("BookingId","Booking",pay.BookingId>0?pay.BookingId.ToString():"",BookingOptions(uid,role,paymentEligibleOnly:!id.HasValue)),(readOnly ? F("Method","Payment method",pay.Method) : Choose("Method","Payment method",pay.Method,"Cash","Bank Transfer","DuitNow (record only)")),F("Reference","Payment reference",pay.Reference, "text", false, "Recorded payment reference only. No real funds are collected.")];
                 if(readOnly && id.HasValue)
                 {
                     m.Fields.Insert(0,F("PaymentId","Payment ID","P-"+pay.Id,req:false));
                     m.Fields.Add(F("Amount","Amount (calculated from booking)",Money(pay.Amount),req:false));
                     m.Fields.Add(F("RecordedAt","Recorded at",DateTimeText(pay.RecordedAt),req:false));
                 }
-                if(id.HasValue)m.Fields.Add(Choose("Status","Record status",pay.Status,"Pending","Paid","Void"));break;
+                if(id.HasValue)m.Fields.Add(!readOnly && (pay.Method is "Cash" or "UniHop QR")
+                    ? Choose("Status","Record status",pay.Status,"Pending","Void")
+                    : Choose("Status","Record status",pay.Status,"Pending","Paid","Void"));break;
             case "reviews":
                 var rev=id.HasValue?db.Reviews.Find(id.Value):new TripReview();if(rev==null)break;
                 m.Fields=[Options("BookingId","Completed trip",rev.BookingId>0?rev.BookingId.ToString():"",BookingOptions(uid,role,true)),Choose("Rating","Rating (stars)",rev.Rating.ToString(),"1","2","3","4","5"),F("Comment","Review comment",rev.Comment,"textarea",false)];break;
@@ -666,7 +668,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 {
                     var p=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();Check(p!=null,"Payment record not found.");
                     Check(!id.HasValue || p!.Status!="Paid","Paid payment records are kept for audit and cannot be edited.");
-                    if(id.HasValue)Check(p!.Status=="Pending" && p.Method!="UniHop QR","Platform QR receipts must be verified using Mark Paid; other pending records can be edited.");
+                    if(id.HasValue)Check(p!.Status=="Pending" && p.Method!="UniHop QR","Platform QR receipts must be confirmed by the assigned driver; other pending records can be edited.");
                     int bookingId=Int(f,"BookingId");if(id.HasValue&&bookingId==0)bookingId=p!.BookingId;
                     if(id.HasValue)Check(bookingId==p!.BookingId,"Existing payments cannot be moved to another booking.");
                     var b=db.Bookings.Find(bookingId);Check(b!=null,"Booking not found.");
@@ -674,9 +676,11 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     Check(b!.Status!="Cancelled","Cannot create payment for cancelled booking.");
                     Check(!db.Payments.Any(x=>x.BookingId==bookingId&&x.Id!=p!.Id&&x.Status!="Void"),"This booking already has a payment record.");
                     var method=Get(f,"Method");Check(new[]{"Cash","Bank Transfer","DuitNow (record only)"}.Contains(method),"Select a supported demo payment method.");
+                    if(id.HasValue)Check(p!.Method!="Cash" || method=="Cash","A submitted cash payment cannot be converted to another method.");
                     p!.BookingId=bookingId;p.Amount=b.TotalFare;p.Method=method;p.Reference=Get(f,"Reference");
                     if(!id.HasValue)db.Payments.Add(p);
-                    if(id.HasValue){var s=Get(f,"Status");Check(new[]{"Pending","Paid","Void"}.Contains(s),"Invalid payment status.");p.Status=s;}
+                    if(id.HasValue){var s=Get(f,"Status");Check(new[]{"Pending","Paid","Void"}.Contains(s),"Invalid payment status.");
+                        Check(s!="Paid" || method!="Cash","Cash must be confirmed by the assigned driver.");p.Status=s;}
                     break;
                 }
                 case "reviews":
@@ -803,14 +807,10 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         if(!CanAccess("payments",paymentId,uid,role,true))return(false,"Not permitted to manage this payment.");
         var booking=await db.Bookings.FindAsync(payment.BookingId);
         if(booking==null||booking.Status=="Cancelled")return(false,"Cannot mark payment for a cancelled booking.");
-        if(payment.Method=="UniHop QR")
-        {
-            if(booking.Status is not ("Boarded" or "Completed") || payment.Amount!=booking.TotalFare ||
-               payment.Amount<=0 || string.IsNullOrWhiteSpace(payment.Reference))
-                return(false,"Platform QR payment must match the fare and have a submitted receipt.");
-            if(await db.Payments.AnyAsync(p=>p.BookingId==booking.Id && p.Id!=payment.Id && p.Status=="Paid"))
-                return(false,"A paid record already exists for this booking.");
-        }
+        if(payment.Method is "UniHop QR" or "Cash")
+            return(false,"The assigned driver must confirm this payment.");
+        if(await db.Payments.AnyAsync(p=>p.BookingId==booking.Id && p.Id!=payment.Id && p.Status=="Paid"))
+            return(false,"A paid record already exists for this booking.");
         payment.Status="Paid";
         await db.SaveChangesAsync();
         await AwardFarePointsIfEligible(booking);
@@ -819,39 +819,44 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         return(true,"Payment manually marked as paid. No funds have been transferred by UniHop.");
     }
 
-    // Direct handover of cash to the assigned driver, verified by the recipient.
-    public async Task<(bool ok,string message)> DriverConfirmCash(int paymentId,int uid,string role)
-    {
-        if(role!="Driver")return(false,"Only the assigned driver may confirm receiving cash.");
-        var p=await db.Payments.FindAsync(paymentId);
-        if(p==null || p.Status!="Pending" || p.Method!="Cash")
-            return(false,"Only pending cash payments can be confirmed this way.");
-        var booking=await db.Bookings.FindAsync(p.BookingId);
-        if(booking==null||booking.Status is not ("Boarded" or "Completed"))return(false,"The passenger must have boarded first.");
-        var ride=await db.RideOffers.FindAsync(booking.RideOfferId);
-        if(ride==null||ride.DriverId!=uid)return(false,"You are not the assigned driver.");
-        if(p.Amount!=booking.TotalFare)return(false,"Payment amount does not match the booking fare.");
-        p.Status="Paid";
-        await AwardFarePointsIfEligible(booking);
-        await db.SaveChangesAsync();
-        return(true,"Cash received and recorded by the driver. This is a cash receipt record, not a bank transaction.");
-    }
+    // Cash is physically received by the driver. Platform QR is a driver-confirmed
+    // receipt for the internal demo ledger, not a bank-verified settlement.
+    public Task<(bool ok,string message)> DriverConfirmCash(int paymentId,int uid,string role)
+        => ConfirmDriverPayment(paymentId,uid,role,true);
 
-    // Driver confirms actual bank/QR receipt, not merely screenshot upload.
-    public async Task<(bool ok,string message)> DriverConfirmTransfer(int paymentId,int uid,string role)
+    public Task<(bool ok,string message)> DriverConfirmTransfer(int paymentId,int uid,string role)
+        => ConfirmDriverPayment(paymentId,uid,role,false);
+
+    private async Task<(bool ok,string message)> ConfirmDriverPayment(int paymentId,int uid,string role,bool cash)
     {
-        if(role!="Driver")return(false,"Only the assigned driver can confirm a transfer.");
-        var p=await db.Payments.FindAsync(paymentId);
-        if(p==null || p.Status!="Pending" || p.Method is not ("Bank Transfer" or "DuitNow QR"))return(false,"No pending transfer found.");
-        var booking=await db.Bookings.FindAsync(p.BookingId);
-        if(booking==null||booking.Status is not ("Boarded" or "Completed"))return(false,"Booking is not eligible.");
+        if(role!="Driver")return(false,"Only the assigned driver can confirm this payment.");
+        await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        if(db.Database.IsSqlServer())
+            await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Payments WITH (UPDLOCK) WHERE Id = {paymentId}");
+        var payment=await db.Payments.FindAsync(paymentId);
+        if(payment==null || payment.Status!="Pending")return(false,"Only pending payments can be confirmed.");
+        if(cash ? payment.Method!="Cash" : payment.Method is not ("Bank Transfer" or "DuitNow QR" or "UniHop QR"))
+            return(false,"This payment method cannot be confirmed using this action.");
+        var booking=await db.Bookings.FindAsync(payment.BookingId);
+        if(booking==null || booking.Status is not ("Boarded" or "Completed"))return(false,"The passenger must have boarded first.");
         var ride=await db.RideOffers.FindAsync(booking.RideOfferId);
         if(ride?.DriverId!=uid)return(false,"This booking does not belong to you.");
-        if(string.IsNullOrEmpty(p.Reference)||p.Amount!=booking.TotalFare)return(false,"Receipt image or fare does not match.");
-        p.Status="Paid";
+        if(payment.Amount<=0 || payment.Amount!=booking.TotalFare)return(false,"Payment amount does not match the booking fare.");
+        if(!cash && string.IsNullOrWhiteSpace(payment.Reference))return(false,"A payment receipt is required.");
+        if(await db.Payments.AnyAsync(p=>p.BookingId==booking.Id && p.Id!=payment.Id && p.Status=="Paid"))
+            return(false,"A paid record already exists for this booking.");
+        payment.Status="Paid";
+        await db.SaveChangesAsync();
         await AwardFarePointsIfEligible(booking);
         await db.SaveChangesAsync();
-        return(true,"Transfer marked Paid after driver confirmed actual funds received. This is not bank-verified settlement.");
+        await transaction.CommitAsync();
+        if(payment.Method=="UniHop QR")
+        {
+            // WalletWithdrawalService derives the wallet balance and bank-payment ledger
+            // from paid platform QR records. No second credit row is necessary.
+            return(true,$"QR payment confirmed. Commission {Money(CommissionCalculator.Commission(payment.Amount))}; driver wallet credited {Money(CommissionCalculator.DriverShare(payment.Amount))} in the internal ledger.");
+        }
+        return(true,cash?"Cash received and recorded by the driver.":"Transfer confirmed by the assigned driver. No bank transfer was initiated.");
     }
 
     // Driver-only booking lifecycle.  Requested -> Confirmed -> Boarded -> Completed.
