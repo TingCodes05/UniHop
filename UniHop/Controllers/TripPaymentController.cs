@@ -11,7 +11,7 @@ namespace UniHop.Controllers;
 
 [Authorize]
 [Route("TripPayment")]
-public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files) : Controller
+public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files, RideAlertDelivery delivery) : Controller
 {
     private int UserId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var id) ? id : 0;
 
@@ -90,6 +90,7 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         });
         await db.SaveChangesAsync();
         await tx.CommitAsync();
+        await SmartRideAlerts.Booking(db,delivery,bookingId,"PaymentPending",User.Identity?.Name??"Passenger","Payment submitted. Review and confirm the passenger payment.","driver");
         TempData["Toast"] = method == "Cash" ? "Cash selected. Your driver will confirm receipt."
             : "QR receipt submitted. Your assigned driver will review and confirm the payment.";
         return RedirectToAction("Index", "Modules", new { module = "payments" });

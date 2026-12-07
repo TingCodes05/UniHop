@@ -1,11 +1,11 @@
 @using System.Security.Claims
 <link rel="stylesheet" href="~/css/ride-alerts.css" asp-append-version="true" />
-<div id="ride-alerts" data-user="@User.FindFirstValue(ClaimTypes.NameIdentifier)" data-feed="@Url.Action("Inbox","RideAlerts")"
+<div id="ride-alerts" data-user="@User.FindFirstValue(ClaimTypes.NameIdentifier)" data-role="@User.FindFirstValue(ClaimTypes.Role)" data-feed="@Url.Action("Inbox","RideAlerts")"
      data-chat="@Url.Content("~/ride-chat/")" data-requests="@Url.Action("Index","RideRequests")" data-hub="@Url.Content("~/hubs/ride-voice")">
     <div id="ra-token" hidden>@Html.AntiForgeryToken()</div>
     <aside id="ra-inbox" class="ra-card" hidden aria-label="Ride notifications">
-        <header><h2>Ride alerts</h2><button type="button" id="ra-close-inbox" aria-label="Close alerts">Close</button></header>
-        <div id="ra-items"></div>
+        <header><h2>Notification Centre</h2><button type="button" id="ra-close-inbox" aria-label="Close alerts">Close</button></header>
+        <div class="ra-actions"><button type="button" id="ra-history">Show history</button><button type="button" id="ra-sound">Enable / test sound</button></div><p id="ra-message-count" role="status"></p><div id="ra-items"></div>
         <button id="ra-permission" type="button" hidden>Enable background alerts</button>
         <p id="ra-inbox-status" role="status"></p>
     </aside>
@@ -30,5 +30,6 @@
     </section>
 </div>
 <script defer src="~/lib/signalr/signalr.min.js" asp-append-version="true"></script>
+<script defer src="~/js/smart-ride.js" asp-append-version="true"></script>
 <script defer src="~/js/ride-voice.js" asp-append-version="true"></script>
 <script defer src="~/js/ride-alerts.js" asp-append-version="true"></script>

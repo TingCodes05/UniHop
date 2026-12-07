@@ -8,6 +8,7 @@
 <div class="section-head"><div><div class="eyebrow blue">ADMIN · DRIVER VERIFICATION</div><h1>Review Driver Application</h1><p>Review student identity, licence validity and vehicle evidence before approving a driver.</p></div><a class="btn subtle" href="/Account/DriverApprovals">Back to approvals</a></div>
 <section class="panel approval-panel">
   <div class="panel-head"><div><h3>Student identity</h3><p>Use personal data only for verification.</p></div></div>
+  @if(driver!=null){<img class="smart-avatar large" src="/SmartRide/Photo/@driver.Id" alt="Driver profile picture"/>}
   <div class="driver-review-grid"><div><b>Name</b><span>@driver?.FullName</span></div><div><b>Student ID</b><span>@driver?.StudentId</span></div><div><b>Email</b><span>@driver?.Email</span></div><div><b>Phone</b><span>@driver?.Phone</span></div><div><b>Account status</b><span>@driver?.Status</span></div><div><b>University ID</b>@if(hasId){<a href="/Account/StudentIdPicture?userId=@driver?.Id" target="_blank" rel="noopener">View uploaded card</a>}else{<span>Missing</span>}</div></div>
 </section>
 <section class="panel approval-panel">

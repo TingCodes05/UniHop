@@ -21,16 +21,15 @@ public sealed class RideAlertsController(UniHopDb db, RideAlertDelivery delivery
         var id = Uid;
         var driver = User.IsInRole("Driver");
         var now = DateTime.Now;
-        var unread = from a in db.RideAlerts.AsNoTracking()
-                     join r in db.PassengerRideRequests on a.RideRequestId equals r.Id
-                     where a.RecipientId == id && a.ReadUtc == null &&
-                         (a.Kind == "Request" ? driver && r.Status == "Open" && r.Departure > now :
-                          r.Status == "Accepted" && (driver ? r.AcceptedDriverId == id : r.PassengerId == id))
-                     select new { a.Id, a.RideRequestId, a.Kind, a.SenderName, Detail = a.Kind == "Request" ? r.Origin + " → " + r.Destination : a.Detail };
-        var count = await unread.CountAsync();
-        var items = await unread.OrderByDescending(a => a.Id).Take(40)
-            .ToListAsync();
-        return Json(new { count, items, incoming = RideVoiceHub.RingingFor(id) });
+        SmartRideAlerts.Touch(id);
+        var own=db.RideAlerts.AsNoTracking().Where(a=>a.RecipientId==id);
+        var unread=own.Where(a=>a.ReadUtc==null && (a.RideRequestId<=0 || db.PassengerRideRequests.Any(r=>r.Id==a.RideRequestId &&
+             (a.Kind=="Request" ? driver && r.Status=="Open" && r.Departure>now : r.Status=="Accepted" && (driver?r.AcceptedDriverId==id:r.PassengerId==id)))));
+        var count=await unread.CountAsync();
+        var messageCount=await unread.CountAsync(a=>(a.Kind=="Message" || a.Kind=="LostFoundMessage"));
+        var items=await unread.OrderByDescending(a=>a.Id).Take(40).Select(a=>new {a.Id,a.RideRequestId,a.Kind,a.SenderName,a.Detail,a.CreatedUtc,a.ReadUtc}).ToListAsync();
+        var history=await own.OrderByDescending(a=>a.Id).Take(100).Select(a=>new {a.Id,a.RideRequestId,a.Kind,a.SenderName,a.Detail,a.CreatedUtc,a.ReadUtc}).ToListAsync();
+        return Json(new {count,messageCount,items,history,incoming=RideVoiceHub.RingingFor(id)});
     }
 
     [HttpPost("read-chat/{ride:int}")]

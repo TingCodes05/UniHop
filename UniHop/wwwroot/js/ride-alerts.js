@@ -13,6 +13,8 @@
     const reads = new Map();
     const hub = window.signalR ? new signalR.HubConnectionBuilder()
         .withUrl(root.dataset.hub).withAutomaticReconnect().build() : null;
+    let history = [], showHistory=false;
+    el('ra-history').onclick=()=>{showHistory=!showHistory;el('ra-history').textContent=showHistory?'Show unread':'Show history';listKey='';render(Number(badge.textContent)||0,items);};
     let items = [], chatId = 0, lastFocus, start, updating = false, rerun = false, signedOut = false, activePage = true;
     let lastPoll = 0, lastAttempt = 0, listKey = '';
 
@@ -101,8 +103,16 @@
     window.openUniHopChat = openChat;
     window.UniHopRide = {openChat, chatThrough, chatSeen, startCall: (id,name) => voice.dial(Number(id),name)};
     const opensRequest = a => a.kind === 'Request' || a.kind === 'Accepted';
-    const labels = {Request:'New ride request', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call'};
+    const labels = {Request:'New ride request', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
     function action(a) {
+        if(a.rideRequestId<=0){
+            post('read/'+a.id).catch(()=>{});
+            if(a.kind==='LostFoundMessage')location.assign('/lost-found-chat/'+(-a.rideRequestId));
+            else if(a.kind==='PaymentPending')location.assign('/m/payments');
+            else if(['TripCompleted','PaymentPaid','Withdrawal','Safety'].includes(a.kind))window.UniHopSmart?.show(a);
+            else location.assign('/m/bookings/view/'+(-a.rideRequestId));
+            return;
+        }
         if (opensRequest(a)) {
             const url = new URL(root.dataset.requests, location.href);
             url.searchParams.set('requestId', String(a.rideRequestId));
@@ -123,10 +133,11 @@
         title.textContent = (labels[a.kind] || 'Ride update') + ' · ' + a.senderName;
         detail.textContent = a.detail || 'Ride request #' + a.rideRequestId;
         actions.className = 'ra-actions';
-        actions.append(button(opensRequest(a) ? 'View request' : 'Open chat', () => action(a)));
+        actions.append(button(a.rideRequestId<=0?'View details':opensRequest(a)?'View request':'Open chat',()=>action(a)));
+        if(!toast && a.createdUtc)detail.append(document.createElement('br'),document.createTextNode(new Date(a.createdUtc.endsWith('Z')?a.createdUtc:a.createdUtc+'Z').toLocaleString()));
         if (toast) {
             actions.append(button('Dismiss', () => box.remove()));
-        } else {
+        } else if(!a.readUtc) {
             const mark = button('Mark read', async () => {
                 mark.disabled = true;
                 try { await post('read/' + a.id); refresh(); }
@@ -137,13 +148,14 @@
         box.append(title,detail,actions); return box;
     }
     function render(count, next) {
-        const changed = JSON.stringify(next);
+        const shown=showHistory?history:next;
+        const changed = JSON.stringify(shown);
         badge.textContent = String(count); badge.hidden = count === 0;
         toggle.setAttribute('aria-label', count ? 'Ride alerts, ' + count + ' unread' : 'Ride alerts');
         if (listKey !== changed) {
             listKey = changed;
-            list.replaceChildren(...next.map(a => card(a,false)));
-            if (!next.length) list.textContent = 'You’re all caught up.';
+            list.replaceChildren(...shown.map(a => card(a,false)));
+            if (!shown.length) list.textContent = 'You’re all caught up.';
         }
         const ids = new Set(next.map(a => String(a.id)));
         for (const box of [...toasts.children]) if (!ids.has(box.dataset.alert)) box.remove();
@@ -152,6 +164,8 @@
         if (unseen.length) {
             seen = new Set([...seen].slice(-400));
             try { sessionStorage.setItem(key, JSON.stringify([...seen])); } catch { }
+            window.UniHopSmart?.play(unseen.some(a=>a.kind==='Safety')?'Safety':unseen[0].kind);
+            for(const a of unseen.filter(a=>['TripCompleted','PaymentPaid','Withdrawal','Safety'].includes(a.kind)).reverse())window.UniHopSmart?.show(a);
             const popup = unseen.filter(a => opensRequest(a) || visibleChat() !== a.rideRequestId).slice(0,3);
             for (const a of popup.reverse()) {
                 const box = card(a,true);
@@ -179,7 +193,7 @@
             }
             if (!r.ok) throw Error();
             const result = await r.json();
-            items = result.items; render(result.count,items); voice.snapshot(result.incoming,before);
+            items = result.items; history=result.history||[]; el('ra-message-count').textContent=(result.messageCount||0)+' unread messages'; render(result.count,items); voice.snapshot(result.incoming,before);
             if (status.dataset.network) { status.textContent = ''; delete status.dataset.network; }
         } catch { status.dataset.network = 'offline'; status.textContent = 'Reconnecting to ride alerts…'; }
         finally { updating = false; if (rerun) { rerun = false; refresh(); } }

@@ -15,7 +15,7 @@ window.createUniHopVoice = function (hub, connect, refresh, background) {
     }
     document.addEventListener('pointerdown',unlockSound,{once:true});
     function chime(){
-        if (!sound || sound.state!=='running') return;
+        if (window.UniHopSmart?.enabled()===false || !sound || sound.state!=='running') return;
         const tone=sound.createOscillator(), volume=sound.createGain();
         tone.frequency.value=635;volume.gain.setValueAtTime(.035,sound.currentTime);
         volume.gain.exponentialRampToValueAtTime(.001,sound.currentTime+.28);

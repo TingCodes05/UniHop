@@ -42,7 +42,7 @@ document.querySelectorAll('input[name="role"]').forEach(function(option){
   setDriverFields();
   driverUploads.forEach(field=>field.addEventListener('change',()=>{
     const f=field.files?.[0];
-    field.setCustomValidity(f && (f.size>5*1024*1024 || !/\.(jpe?g|png|webp|pdf)$/i.test(f.name) || (field.id==='vehiclePhoto'&&/\.pdf$/i.test(f.name)))
+    field.setCustomValidity(f && (f.size>5*1024*1024 || !/\.(jpe?g|png|webp|pdf)$/i.test(f.name) || (['vehiclePhoto','profilePicture'].includes(field.id)&&/\.pdf$/i.test(f.name)))
        ? 'Upload a valid image or PDF (where allowed), 5 MB maximum.' : '');
   }));
   ['licenceExpiry','insuranceExpiry','roadTaxExpiry'].forEach(id=>{

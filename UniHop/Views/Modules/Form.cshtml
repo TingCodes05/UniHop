@@ -7,6 +7,9 @@
 }
 <div class="section-head"><div><div class="eyebrow blue">@(isPassengerBooking?"UNIHOP · CAMPUS RIDE":Model.Slug.ToUpperInvariant()+" · "+(Model.Readonly?"RECORD DETAILS":Model.Id.HasValue?"EDIT RECORD":"CREATE RECORD"))</div><h1>@Model.Title</h1><p>@(isPassengerBooking?(Model.Readonly?"Review your trip and vehicle details.":"Confirm your seat at the pickup point specified by the driver."):(Model.Readonly?"Details of this saved record.":"Complete the details below. Required fields are marked *."))</p></div><a class="btn subtle" href="@(isPassengerBooking&&!Model.Id.HasValue?"/Home/Explore":"/m/"+Model.Slug)">← @(isPassengerBooking&&!Model.Id.HasValue?"Find a Ride":"Back to list")</a></div>
 @if(isPassengerBooking && !Model.Id.HasValue){<div class="booking-progress"><span>1 · Find a Ride</span><span class="current">2 · Review details</span><span>3 · My Bookings</span></div>}
+@if(Model.Slug=="bookings" && Model.Id.HasValue && (User.IsInRole("Passenger") || User.IsInRole("Driver"))){<section class="panel smart-trip" data-smart-booking="@Model.Id.Value"></section>}
+@if(Model.Slug=="reviews" && (User.IsInRole("Passenger") || User.IsInRole("Driver"))){<div id="smart-review-trip" class="smart-trip" hidden></div>}
+@if(Model.Slug=="users" && Model.Id.HasValue && User.IsInRole("Admin")){<img class="smart-avatar large" src="/SmartRide/Photo/@Model.Id.Value" alt="Account profile picture"/>}
 @if(isPassengerBooking && Model.BookingRide is { } br)
 {
  <section class="booking-trip-summary" aria-label="Selected trip and safety details">

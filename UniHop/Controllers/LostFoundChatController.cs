@@ -1,4 +1,4 @@
-﻿
+
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -13,7 +13,7 @@ namespace UniHop.Controllers;
 [Route("lost-found-chat")]
 public sealed class LostFoundChatController(
     UniHopDb db,
-    LostFoundImageStore imageStore) : Controller
+    LostFoundImageStore imageStore, RideAlertDelivery delivery) : Controller
 {
     private int Uid =>
         int.TryParse(
@@ -176,8 +176,8 @@ public sealed class LostFoundChatController(
         int id,
         [FromForm] string message)
     {
-        if (await AuthorizedRecovery(id) == null)
-            return Forbid();
+        var recovery=await AuthorizedRecovery(id);
+        if (recovery == null) return Forbid();
 
         message = (message ?? "").Trim();
 
@@ -223,6 +223,9 @@ public sealed class LostFoundChatController(
             await connection.CloseAsync();
         }
 
+        var recipient=Uid==recovery.FinderId?recovery.OwnerId:recovery.FinderId;
+        db.RideAlerts.Add(RideAlertDelivery.New(recipient,-id,"LostFoundMessage",User.Identity?.Name??"UniHop user",message));
+        await db.SaveChangesAsync();await delivery.Changed(new[]{recipient});
         return Ok(new { success = true });
     }
 

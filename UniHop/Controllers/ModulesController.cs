@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 namespace UniHop.Controllers;
 [Authorize]
 [Route("m/{module}")]
-public class ModulesController(ModuleService service, UniHopDb db):Controller
+public class ModulesController(ModuleService service, UniHopDb db, RideAlertDelivery delivery):Controller
 {
     private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var n)?n:0;
     private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
@@ -127,6 +127,7 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
         if(module!="payments")return NotFound();
         if(Role!="Admin")return Denied();
         var result=await service.MarkPaymentPaid(id,Uid,Role);
+        if(result.ok)await SmartRideAlerts.Payment(db,delivery,id,User.Identity?.Name??"UniHop");
         TempData[result.ok?"Toast":"Error"]=result.message;
         return Redirect("/m/payments");
     }
@@ -143,6 +144,7 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     {
         if(module!="bookings")return NotFound();
         var result=await service.DriverBookingAction(id,Uid,Role,action);
+        if(result.ok)await SmartRideAlerts.Booking(db,delivery,id,action=="board"?"Boarded":action=="accept"?"BookingAccepted":"BookingRejected",User.Identity?.Name??"Driver",result.message,"passenger");
         if (Role == "Driver" && (action == "accept" || action == "board"))
         {
             var expected = action == "accept" ? "Confirmed" : "Boarded";
@@ -161,6 +163,7 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     {
         if(module!="bookings")return NotFound();
         var result=await service.DriverCompleteDropoff(id,Uid,Role);
+        if(result.ok)await SmartRideAlerts.Booking(db,delivery,id,"TripCompleted",User.Identity?.Name??"Driver","The trip has been completed. View your trip summary.","both");
         TempData[result.ok?"Toast":"Error"]=result.message;
         return Redirect("/m/bookings");
     }
@@ -170,6 +173,7 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     {
         if(module!="payments")return NotFound();
         var result=await service.DriverConfirmTransfer(id,Uid,Role);
+        if(result.ok)await SmartRideAlerts.Payment(db,delivery,id,User.Identity?.Name??"UniHop");
         TempData[result.ok?"Toast":"Error"]=result.message;
         return Redirect("/m/payments");
     }
@@ -179,6 +183,7 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     {
         if(module!="payments")return NotFound();
         var result=await service.DriverConfirmCash(id,Uid,Role);
+        if(result.ok)await SmartRideAlerts.Payment(db,delivery,id,User.Identity?.Name??"UniHop");
         TempData[result.ok?"Toast":"Error"]=result.message;
         return Redirect("/m/payments");
     }
@@ -186,7 +191,9 @@ public class ModulesController(ModuleService service, UniHopDb db):Controller
     public async Task<IActionResult> Complete(string module,int id)
     {
         if(module!="rides")return NotFound();
+        var boarded=await db.Bookings.AsNoTracking().Where(b=>b.RideOfferId==id && b.Status=="Boarded").Select(b=>b.Id).ToListAsync();
         var result=await service.CompleteRide(id,Uid,Role);
+        if(result.ok)foreach(var booking in boarded)await SmartRideAlerts.Booking(db,delivery,booking,"TripCompleted",User.Identity?.Name??"UniHop","The trip has been completed. View your trip summary.","both");
         TempData[result.ok?"Toast":"Error"]=result.message;
         return Redirect("/m/rides");
     }

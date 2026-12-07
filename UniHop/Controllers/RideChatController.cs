@@ -63,6 +63,7 @@ public sealed class RideChatController(UniHopDb db, RideAlertDelivery delivery) 
         ViewBag.OtherParty = await db.Users.AsNoTracking().Where(u => u.Id == peerId)
             .Select(u => u.FullName).FirstOrDefaultAsync() ?? (Role == "Driver" ? "Passenger" : "Driver");
         ViewBag.MyId = Uid;
+        ViewBag.PeerId=peerId;
         ViewBag.Embedded = embedded;
         return View();
     }

@@ -8,7 +8,7 @@ using UniHop.Models;
 
 namespace UniHop.Controllers;
 [Authorize(Roles="Driver")]
-public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db, WalletWithdrawalService withdrawals):Controller
+public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db, WalletWithdrawalService withdrawals,RideAlertDelivery delivery):Controller
 {
     private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:0;
     [HttpGet] public async Task<IActionResult> Index(string? method)
@@ -67,6 +67,10 @@ public sealed class DriverPayoutController(PrivatePaymentFiles files,UniHopDb db
         if (!db.Database.IsSqlite() && !db.Database.IsSqlServer()) return BadRequest("Unsupported withdrawal database.");
         if (!ModelState.IsValid) { TempData["Error"] = "Enter a valid amount."; return RedirectToAction(nameof(Index)); }
         var (ok, message) = await withdrawals.WithdrawDemoAsync(Uid, amount, files.GetDriver(Uid), requestToken);
+        if(ok && !message.Contains("already recorded",StringComparison.OrdinalIgnoreCase)) {
+            db.RideAlerts.Add(RideAlertDelivery.New(Uid,0,"Withdrawal","UniHop",$"RM {amount:0.00} withdrawal recorded. No bank transfer has occurred."));
+            await db.SaveChangesAsync();await delivery.Changed(new[]{Uid});
+        }
         TempData[ok ? "Toast" : "Error"] = message;
         return RedirectToAction(nameof(Index));
     }

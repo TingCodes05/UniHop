@@ -4,10 +4,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.AspNetCore.Mvc;
 using UniHop.Data;
 using UniHop.Models;
+using UniHop.Services;
 
 namespace UniHop.Controllers;
 [Authorize]
-public class FeaturesController(UniHopDb db):Controller
+public class FeaturesController(UniHopDb db, RideAlertDelivery delivery):Controller
 {
     private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var x)?x:0;
     private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
@@ -55,7 +56,8 @@ public class FeaturesController(UniHopDb db):Controller
         var booking=db.Bookings.FirstOrDefault(x=>x.Id==bookingId&&x.PassengerId==Uid&&x.Status!="Cancelled");
         if(booking==null){TempData["Error"]="Choose one of your current bookings.";return RedirectToAction(nameof(Safety));}
         db.SosRecords.Add(new SosDemoRecord{ReporterId=Uid,BookingId=booking.Id});await db.SaveChangesAsync();
-        TempData["Toast"]="DEMO SOS record saved. No emergency service or real contact has been notified.";
+        await SmartRideAlerts.Booking(db,delivery,booking.Id,"Safety",User.Identity?.Name??"Passenger","Passenger submitted an in-app SOS record. No emergency services have been contacted.","driver");
+        TempData["Toast"]="SOS record saved. Assigned driver notified in UniHop; no emergency services or external contacts contacted.";
         return RedirectToAction(nameof(Safety));
     }
     [HttpPost][ValidateAntiForgeryToken]

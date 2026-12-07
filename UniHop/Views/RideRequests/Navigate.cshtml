@@ -1,51 +1,59 @@
 @model UniHop.Models.TripNavigationVm
 @{
-    var pickupStage = Model.Stage == "pickup";
-    var guiding = Model.Stage is "pickup" or "destination";
-    var target = pickupStage ? "pickup" : "destination";
-    var heading = guiding ? (pickupStage ? "Navigate to pickup" : "Navigate to destination") : "Trip route";
-    ViewData["Title"] = heading;
+    var pickup = Model.Stage == "pickup";
+    var driving = Model.IsDriver && Model.Stage != "overview";
+    var target = pickup ? "pickup" : "drop-off";
+    ViewData["Title"] = driving ? (pickup ? "Pick up your passenger" : "Drive to drop-off") : "Trip details";
 }
-<link rel="stylesheet" href="~/css/trip-navigation.css" asp-append-version="true" />
-<section id="trip-navigation" class="panel form-panel trip-nav" data-auto-launch="@(Model.AutoLaunch ? "true" : "false")" data-booking="@Model.BookingId" data-stage="@Model.Stage">
+<section id="waze-trip" class="panel form-panel" style="max-width:800px;margin:1.5rem auto" data-launch="@(Model.AutoLaunch ? "yes" : "no")">
     <div class="section-head">
-        <div><p class="muted">Booking B-@Model.BookingId · @Model.Status</p><h1>@heading</h1></div>
-        <a class="btn subtle" href="~/m/bookings">Back to Bookings</a>
+        <div><p class="muted">Booking B-@Model.BookingId · @Model.Status</p><h1>@ViewData["Title"]</h1></div>
+        <a class="btn subtle" asp-controller="Modules" asp-action="Index" asp-route-module="bookings">Back to Bookings</a>
     </div>
-    <dl class="nav-addresses">
-        <div><dt>Pickup</dt><dd>@Model.Pickup</dd></div>
-        <div><dt>Destination</dt><dd>@Model.Destination</dd></div>
+    <div class="smart-trip" data-smart-booking="@Model.BookingId"></div>
+    <dl style="display:grid;gap:.8rem;margin:1rem 0">
+        <div><dt><strong>Pickup</strong></dt><dd style="margin:0"><partial name="_RidePlace" model="Model.Pickup" /></dd></div>
+        <div><dt><strong>Drop-off</strong></dt><dd style="margin:0"><partial name="_RidePlace" model="Model.Destination" /></dd></div>
     </dl>
-    <a id="waze-link" class="btn primary" href="@Model.WazeUrl" target="_blank" rel="noopener noreferrer">
-        @(guiding ? (Model.HasWazePin ? $"Navigate to {target} in Waze" : $"Find {target} in Waze") : "View destination in Waze")
-    </a>
-    <p class="muted" role="status">@(guiding ? "Waze uses your current location as the starting point. If Waze does not open automatically, use the button above." : "Pickup and destination for this booking are shown above.")</p>
-    @if (pickupStage)
+    @if (Model.RideRequestId is int chatRequest)
     {
-        <form method="post" asp-controller="Modules" asp-action="BoardBooking" asp-route-module="bookings" asp-route-id="@Model.BookingId">
-            <button class="btn primary" type="submit">Passenger picked up · Navigate to destination</button>
-        </form>
+        <button class="btn subtle" type="button" onclick="openUniHopChat(@chatRequest)">Message or call @(Model.IsDriver ? "passenger" : "driver")</button>
     }
-    @if (Model.Stage == "destination")
+    @if (driving)
     {
-        <form method="post" asp-controller="Modules" asp-action="CompleteDropoff" asp-route-module="bookings" asp-route-id="@Model.BookingId"
-              onsubmit="return confirm('Has the passenger been dropped off at the destination?')">
-            <button class="btn subtle" type="submit">Confirm passenger drop-off</button>
-        </form>
+        <a id="waze-link" class="btn primary" href="@Model.WazeUrl" rel="external">
+            @(Model.HasWazePin ? $"Open Waze to {target}" : $"Find {target} in Waze")
+        </a>
+        <p class="muted">@(Model.HasWazePin ? "Waze starts from your current location." : "This older booking only has an address. Select the matching place in Waze to start driving.")</p>
+        @if (pickup)
+        {
+            <form method="post" action="/SmartRide/Arrived/@Model.BookingId">@Html.AntiForgeryToken()<button class="btn subtle" type="submit">I have arrived</button></form>
+            <form method="post" asp-controller="Modules" asp-action="BoardBooking" asp-route-module="bookings" asp-route-id="@Model.BookingId">
+                <button class="btn primary" type="submit">Passenger picked up · Waze to drop-off</button>
+            </form>
+        }
+        else
+        {
+            <form method="post" asp-controller="Modules" asp-action="CompleteDropoff" asp-route-module="bookings" asp-route-id="@Model.BookingId" onsubmit="return confirm('Has the passenger been dropped off?')">
+                <button class="btn subtle" type="submit">Confirm passenger drop-off</button>
+            </form>
+        }
+    }
+    else if (Model.WazeUrl.Length > 0)
+    {
+        <a class="btn subtle" href="@Model.WazeUrl" target="_blank" rel="noopener noreferrer">View drop-off in Waze</a>
     }
 </section>
-@section Scripts {
-    <script>
-        (() => {
-            const root = document.getElementById('trip-navigation');
-            const link = document.getElementById('waze-link');
-            if (!root || !link || root.dataset.autoLaunch !== 'true') return;
-            const key = 'unihop-waze:' + root.dataset.booking + ':' + root.dataset.stage;
-            try {
-                if (sessionStorage.getItem(key)) return;
-                sessionStorage.setItem(key, '1');
-            } catch { }
-            window.open(link.href, '_blank', 'noopener,noreferrer');
-        })();
-    </script>
-}
+<script>
+(() => {
+    const trip = document.getElementById('waze-trip');
+    const link = document.getElementById('waze-link');
+    const here = new URL(window.location.href);
+    if (trip.dataset.launch === 'yes' && link && here.searchParams.has('launch')) {
+        here.searchParams.delete('launch');
+        history.replaceState(history.state, '', here.pathname + here.search + here.hash);
+        window.location.assign(link.href);
+    }
+    window.addEventListener('pageshow', e => { if (e.persisted) window.location.reload(); });
+})();
+</script>

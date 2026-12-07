@@ -61,7 +61,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         string role,string? studentId,string? phone,string? referralCode,IFormFile? studentIdPicture,
         string? vehicleMake,string? vehicleModel,string? plateNumber,string? vehicleColour,int passengerCapacity,
         DateTime? insuranceExpiry,DateTime? roadTaxExpiry,string? licenceNumber,DateTime? licenceExpiry,
-        IFormFile? vehiclePhoto,IFormFile? drivingLicencePhoto,IFormFile? insuranceDocument,IFormFile? roadTaxDocument)
+        IFormFile? vehiclePhoto,IFormFile? drivingLicencePhoto,IFormFile? insuranceDocument,IFormFile? roadTaxDocument,IFormFile? profilePicture)
     {
         email=(email??"").Trim().ToLowerInvariant();fullName=(fullName??"").Trim();
         role=(role??"").Trim();password=password??"";confirmPassword=confirmPassword??"";
@@ -141,6 +141,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
                 RememberInput("This vehicle registration plate is already registered.");return View();
             }
             foreach(var item in new (string Kind,IFormFile? Upload,bool PhotoOnly)[] {
+                ("ProfilePicture",profilePicture,true),
                 ("CarPhoto",vehiclePhoto,true),
                 ("DrivingLicence",drivingLicencePhoto,false),
                 ("Insurance",insuranceDocument,false),
@@ -220,7 +221,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             return View();
         }
         TempData["Toast"]=role=="Driver"
-            ? "Driver application received with vehicle details and four document uploads. Admin must verify your details before approval."
+            ? "Driver application received with vehicle details and profile picture and verification documents. Admin must verify your details before approval."
             : "Passenger account created. Your student ID picture is available for administrator review; you may sign in now.";
         if(role=="Driver")
         {
@@ -286,7 +287,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             TempData["Error"]="Only pending driver applications can be approved.";
         else if(!db.DriverApplications.Any(a=>a.DriverId==userId) ||
                 !db.StudentIdDocuments.Any(x=>x.UserId==userId) ||
-                db.DriverDocuments.Count(x=>x.DriverId==userId)!=4)
+                db.DriverDocuments.Count(x=>x.DriverId==userId && (x.Kind=="CarPhoto" || x.Kind=="DrivingLicence" || x.Kind=="Insurance" || x.Kind=="RoadTax"))!=4)
         {
             TempData["Error"]="Cannot approve: driver must submit a student ID, car photo, driving licence, insurance, road tax and vehicle information.";
         }
@@ -497,6 +498,26 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             new ClaimsPrincipal(new ClaimsIdentity(claims,CookieAuthenticationDefaults.AuthenticationScheme)));
         TempData["Toast"]="Profile saved successfully.";
         return RedirectToAction(nameof(Profile));
+    }
+    [Authorize(Roles="Driver")] [HttpPost] [ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveProfilePicture(IFormFile? profilePicture)
+    {
+        int id=int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
+        var image=await driverStore.ValidateAsync(profilePicture,true);
+        if(image.Error!=null || image.Bytes==null || image.Extension==null || image.Mime==null)
+        {TempData["Error"]="Profile picture: "+image.Error;return RedirectToAction(nameof(Profile));}
+        string? key=null; string? oldKey=null;
+        try {
+            key=await driverStore.SaveAsync(image.Bytes,image.Extension);
+            var doc=await db.DriverDocuments.SingleOrDefaultAsync(d=>d.DriverId==id && d.Kind=="ProfilePicture");
+            if(doc==null)db.DriverDocuments.Add(new DriverDocument{DriverId=id,Kind="ProfilePicture",StorageKey=key,ContentType=image.Mime});
+            else {oldKey=doc.StorageKey;doc.StorageKey=key;doc.ContentType=image.Mime;doc.UploadedAt=DateTime.UtcNow;}
+            await db.SaveChangesAsync();
+        } catch(Exception ex) when(ex is IOException or DbUpdateException or UnauthorizedAccessException) {
+            if(key!=null)driverStore.DeleteIfExists(key);TempData["Error"]="Could not save profile picture.";return RedirectToAction(nameof(Profile));
+        }
+        if(oldKey!=null)driverStore.DeleteIfExists(oldKey);
+        TempData["Toast"]="Profile picture updated.";return RedirectToAction(nameof(Profile));
     }
     [Authorize] [HttpPost] [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteProfile()
