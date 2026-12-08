@@ -1,0 +1,45 @@
+@model UniHop.Models.FinanceReportVm
+@{
+    var controller=Model.IsAdmin?"CommissionReport":"DriverEarnings";
+    var p=Model.Period;
+    var title=Model.IsAdmin?"Commission Report":"Driver Earnings Report";
+    var cash=Model.Rows.Where(r=>r.Channel=="cash").ToList();
+    var qr=Model.Rows.Where(r=>r.Channel=="qr").ToList();
+    var other=Model.Rows.Where(r=>r.Channel=="other").ToList();
+    var share=Model.Gross>0?Model.Net/Model.Gross*100m:0m;
+}
+<link rel="stylesheet" href="~/css/unihop-phase-three.css" asp-append-version="true" />
+<div class="p3-shell">
+<div class="section-head"><div><div class="eyebrow blue">UNIHOP · FINANCE</div><h1>@title</h1><p>Paid, completed trips · Malaysia time · payment record date</p></div>
+<a class="btn subtle" asp-controller="@controller" asp-action="Export" asp-route-period="custom" asp-route-start="@p.Start.ToString("yyyy-MM-dd")" asp-route-end="@p.End.ToString("yyyy-MM-dd")" asp-route-method="@Model.Method">Export CSV ↓</a></div>
+<section class="panel p3-section">
+<div class="p3-tabs" aria-label="Report period">
+@foreach(var x in new[]{("today","Today"),("week","This Week"),("month","This Month")}){
+<a class="btn @(p.Key==x.Item1?"primary":"subtle")" asp-controller="@controller" asp-action="Index" asp-route-period="@x.Item1" asp-route-method="@Model.Method">@x.Item2</a>}
+</div>
+<form method="get" asp-controller="@controller" asp-action="Index" class="p3-filter">
+<input type="hidden" name="period" value="custom" />
+<div class="form-group"><label for="p3-start">From</label><input type="date" id="p3-start" name="start" value="@p.Start.ToString("yyyy-MM-dd")" min="2020-01-01" max="2100-12-31" required /></div>
+<div class="form-group"><label for="p3-end">To</label><input type="date" id="p3-end" name="end" value="@p.End.ToString("yyyy-MM-dd")" min="2020-01-01" max="2100-12-31" required /></div>
+<div class="form-group"><label for="p3-method">Payment method</label><select name="method" id="p3-method">@foreach(var x in new[]{("all","All methods"),("cash","Cash"),("qr","UniHop QR"),("other","Other / legacy")}){<option value="@x.Item1" selected="@(Model.Method==x.Item1)">@x.Item2</option>}</select></div>
+<button type="submit" class="btn primary">Apply filters</button>
+</form><p class="p3-muted">@p.Start.ToString("dd MMM yyyy") – @p.End.ToString("dd MMM yyyy") · Maximum custom range: 367 days. Invalid ranges revert to the current month.</p>
+</section>
+<div class="p3-metrics">
+@foreach(var x in new[]{("Total Fare", "RM "+Model.Gross.ToString("N2")),(Model.IsAdmin?"UniHop Commission":"Net Earnings","RM "+(Model.IsAdmin?Model.Commission:Model.Net).ToString("N2")),(Model.IsAdmin?"Driver Share":"Commission (10%)","RM "+(Model.IsAdmin?Model.Net:Model.Commission).ToString("N2")),("Paid Completed Trips",Model.Rows.Count.ToString())}){
+<section class="panel p3-metric"><span>@x.Item1</span><strong>@x.Item2</strong></section>}
+</div>
+<div class="p3-cols">
+<section class="panel p3-section"><h2>@(Model.IsAdmin?"Commission trend":"Earnings trend")</h2><p class="p3-muted">@(Model.IsAdmin?"Recorded commission by payment channel":"Net driver share by payment channel")</p><partial name="_FinanceChart" model="Model.Trend" /></section>
+<section class="panel p3-section"><h2>Income breakdown</h2>
+<div class="p3-split"><span style="width:@share.ToString("0.##",System.Globalization.CultureInfo.InvariantCulture)%"></span></div>
+<dl class="p3-breakdown"><dt>Driver share</dt><dd>RM @Model.Net.ToString("N2")</dd><dt>UniHop commission</dt><dd>RM @Model.Commission.ToString("N2")</dd><dt>Cash gross</dt><dd>RM @cash.Sum(r=>r.Gross).ToString("N2")</dd><dt>UniHop QR gross</dt><dd>RM @qr.Sum(r=>r.Gross).ToString("N2")</dd>@if(other.Count>0){<dt>Other gross</dt><dd>RM @other.Sum(r=>r.Gross).ToString("N2")</dd>}
+@if(Model.IsAdmin){<dt>Cash commission (recorded obligation)</dt><dd>RM @cash.Sum(r=>r.Commission).ToString("N2")</dd><dt>QR commission (recorded)</dt><dd>RM @qr.Sum(r=>r.Commission).ToString("N2")</dd>}
+else{<dt>Average net per trip</dt><dd>RM @Model.Average.ToString("N2")</dd><dt>All-time net (all methods)</dt><dd>RM @Model.LifetimeNet.ToString("N2")</dd>}
+</dl><p class="p3-muted">Calculated from UniHop records. Cash commission is not proof of platform collection; no bank settlement is verified.</p></section>
+</div>
+<section class="panel p3-section"><h2>Transaction breakdown</h2><div class="table-scroll"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th>@if(Model.IsAdmin){<th>Driver</th>}<th>Route</th><th>Method</th><th>Gross fare</th><th>Commission</th><th>Driver share</th><th>Recorded</th></tr></thead><tbody>
+@foreach(var r in Model.Rows){<tr><td><a href="/PaymentCenter/Receipt/@r.PaymentId">P-@r.PaymentId</a></td><td>B-@r.BookingId</td>@if(Model.IsAdmin){<td>@r.Driver</td>}<td>@r.Route</td><td>@r.Method</td><td>RM @r.Gross.ToString("N2")</td><td>RM @r.Commission.ToString("N2")</td><td>RM @r.Net.ToString("N2")</td><td>@FinancePeriod.Local(r.RecordedAt).ToString("dd MMM yyyy HH:mm")</td></tr>}
+@if(Model.Rows.Count==0){<tr><td colspan="9">No qualifying payments in this period.</td></tr>}
+</tbody></table></div></section>
+</div>

@@ -20,7 +20,7 @@
  {
   <img src="@Url.Action("PlatformQr", "TripPayment", new { bookingId = booking.Id })" alt="UniHop platform receiving QR" style="display:block;max-width:260px;width:100%;height:auto;margin:18px auto;border-radius:10px" />
   <p>Enter RM @booking.TotalFare.ToString("0.00") in your bank app and check the recipient. After paying, upload your receipt for this booking.</p>
-  <form method="post" action="/TripPayment/Checkout/@booking.Id" enctype="multipart/form-data">
+  <form data-p3-payment method="post" action="/TripPayment/Checkout/@booking.Id" enctype="multipart/form-data">
    @Html.AntiForgeryToken()
    <input type="hidden" name="method" value="UniHop QR" />
    <div class="form-group" style="text-align:left"><label>Payment receipt (PNG, JPG or WebP, max 3 MB)</label><input type="file" name="receiptImage" accept="image/png,image/jpeg,image/webp" required /></div>
@@ -32,3 +32,5 @@
  { <div class="alert warning">UniHop has not configured its platform QR. You may choose cash instead.</div> }
 
 </div>
+
+<script src="~/js/unihop-phase-three.js" asp-append-version="true" defer></script>

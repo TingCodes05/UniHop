@@ -15,38 +15,73 @@
     var available=(decimal)(ViewBag.AvailableBalance ?? 0m);
     var pending=(decimal)(ViewBag.PendingWithdrawal ?? 0m);
     var qrRows = (List<DriverWalletRow>)ViewBag.QrRows;
+    var allRows = (List<DriverWalletRow>)ViewBag.AllWalletRows;
+    var weekly = FinanceChartPoint.Build(FinancePeriod.Resolve("week",null,null),allRows.Select(r=>(r.RecordedAt,r.Channel,r.DriverShare)));
+    var digits = new string((Model.AccountNumber ?? "").Where(char.IsDigit).ToArray());
+    var bankLabel = string.IsNullOrWhiteSpace(Model.BankName) || digits.Length < 6 || string.IsNullOrWhiteSpace(Model.AccountName) ? "Bank account not configured" : Model.BankName + " · ****" + digits[^4..];
+    var limit = Math.Min(available, 100000m);
     var history=(List<WalletWithdrawal>)(ViewBag.WithdrawalHistory ?? new List<WalletWithdrawal>());
 }
-<div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>View your recorded earnings, withdrawals and bank destination.</p></div><a class="btn primary" href="/m/payments">Payment Confirmations</a></div>
-<div class="stats-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:16px 0">
-@foreach (var type in methods)
-{
-    var amount = totals.GetValueOrDefault(type.Key) ?? new DriverWalletRow();
-    <section class="panel" style="padding:18px">
-        <h2 style="font-size:1.08rem">@(type.Key == "other" ? type.Label : type.Label + " received")</h2>
-        <strong style="font-size:1.45rem">RM @amount.Gross.ToString("0.00")</strong>
-        <p>Driver earnings <strong>RM @amount.DriverShare.ToString("0.00")</strong><br />Commission RM @amount.Commission.ToString("0.00")</p>
-    </section>
-}
-    <section class="panel" style="padding:18px">
-        <h2 style="font-size:1.08rem">Total received (Cash + UniHop QR)</h2>
-        <strong style="font-size:1.45rem">RM @combined.Gross.ToString("0.00")</strong>
-        <p>Driver earnings <strong>RM @combined.DriverShare.ToString("0.00")</strong><br />Commission RM @combined.Commission.ToString("0.00")</p>
-    </section>
-</div>
-<p>Total driver earnings after commission <strong>RM @total.ToString("0.00")</strong></p>
+<link rel="stylesheet" href="~/css/unihop-phase-three.css" asp-append-version="true" />
+<div class="p3-shell" id="p3-wallet">
+<div class="section-head"><div><div class="eyebrow blue">DRIVER · PAYMENTS</div><h1>UniHop Driver Wallet</h1><p>Your earnings, transactions and withdrawals in one place.</p></div><a class="btn primary" href="/m/payments">Payment Confirmations</a></div>
+<section class="p3-wallet-hero"><p>Available Withdrawal Balance</p><h2>RM @available.ToString("N2")</h2><small>Confirmed UniHop QR share, less recorded and reserved withdrawals. Cash is not withdrawable.</small><div class="p3-actions"><a class="btn" href="#withdrawals" data-p3-open="withdrawals">Withdraw Now</a><a class="btn" href="#p3-bank" data-p3-open="withdrawals" data-p3-bank>Bank Account</a><span>@bankLabel</span></div><small>Reserved by previous requests: RM @pending.ToString("N2") · Internal records only; no bank transfer is performed.</small></section>
+<nav class="p3-tabs" aria-label="Wallet sections"><a class="btn primary" href="#overview" data-p3-tab="overview">Overview</a><a class="btn subtle" href="#transactions" data-p3-tab="transactions">Transactions</a><a class="btn subtle" href="#withdrawals" data-p3-tab="withdrawals">Withdrawals</a></nav>
+<section id="overview" data-p3-panel="overview" class="p3-tabpanel">
+<div class="p3-metrics">
+@foreach(var type in methods){var amount=totals.GetValueOrDefault(type.Key)??new DriverWalletRow();<section class="panel p3-metric"><span>@type.Label received</span><strong>RM @amount.Gross.ToString("N2")</strong><small>Net RM @amount.DriverShare.ToString("N2") · Commission RM @amount.Commission.ToString("N2")</small></section>}
+<section class="panel p3-metric"><span>Total Received (Cash + UniHop QR)</span><strong>RM @combined.Gross.ToString("N2")</strong><small>Net RM @combined.DriverShare.ToString("N2") · Commission RM @combined.Commission.ToString("N2")</small></section></div>
+<div class="p3-cols" style="margin-top:16px"><section class="panel p3-section"><h2>Weekly Net Earnings</h2><p class="p3-muted">Confirmed payments by recorded date (Malaysia time)</p><partial name="_FinanceChart" model="weekly" /></section><section class="panel p3-section"><h2>All-time earnings summary</h2><dl class="p3-breakdown"><dt>Total recorded fare</dt><dd>RM @allRows.Sum(r=>r.Gross).ToString("N2")</dd><dt>Commission (10%)</dt><dd>RM @allRows.Sum(r=>r.Commission).ToString("N2")</dd><dt>Net Driver Earnings</dt><dd>RM @total.ToString("N2")</dd></dl><p class="p3-muted">Cash is paid directly to the driver. Legacy direct QR is not held by UniHop. Net earnings include all confirmed methods.</p><a class="btn subtle" href="/DriverEarnings">View Earnings Report →</a></section></div></section>
+<section id="transactions" class="p3-tabpanel" data-p3-panel="transactions">
 <div class="panel form-panel" id="earnings-ledger"><h2>My earnings ledger</h2><p>Each row shows a confirmed payment and the recorded driver share. Only confirmed UniHop platform QR payments are held for withdrawal. Cash and legacy direct QR are not withdrawable.</p>
 <nav aria-label="Filter earnings by payment method" style="display:flex;gap:.5rem;flex-wrap:wrap;margin:10px 0">
-    <a class="btn @(channel=="all"?"primary":"subtle")" asp-action="Index" asp-fragment="earnings-ledger">All</a>
+    <a class="btn @(channel=="all"?"primary":"subtle")" asp-action="Index" asp-route-tab="transactions" asp-fragment="earnings-ledger">All</a>
     @foreach (var type in methods)
-    { <a class="btn @(channel==type.Key?"primary":"subtle")" asp-action="Index" asp-route-method="@type.Key" asp-fragment="earnings-ledger">@type.Label</a> }
+    { <a class="btn @(channel==type.Key?"primary":"subtle")" asp-action="Index" asp-route-tab="transactions" asp-route-method="@type.Key" asp-fragment="earnings-ledger">@type.Label</a> }
 </nav>
-<div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Recorded Driver Share (90%)</th></tr></thead><tbody>
-@foreach(var row in rows){<tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>@row.Method</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td></tr>}
-@if(rows.Count==0){<tr><td colspan="6">No confirmed payments in this view.</td></tr>}
+<div class="form-group"><label for="p3-search">Search transactions</label><input id="p3-search" type="search" placeholder="Payment ID or booking ID" data-p3-search="p3-ledger" /></div>
+<div style="overflow-x:auto"><table id="p3-ledger" class="data-table" style="width:100%"><thead><tr><th>Payment</th><th>Booking</th><th>Method</th><th>Gross Fare</th><th>UniHop 10%</th><th>Recorded Driver Share (90%)</th><th>Date</th><th>Details</th></tr></thead><tbody>
+@foreach(var row in rows){<tr data-p3-row><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>@row.Method</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td><td>@FinancePeriod.Local(row.RecordedAt).ToString("dd MMM yyyy HH:mm")</td><td><a href="/PaymentCenter/Receipt/@row.PaymentId">View record</a></td></tr>}
+@if(rows.Count==0){<tr><td colspan="8">No confirmed payments in this view.</td></tr>}
 </tbody></table></div>
 </div>
+</section>
+<section id="withdrawals" class="p3-tabpanel" data-p3-panel="withdrawals">
+@if ((bool)ViewBag.CanWithdraw)
+{
+<section class="panel p3-section"><h2>Withdraw to Bank</h2><p>Available Withdrawal Balance: <strong>RM @available.ToString("N2")</strong></p><p class="p3-muted">Self-service withdrawals are internally approved without administrator review. No actual bank transfer takes place.</p><p>Destination: <strong id="p3-bank-label">@bankLabel</strong></p>
+@if(digits.Length<6 || string.IsNullOrWhiteSpace(Model.BankName) || string.IsNullOrWhiteSpace(Model.AccountName)){<p class="p3-muted">Save your bank account below before withdrawing.</p>}
+<form method="post" asp-controller="DriverPayout" asp-action="RequestWithdrawal" data-p3-withdraw>
+@Html.AntiForgeryToken()<input type="hidden" name="requestToken" value="@Guid.NewGuid()" />
+<div class="p3-form-line"><div class="form-group"><label for="withdrawAmount">Amount (RM)</label><input id="withdrawAmount" type="number" name="amount" min="0.01" max="@limit.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" step="0.01" data-balance="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" placeholder="0.00" disabled="@(available<=0)" required /></div><button class="btn subtle" type="button" id="p3-withdraw-all" disabled="@(available<=0)">Withdraw All</button></div>
+<p>Remaining balance: <strong id="p3-remaining">RM @available.ToString("N2")</strong></p>
+@if(available>limit){<p class="p3-muted">Maximum per withdrawal: RM 100,000.00.</p>}
+<button class="btn primary" type="submit" disabled="@(available<=0 || digits.Length<6 || string.IsNullOrWhiteSpace(Model.BankName) || string.IsNullOrWhiteSpace(Model.AccountName))">Withdraw Now</button>
+</form></section>
+<section class="panel p3-section" style="margin-top:16px"><h2>Recorded Bank Payments — UniHop QR</h2><p class="p3-muted">All eligible confirmed QR payments (not remaining balances of individual transactions).</p><div class="table-scroll"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th><th>Gross</th><th>Commission</th><th>Driver share</th><th>Date</th></tr></thead><tbody>
+@foreach(var row in qrRows){<tr><td><a href="/PaymentCenter/Receipt/@row.PaymentId">P-@row.PaymentId</a></td><td>B-@row.BookingId</td><td>RM @row.Gross.ToString("N2")</td><td>RM @row.Commission.ToString("N2")</td><td>RM @row.DriverShare.ToString("N2")</td><td>@FinancePeriod.Local(row.RecordedAt).ToString("dd MMM yyyy HH:mm")</td></tr>}
+@if(qrRows.Count==0){<tr><td colspan="6">No confirmed UniHop QR payments yet.</td></tr>}
+</tbody></table></div></section>
 <div class="panel form-panel">
+<h2>Withdrawal History</h2>
+<div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Request</th><th>Amount</th><th>Bank</th><th>Status</th><th>Requested</th><th>Actions</th></tr></thead><tbody>
+@foreach(var w in history)
+{
+<tr><td>W-@w.Id</td><td>RM @w.Amount.ToString("0.00")</td><td>@w.BankName · ****@w.AccountLast4</td><td>@w.DisplayStatus</td><td>@FinancePeriod.Local(w.RequestedAt).ToString("dd MMM yyyy HH:mm")</td><td>
+@if(w.Status == "Pending" && !w.IsSimulated)
+{
+    <form method="post" asp-controller="DriverPayout" asp-action="CancelPendingWithdrawal" onsubmit="return confirm('Cancel this pending request and release its reserved balance?');">
+        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@w.Id" /><button class="btn subtle" type="submit">Cancel Request</button>
+    </form>
+}
+else if(w.IsSimulated) { <span>—</span> }
+</td></tr>
+}
+@if(history.Count==0){<tr><td colspan="6">No withdrawals yet.</td></tr>}
+</tbody></table></div></div>
+}
+else { <section class="panel p3-section"><p>Withdrawals are not supported by the configured database provider.</p></section> }
+<div class="panel form-panel" id="p3-bank">
 <h2>Bank account details</h2>
 <p>Save your bank account details for withdrawals. No actual bank transfer takes place.</p>
 <form method="post" action="/DriverPayout/Save" enctype="multipart/form-data">@Html.AntiForgeryToken()
@@ -74,50 +109,9 @@
 <div class="form-actions"><button class="btn primary" type="submit">Save Bank Payout Details</button></div>
 </form></div>
 
-@if ((bool)ViewBag.CanWithdraw)
-{
-<div class="panel form-panel">
-<h2>Withdraw to Bank</h2>
-<p>Reserved by previous requests: <strong>RM @pending.ToString("0.00")</strong></p>
-<p>Only confirmed UniHop QR receipts are withdrawable. Self-service withdrawals are automatically approved within UniHop and reduce your available balance. Approval records the withdrawal only; no actual bank transfer takes place. Previous pending or approved requests remain reserved until resolved.</p>
-<h3>Recorded Bank Payments — UniHop QR</h3>
-<div style="overflow-x:auto"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th><th>Recorded Bank Payment</th><th>Commission (10%)</th><th>Recorded Driver Share (90%)</th><th>Date</th></tr></thead><tbody>
-@foreach(var row in qrRows)
-{ <tr><td>P-@row.PaymentId</td><td>B-@row.BookingId</td><td>RM @row.Gross.ToString("0.00")</td><td>RM @row.Commission.ToString("0.00")</td><td>RM @row.DriverShare.ToString("0.00")</td><td>@row.RecordedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td></tr> }
-@if(qrRows.Count==0){<tr><td colspan="6">No confirmed UniHop QR payments yet.</td></tr>}
-</tbody></table></div>
-<p>These are all eligible QR payment records. The available balance excludes recorded withdrawals and amounts reserved by previous requests.</p>
-<form method="post" asp-controller="DriverPayout" asp-action="RequestWithdrawal" onsubmit="return confirm('Confirm withdrawal? This updates your wallet balance only; no actual bank transfer takes place.');">
-@Html.AntiForgeryToken()
-<input type="hidden" name="requestToken" value="@Guid.NewGuid()" />
-<div class="panel" style="padding:16px 18px;margin:16px 0;border:1px solid currentColor;border-radius:12px" id="withdrawAvailableBalance">
-    <div style="font-weight:600">Available Withdrawal Balance</div>
-    <strong style="display:block;font-size:1.85rem;margin:6px 0">RM @available.ToString("0.00")</strong>
-    <div style="font-size:.9rem">@(available > 0m ? "You can withdraw up to this amount." : "No funds available for withdrawal.")</div>
+</section>
 </div>
-<div class="form-group"><label for="withdrawAmount">Amount (RM)</label><input id="withdrawAmount" type="number" name="amount" min="0.01" max="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" step="0.01" aria-describedby="withdrawAvailableBalance" placeholder="@available.ToString("0.00",System.Globalization.CultureInfo.InvariantCulture)" disabled="@(available <= 0)" required /></div>
-<button class="btn primary" type="submit" disabled="@(available <= 0)">Withdraw Now</button>
-</form>
-</div>
-<div class="panel form-panel">
-<h2>Withdrawal History</h2>
-<div style="overflow-x:auto"><table class="data-table" style="width:100%"><thead><tr><th>Request</th><th>Amount</th><th>Bank</th><th>Status</th><th>Requested</th><th>Actions</th></tr></thead><tbody>
-@foreach(var w in history)
-{
-<tr><td>W-@w.Id</td><td>RM @w.Amount.ToString("0.00")</td><td>@w.BankName · ****@w.AccountLast4</td><td>@w.DisplayStatus</td><td>@w.RequestedAt.ToLocalTime().ToString("dd MMM yyyy HH:mm")</td><td>
-@if(w.Status == "Pending" && !w.IsSimulated)
-{
-    <form method="post" asp-controller="DriverPayout" asp-action="CancelPendingWithdrawal" onsubmit="return confirm('Cancel this pending request and release its reserved balance?');">
-        @Html.AntiForgeryToken()<input type="hidden" name="id" value="@w.Id" /><button class="btn subtle" type="submit">Cancel Request</button>
-    </form>
-}
-else if(w.IsSimulated) { <span>—</span> }
-</td></tr>
-}
-@if(history.Count==0){<tr><td colspan="6">No withdrawals yet.</td></tr>}
-</tbody></table></div></div>
-}
-
+<script src="~/js/unihop-phase-three.js" asp-append-version="true" defer></script>
 <script>
 (function () {
   function initOtherBank() {

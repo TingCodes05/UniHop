@@ -1,0 +1,18 @@
+@model List<UniHop.Models.FinanceChartPoint>
+@{
+    var maximum = Math.Max(1m, Model.Select(x=>x.Total).DefaultIfEmpty(0m).Max());
+    string pct(decimal value) => (value/maximum*100m).ToString("0.##",System.Globalization.CultureInfo.InvariantCulture)+"%";
+}
+@if(!Model.Any(x=>x.Total>0)) { <p class="empty-state">No confirmed earnings in this period.</p> }
+else {
+    <div class="p3-chart-scroll"><div class="p3-chart" style="--p3-count:@Model.Count">
+    @foreach(var point in Model) {
+        <div class="p3-chart-col"><small>RM @point.Total.ToString("0.00")</small><div class="p3-chart-track" aria-label="@point.Label: Cash RM @point.Cash, QR RM @point.Qr, Other RM @point.Other">
+            <div class="p3-chart-bar p3-cash" style="height:@pct(point.Cash)" title="Cash RM @point.Cash.ToString("0.00")"></div>
+            <div class="p3-chart-bar p3-qr" style="height:@pct(point.Qr)" title="UniHop QR RM @point.Qr.ToString("0.00")"></div>
+            <div class="p3-chart-bar p3-other" style="height:@pct(point.Other)" title="Other RM @point.Other.ToString("0.00")"></div>
+        </div><small>@point.Label</small></div>
+    }
+    </div></div>
+    <div class="p3-legend"><span><i class="p3-cash"></i>Cash</span><span><i class="p3-qr"></i>UniHop QR</span>@if(Model.Any(x=>x.Other>0)){<span><i class="p3-other"></i>Other</span>}</div>
+}

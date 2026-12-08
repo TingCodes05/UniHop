@@ -1,23 +1,28 @@
 @model UniHop.Controllers.PaymentCenterVm
+@{
+    var paid=Model.Records.Where(r=>r.Status=="Paid").ToList();
+    var status=(string)ViewBag.Status;
+    var method=(string)ViewBag.Method;
+}
 <link rel="stylesheet" href="~/css/payment-center.css" asp-append-version="true" />
-<div class="pc-shell">
-  <header class="pc-heading"><div><div class="pc-eyebrow">UNIHOP · COST SHARING</div><h1>Payment Center</h1><p class="pc-muted">Track local payment records for your campus journeys.</p></div><a href="/m/payments" class="pc-primary">Manage payment records</a></header>
-  <div class="pc-notice"><strong>Payment records:</strong> This page tracks payment confirmations recorded by UniHop. Online bank collection and automatic payouts are not connected; verify actual transfers separately.</div>
-  @{
-      var paid = Model.Records.Where(x=>x.Status=="Paid").ToList();
-      var pending = Model.Records.Where(x=>x.Status=="Pending").ToList();
-      var voided = Model.Records.Where(x=>x.Status=="Void").ToList();
-  }
-  <div class="pc-metrics">
-    <div class="pc-metric"><span>Total records</span><strong>@Model.Records.Count</strong></div>
-    <div class="pc-metric"><span>Recorded as paid</span><strong>RM @paid.Sum(x=>x.Amount).ToString("N2")</strong></div>
-    <div class="pc-metric"><span>Pending</span><strong>@pending.Count</strong></div>
-    <div class="pc-metric"><span>Voided</span><strong>@voided.Count</strong></div>
-  </div>
-  <section class="pc-panel"><div class="pc-heading"><div><h2>Transaction history</h2><p class="pc-muted">@(Model.IsAdmin?"All passenger payments":"Payments linked to your own bookings")</p></div></div>
-   <div class="pc-table-wrap"><table class="pc-table"><thead><tr><th>Payment</th><th>Journey</th>@if(Model.IsAdmin){<th>Passenger</th>}<th>Amount</th><th>Method</th><th>Status</th><th>Details</th></tr></thead><tbody>
-   @foreach(var r in Model.Records){<tr><td><strong>P-@r.Id</strong><div class="pc-muted">Booking B-@r.BookingId</div></td><td>@r.Route</td>@if(Model.IsAdmin){<td>@r.Passenger</td>}<td><strong>RM @r.Amount.ToString("N2")</strong></td><td>@r.Method</td><td><span class="pc-status @r.Status.ToLowerInvariant()">@r.Status</span></td><td><a class="pc-link" href="/PaymentCenter/Receipt/@r.Id">View record</a></td></tr>}
-   @if(Model.Records.Count==0){<tr><td colspan="7" class="pc-muted">No payment records are available yet.</td></tr>}
-   </tbody></table></div>
-  </section>
+<link rel="stylesheet" href="~/css/unihop-phase-three.css" asp-append-version="true" />
+<div class="pc-shell p3-shell">
+<header class="pc-heading"><div><div class="pc-eyebrow">UNIHOP · COST SHARING</div><h1>Payment Center</h1><p class="pc-muted">Track payments and receipts for your campus journeys.</p></div><a href="/m/payments" class="pc-primary">Manage payment records</a></header>
+<section class="pc-panel"><form class="p3-filter" method="get" action="/PaymentCenter">
+<div class="form-group"><label for="pc-q">Search</label><input id="pc-q" name="q" type="search" value="@ViewBag.Search" placeholder="Booking ID or route" maxlength="150" /></div>
+<div class="form-group"><label for="pc-status">Status</label><select id="pc-status" name="status">@foreach(var x in new[]{"All","Paid","Pending","Unpaid","Void"}){<option value="@x" selected="@(status==x)">@x</option>}</select></div>
+<div class="form-group"><label for="pc-method">Method</label><select id="pc-method" name="method">@foreach(var x in new[]{"All","Cash","UniHop QR","Other"}){<option value="@x" selected="@(method==x)">@x</option>}</select></div>
+<div class="form-group"><label for="pc-start">From</label><input id="pc-start" name="start" type="date" value="@ViewBag.Start" /></div>
+<div class="form-group"><label for="pc-end">To</label><input id="pc-end" name="end" type="date" value="@ViewBag.End" /></div>
+<button class="btn primary" type="submit">Filter</button><a class="btn subtle" href="/PaymentCenter">Clear</a></form><p class="p3-muted">Dates use Malaysia time. Unpaid bookings use the booking date; payment records use the recorded date.</p></section>
+<div class="pc-metrics"><div class="pc-metric"><span>Matching entries</span><strong>@Model.Records.Count</strong></div><div class="pc-metric"><span>Recorded as paid</span><strong>RM @paid.Sum(x=>x.Amount).ToString("N2")</strong></div><div class="pc-metric"><span>Pending</span><strong>@Model.Records.Count(x=>x.Status=="Pending")</strong></div><div class="pc-metric"><span>Unpaid bookings</span><strong>@Model.Records.Count(x=>x.Status=="Unpaid")</strong></div></div>
+<section class="pc-panel"><div class="pc-heading"><div><h2>Transaction history</h2><p class="pc-muted">@(Model.IsAdmin?"All passenger payments":User.IsInRole("Driver")?"Payments linked to your assigned rides":"Payments linked to your own bookings")</p></div></div>
+<div class="pc-table-wrap"><table class="pc-table"><thead><tr><th>Payment</th><th>Journey</th>@if(Model.IsAdmin){<th>Passenger</th>}<th>Amount</th><th>Method</th><th>Status</th><th>Date</th><th>Details</th></tr></thead><tbody>
+@foreach(var r in Model.Records){<tr><td><strong>@(r.Id>0?"P-"+r.Id:"Not submitted")</strong><div class="pc-muted">Booking B-@r.BookingId</div></td><td>@r.Route</td>@if(Model.IsAdmin){<td>@r.Passenger</td>}<td><strong>RM @r.Amount.ToString("N2")</strong></td><td>@r.Method</td><td><span class="pc-status @r.Status.ToLowerInvariant()">@r.Status</span></td><td>@FinancePeriod.Local(r.RecordedAt).ToString("dd MMM yyyy HH:mm")</td><td>
+@if(r.Id>0){<a class="pc-link" href="/PaymentCenter/Receipt/@r.Id">View record</a> @if(r.Status=="Paid"){<a class="pc-link" href="/PaymentCenter/Download/@r.Id">Download receipt</a>}}
+else if(User.IsInRole("Passenger")){<a class="pc-link" href="/TripPayment/Checkout/@r.BookingId">Pay now</a>}else{<span>Not submitted</span>}
+</td></tr>}
+@if(Model.Records.Count==0){<tr><td colspan="8">No matching records.</td></tr>}
+</tbody></table></div></section>
+<p class="pc-notice">Payment confirmations are recorded within UniHop. Bank settlement and automatic payouts are not connected.</p>
 </div>

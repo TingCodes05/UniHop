@@ -141,7 +141,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     (owned.PassengerId==uid || (role=="Driver" && db.RideOffers.Any(r=>r.Id==owned.RideOfferId && r.DriverId==uid))))).Select(x=>{
                     var row=R(x.Id,"P-"+x.Id,"B-"+x.BookingId,Money(x.Amount),x.Method,x.Status);
                     row.AllowEdit=role=="Admin" && x.Status=="Pending" && x.Method!="UniHop QR";
-                    row.AllowDelete=role=="Admin" && x.Status!="Paid";
+                    row.AllowDelete=role=="Admin" && x.Status=="Pending" && string.IsNullOrWhiteSpace(x.Reference) &&
+                        !db.Payments.Any(p=>p.BookingId==x.BookingId && p.Status=="Paid") && !db.PointsLedger.Any(p=>p.BookingId==x.BookingId);
                     row.CanMarkPaid=role=="Admin" && x.Status=="Pending" && x.Method is not ("UniHop QR" or "Cash") &&
                         owns.TryGetValue(x.BookingId,out var booking) && booking.Status!="Cancelled";
                     return row;
@@ -995,9 +996,19 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                         db.Bookings.Remove(b);
                     }break;
                 case "payments":
-                    var p=db.Payments.Find(id);Check(p!=null,"Payment not found.");
-                    Check(p!.Status!="Paid","Paid records must remain in the financial audit trail.");
-                    if(p.Status=="Pending")db.Payments.Remove(p);else p.Status="Void";break;
+                {
+                    // Recheck under the same serializable transaction/row lock used by payment confirmation.
+                    await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+                    if(db.Database.IsSqlServer()) await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Payments WITH (UPDLOCK) WHERE Id = {id}");
+                    var payment=await db.Payments.SingleOrDefaultAsync(p=>p.Id==id);
+                    Check(payment!=null,"Payment not found.");
+                    Check(payment!.Status=="Pending" && string.IsNullOrWhiteSpace(payment.Reference),"Only pending records without payment evidence can be deleted.");
+                    Check(!await db.Payments.AnyAsync(p=>p.BookingId==payment.BookingId && p.Status=="Paid"),"Paid records must remain in the audit trail.");
+                    Check(!await db.PointsLedger.AnyAsync(p=>p.BookingId==payment.BookingId),"Linked points records prevent deletion.");
+                    db.Payments.Remove(payment);
+                    await db.SaveChangesAsync(); await tx.CommitAsync();
+                    return(true,"Pending payment deleted. The booking remains available for payment.");
+                }
                 case "reviews":
                     {
                         Check(role == "Admin",

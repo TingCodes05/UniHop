@@ -5,27 +5,32 @@
     var route = (string)ViewBag.Route;
     var existing = (PaymentRecord?)ViewBag.Existing;
     
+    var driverId = (int)ViewBag.DriverId;
+    var driverName = (string)ViewBag.DriverName;
+    var vehicle = (string)ViewBag.Vehicle;
+    var distance = (int?)ViewBag.DistanceMetres;
     var hasPlatformQr = (bool)ViewBag.HasPlatformQr;
 }
+<link rel="stylesheet" href="~/css/unihop-phase-three.css" asp-append-version="true" />
+<div class="p3-shell">
 <div class="section-head"><div><div class="eyebrow blue">UNIHOP · PAYMENT</div><h1>Pay for Ride</h1><p>Choose a payment method for your ride.</p></div><a class="btn subtle" href="/m/bookings">Back to My Bookings</a></div>
 <div class="panel form-panel unihop-wallet-qr-checkout">
-  <h2>Booking B-@booking.Id</h2>
-  <p class="muted"><partial name="_RidePlace" model="route" /></p>
-  <h2 class="unihop-fare-amount">RM @booking.TotalFare.ToString("0.00")</h2>
+  <div class="p3-pay-summary"><div><h2>Booking B-@booking.Id</h2><div class="p3-driver"><img src="/SmartRide/Photo/@driverId" alt="Assigned driver" /><div><strong>@driverName</strong><p class="p3-muted">@vehicle</p></div></div><p class="muted"><partial name="_RidePlace" model="route" /></p><p class="p3-muted">Trip distance: @(distance.HasValue ? (distance.Value/1000m).ToString("0.00")+" km (estimated)" : "Unavailable for this booking") · @booking.Seats seat(s)</p></div><div class="p3-pay-total"><span>Total Amount to Pay</span><strong>RM @booking.TotalFare.ToString("0.00")</strong></div></div>
   @if (TempData["Error"] is string errorMessage)
   { <div class="alert warning" role="alert">@errorMessage</div> }
   @if (existing != null)
   {
      <div class="alert warning">Payment status: <strong>@existing.Status</strong> · @existing.Method.
          @if (existing.Status == "Pending") { <span>Waiting for your assigned driver to confirm payment.</span> }
-         <a href="/m/payments">Payment History</a>
+         <a href="/PaymentCenter">Payment History</a>
+         @if(existing.Status=="Paid"){<a class="btn subtle" href="/PaymentCenter/Receipt/@existing.Id">View E-Receipt</a>}
      </div>
      @if (!string.IsNullOrWhiteSpace(existing.Reference) && (existing.Method == "DuitNow QR" || existing.Method == "UniHop QR"))
      { <a class="btn subtle" target="_blank" href="/TripPayment/Proof/@existing.Id">View receipt</a> }
   }
   else
   {
-    <form id="uh-wallet-checkout" method="post" action="/TripPayment/Checkout/@booking.Id" enctype="multipart/form-data">
+    <form id="uh-wallet-checkout" data-p3-payment method="post" action="/TripPayment/Checkout/@booking.Id" enctype="multipart/form-data">
       @Html.AntiForgeryToken()
       <fieldset class="uh-wallet-choices">
         <legend>Payment method</legend>
@@ -67,6 +72,7 @@
       </div>
     </form>
   }
+</div>
 </div>
 <style>
   .unihop-wallet-qr-checkout .unihop-fare-amount{margin:12px 0 17px;color:#923d6b}
@@ -120,3 +126,5 @@
   refresh();
 })();
 </script>
+
+<script src="~/js/unihop-phase-three.js" asp-append-version="true" defer></script>

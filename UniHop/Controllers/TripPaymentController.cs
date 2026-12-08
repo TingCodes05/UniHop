@@ -29,7 +29,7 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
                          join r in db.RideOffers on b.RideOfferId equals r.Id
                          join d in db.Users on r.DriverId equals d.Id
                          where b.Id == bookingId && b.PassengerId == UserId && d.Role == "Driver"
-                         select new { Booking = b, r.Origin, r.Destination, r.DriverId, d.FullName }).SingleOrDefaultAsync();
+                         select new { Booking = b, r.Origin, r.Destination, r.DriverId, r.VehicleId, d.FullName }).SingleOrDefaultAsync();
         if (row == null) return NotFound();
         if (row.Booking.Status is not ("Boarded" or "Completed")) return BadRequest("Payment opens after boarding.");
 
@@ -38,6 +38,9 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         ViewBag.Route = pickup + " → " + row.Destination;
         ViewBag.DriverId = row.DriverId;
         ViewBag.DriverName = row.FullName;
+        var vehicle = await db.Vehicles.AsNoTracking().Where(v=>v.Id==row.VehicleId).Select(v=>new {v.Make,v.Model,v.PlateNumber}).SingleOrDefaultAsync();
+        ViewBag.Vehicle = vehicle == null ? "Vehicle details unavailable" : vehicle.Make + " " + vehicle.Model + " · " + vehicle.PlateNumber;
+        ViewBag.DistanceMetres = await db.PassengerRideRequests.AsNoTracking().Where(q=>q.BookingId==bookingId).Select(q=>q.DistanceMetres).FirstOrDefaultAsync();
         ViewBag.HasPlatformQr = files.GetPlatformQr().HasValue;
         ViewBag.Existing = await db.Payments.AsNoTracking()
             .Where(p => p.BookingId == bookingId && p.Status != "Void")
