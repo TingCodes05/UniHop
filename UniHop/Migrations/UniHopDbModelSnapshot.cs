@@ -17,6 +17,15 @@ namespace UniHop.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("UniHop.Models.AdminActivity", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<int>("ActorId").HasColumnType("INTEGER");
+                    b.Property<int>("TargetId").HasColumnType("INTEGER");
+                    b.Property<string>("Action").IsRequired().HasColumnType("TEXT");
+                    b.Property<DateTime>("CreatedUtc").HasColumnType("TEXT");
+                    b.HasKey("Id");b.ToTable("AdminActivities");
+                });
             modelBuilder.Entity("UniHop.Models.AppUser", b =>
                 {
                     b.Property<int>("Id")
@@ -151,6 +160,13 @@ namespace UniHop.Migrations
                         .HasMaxLength(35)
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("ReviewJson").HasColumnType("TEXT");
+                    b.Property<string>("RejectedKind").HasColumnType("TEXT");
+                    b.Property<string>("RejectionReason").HasColumnType("TEXT");
+                    b.Property<string>("RenewalKind").HasColumnType("TEXT");
+                    b.Property<string>("RenewalStorageKey").HasColumnType("TEXT");
+                    b.Property<string>("RenewalMime").HasColumnType("TEXT");
+                    b.Property<DateTime?>("RenewalExpiry").HasColumnType("TEXT");
                     b.Property<DateTime>("SubmittedAt")
                         .HasColumnType("TEXT");
 

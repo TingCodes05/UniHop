@@ -32,10 +32,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         }
         if(user.Role=="Driver" && user.Status is ("Pending" or "Rejected"))
         {
-            return View(nameof(DriverApplicationStatus),new DriverApplicationStatusVm
-            {
-                Email=user.Email, DriverName=user.FullName, Status=user.Status
-            });
+            return View(nameof(DriverApplicationStatus), StatusModel(user));
         }
         if(user.Status!="Active")
         {
@@ -57,12 +54,12 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     }
     [HttpGet] [AllowAnonymous] public IActionResult Register()=>View();
     [HttpPost] [AllowAnonymous] [ValidateAntiForgeryToken]
-    [RequestSizeLimit(40L * 1024 * 1024)]
+    [RequestSizeLimit(45L * 1024 * 1024)]
     public async Task<IActionResult> Register(string fullName,string email,string password,string confirmPassword,
         string role,string? studentId,string? phone,string? referralCode,IFormFile? studentIdPicture,
         string? vehicleMake,string? vehicleModel,string? plateNumber,string? vehicleColour,int passengerCapacity,
         DateTime? insuranceExpiry,DateTime? roadTaxExpiry,string? licenceNumber,DateTime? licenceExpiry,
-        IFormFile? vehiclePhoto,IFormFile? drivingLicencePhoto,IFormFile? insuranceDocument,IFormFile? roadTaxDocument,IFormFile? profilePicture,IFormFile? vehicleRegistrationCard)
+        IFormFile? vehiclePhoto,IFormFile? drivingLicencePhoto,IFormFile? insuranceDocument,IFormFile? roadTaxDocument,IFormFile? profilePicture,IFormFile? vehicleRegistrationCard,IFormFile? offerLetter)
     {
         email=(email??"").Trim().ToLowerInvariant();fullName=(fullName??"").Trim();
         role=(role??"").Trim();password=password??"";confirmPassword=confirmPassword??"";
@@ -117,6 +114,10 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         {
             RememberInput("Student ID is already linked to another account.");return View();
         }
+        var offers=new OfferLetterStore(environment);
+        var offer=await offers.ValidateAsync(offerLetter);
+        if(offer.Error!=null || offer.Bytes==null || offer.Ext==null || offer.Mime==null)
+        {RememberInput(offer.Error??"Upload the student offer letter.");return View();}
         var idImage=await imageStore.ValidateAsync(studentIdPicture);
         if(idImage.Error!=null || idImage.Data==null || idImage.Extension==null || idImage.ContentType==null)
         {
@@ -178,12 +179,13 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             ReferralCode="UH"+Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()
         };
         user.PasswordHash=hasher.HashPassword(user,password);
-        string savedKey="";
+        string savedKey=""; string offerKey="";
         var savedDriverKeys=new List<string>();
         try
         {
             // Keep all uploaded evidence private; database work is all-or-nothing.
             savedKey=await imageStore.SaveAsync(idImage.Data,idImage.Extension);
+            offerKey=await offers.SaveAsync(offer.Bytes,offer.Ext);
             var savedDocs=new List<(string Kind,string Key,string Mime)>();
             foreach(var item in driverFiles)
             {
@@ -195,6 +197,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             db.Users.Add(user);
             await db.SaveChangesAsync();
 
+            db.OfferLetterDocuments.Add(new OfferLetterDocument{UserId=user.Id,StorageKey=offerKey,ContentType=offer.Mime});
             db.StudentIdDocuments.Add(new StudentIdDocument
             {
                 UserId=user.Id,StorageKey=savedKey,ContentType=idImage.ContentType
@@ -225,6 +228,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         catch (Exception ex) when (ex is IOException or DbUpdateException or InvalidOperationException or UnauthorizedAccessException)
         {
             if(savedKey.Length>0) imageStore.DeleteIfExists(savedKey);
+            if(offerKey.Length>0) offers.Delete(offerKey);
             foreach(var key in savedDriverKeys) driverStore.DeleteIfExists(key);
             RememberInput("Registration could not be completed. Check for a duplicate plate or try again.");
             return View();
@@ -266,11 +270,85 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             model.Error="Invalid driver email address or password.";
             return View(model);
         }
-        model.DriverName=driver.FullName;
-        model.Status=driver.Status;
-        return View(model);
+        return View(StatusModel(driver));
     }
 
+    private DriverApplicationStatusVm StatusModel(AppUser driver)
+    {
+        var app=db.DriverApplications.AsNoTracking().SingleOrDefault(a=>a.DriverId==driver.Id);
+        var files=ReviewFiles(driver.Id);var review=DriverReview.Read(app);
+        return new(){Email=driver.Email,DriverName=driver.FullName,Status=driver.Status,RejectedKind=app?.RejectedKind,RejectionReason=app?.RejectionReason,VerifiedCount=DriverReview.Required.Count(k=>DriverReview.Verified(files,review,k))};
+    }
+    [AllowAnonymous][HttpPost][ValidateAntiForgeryToken][EnableRateLimiting("driver-status")]
+    [RequestSizeLimit(6L*1024*1024)]
+    [ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> ResubmitDriverDocument(string email,string password,IFormFile? document,DateTime? expiry)
+    {
+        email=(email??"").Trim().ToLowerInvariant();
+        var driver=await db.Users.SingleOrDefaultAsync(u=>u.Email==email&&u.Role=="Driver");
+        if(driver==null||hasher.VerifyHashedPassword(driver,driver.PasswordHash,password??"")==PasswordVerificationResult.Failed)
+            return View(nameof(DriverApplicationStatus),new DriverApplicationStatusVm{Email=email,Error="Invalid driver credentials."});
+        var app=await db.DriverApplications.SingleOrDefaultAsync(a=>a.DriverId==driver.Id);
+        var kind=app?.RejectedKind;
+        IActionResult Fail(string message){var vm=StatusModel(driver);vm.Error=message;return View(nameof(DriverApplicationStatus),vm);}
+        if(driver.Status!="Rejected"||app==null||!DriverReview.Required.Contains(kind??""))return Fail("No document is awaiting replacement.");
+        if(kind is "DrivingLicence" or "Insurance" or "RoadTax")
+            if(!expiry.HasValue||expiry.Value.Date<=DateTime.Today)return Fail("Enter a current future expiry date.");
+        string? newKey=null,oldKey=null;var offers=new OfferLetterStore(environment);
+        try
+        {
+            await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            // Recheck persisted state after starting the transaction.
+            await db.Entry(driver).ReloadAsync();await db.Entry(app).ReloadAsync();
+            if(driver.Status!="Rejected"||app.RejectedKind!=kind)return Fail("Application changed. Check your latest status.");
+            if(kind=="StudentId")
+            {
+                var file=await imageStore.ValidateAsync(document);if(file.Error!=null||file.Data==null||file.Extension==null||file.ContentType==null)return Fail(file.Error??"Invalid student ID image.");
+                newKey=await imageStore.SaveAsync(file.Data,file.Extension);
+                var row=await db.StudentIdDocuments.SingleOrDefaultAsync(x=>x.UserId==driver.Id);
+                if(row==null){row=new StudentIdDocument{UserId=driver.Id};db.StudentIdDocuments.Add(row);}else oldKey=row.StorageKey;
+                row.StorageKey=newKey;row.ContentType=file.ContentType;row.UploadedAt=DateTime.UtcNow;
+            }
+            else if(kind=="OfferLetter")
+            {
+                var file=await offers.ValidateAsync(document);if(file.Error!=null||file.Bytes==null||file.Ext==null||file.Mime==null)return Fail(file.Error??"Invalid offer letter.");
+                newKey=await offers.SaveAsync(file.Bytes,file.Ext);
+                var row=await db.OfferLetterDocuments.SingleOrDefaultAsync(x=>x.UserId==driver.Id);
+                if(row==null){row=new OfferLetterDocument{UserId=driver.Id};db.OfferLetterDocuments.Add(row);}else oldKey=row.StorageKey;
+                row.StorageKey=newKey;row.ContentType=file.Mime;row.UploadedAt=DateTime.UtcNow;
+            }
+            else
+            {
+                var file=await driverStore.ValidateAsync(document,kind is "ProfilePicture" or "CarPhoto");if(file.Error!=null||file.Bytes==null||file.Extension==null||file.Mime==null)return Fail(file.Error??"Invalid document.");
+                newKey=await driverStore.SaveAsync(file.Bytes,file.Extension);
+                var row=await db.DriverDocuments.SingleOrDefaultAsync(x=>x.DriverId==driver.Id&&x.Kind==kind);
+                if(row==null){row=new DriverDocument{DriverId=driver.Id,Kind=kind!};db.DriverDocuments.Add(row);}else oldKey=row.StorageKey;
+                row.StorageKey=newKey;row.ContentType=file.Mime;row.UploadedAt=DateTime.UtcNow;
+                if(kind=="DrivingLicence")app.LicenceExpiry=expiry!.Value.Date;
+                if(kind is "Insurance" or "RoadTax")
+                {var vehicle=await db.Vehicles.SingleAsync(v=>v.Id==app.VehicleId&&v.OwnerId==driver.Id);if(kind=="Insurance")vehicle.InsuranceExpiry=expiry!.Value.Date;else vehicle.RoadTaxExpiry=expiry!.Value.Date;}
+            }
+            var review=DriverReview.Read(app);review.Remove(kind!);app.ReviewJson=System.Text.Json.JsonSerializer.Serialize(review);
+            app.RejectedKind=null;app.RejectionReason=null;driver.Status="Pending";
+            await db.SaveChangesAsync();await tx.CommitAsync();
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or DbUpdateException or InvalidOperationException)
+        {logger.LogWarning(ex,"Driver document replacement failed");if(newKey!=null)try{DeleteKey(newKey);}catch(IOException){}catch(UnauthorizedAccessException){}db.ChangeTracker.Clear();return View(nameof(DriverApplicationStatus),new DriverApplicationStatusVm{Email=email,Error="Replacement was not saved. Check application status and try again."});}
+        if(oldKey!=null)try{DeleteKey(oldKey);}catch(IOException){}catch(UnauthorizedAccessException){}
+        TempData["Toast"]="Replacement submitted. Your application is awaiting review again.";
+        return View(nameof(DriverApplicationStatus),StatusModel(driver));
+        void DeleteKey(string key){if(kind=="StudentId")imageStore.DeleteIfExists(key);else if(kind=="OfferLetter")offers.Delete(key);else driverStore.DeleteIfExists(key);}
+    }
+    [Authorize][HttpGet][ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public IActionResult OfferLetter(int userId)
+    {
+        if(!User.IsInRole("Admin")&&AdminId!=userId)return Forbid();
+        var doc=db.OfferLetterDocuments.AsNoTracking().SingleOrDefault(x=>x.UserId==userId);
+        if(doc==null||!new OfferLetterStore(environment).TryGetFile(doc.StorageKey,out var path))return NotFound();
+        Response.Headers["X-Content-Type-Options"]="nosniff";Response.Headers["Cache-Control"]="private, no-store";
+        Response.Headers["Content-Security-Policy"]="default-src 'none'; sandbox";
+        return PhysicalFile(path,doc.ContentType,doc.ContentType=="application/pdf"?"offer-letter.pdf":null);
+    }
     // Only administrators may review pending driver registrations.
     [Authorize(Roles="Admin")][HttpGet]
     public IActionResult DriverApprovals()
@@ -288,54 +366,50 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         return View(model);
     }
 
+    private int AdminId => int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:0;
+    private Dictionary<string,string> ReviewFiles(int id)=>DriverReview.Files(db,id,driverStore,imageStore,new OfferLetterStore(environment));
+    private void Audit(int id,string action)=>db.AdminActivities.Add(new AdminActivity{ActorId=AdminId,TargetId=id,Action=action});
     [Authorize(Roles="Admin")][HttpPost][ValidateAntiForgeryToken]
-    public async Task<IActionResult> ApproveDriver(int userId)
+    public async Task<IActionResult> SaveDriverReview(int userId,string[] verified,string decision,string? rejectedKind,string? reason,string? reviewVersion)
     {
+        await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var driver=await db.Users.FindAsync(userId);
-        if(driver==null||driver.Role!="Driver"||driver.Status!="Pending")
-            TempData["Error"]="Only pending driver applications can be approved.";
-        else if(!db.DriverApplications.Any(a=>a.DriverId==userId) ||
-                !db.StudentIdDocuments.Any(x=>x.UserId==userId) ||
-                db.DriverDocuments.Count(x=>x.DriverId==userId && (x.Kind=="CarPhoto" || x.Kind=="DrivingLicence" || x.Kind=="Insurance" || x.Kind=="RoadTax"))!=4)
+        var app=await db.DriverApplications.SingleOrDefaultAsync(a=>a.DriverId==userId);
+        if(driver?.Role!="Driver"||app==null||!(driver.Status=="Pending"||(driver.Status=="Rejected"&&string.IsNullOrEmpty(app.RejectedKind))))return BadRequest("Only pending or legacy rejected applications can be reviewed.");
+        var files=ReviewFiles(userId);
+        // A stale page must not approve newly replaced files.
+        var version=ReviewVersion(files);
+        if(reviewVersion!=version){TempData["Error"]="Documents changed. Review the current files again.";return RedirectToAction(nameof(DriverApplicationDetails),new{userId});}
+        var selected=(verified??Array.Empty<string>()).Where(k=>files.ContainsKey(k)&&DriverReview.Required.Contains(k)).Distinct().ToDictionary(k=>k,k=>files[k]);
+        if(decision=="approve")
         {
-            TempData["Error"]="Cannot approve: driver must submit a student ID, car photo, driving licence, insurance, road tax and vehicle information.";
+            var vehicle=await db.Vehicles.SingleOrDefaultAsync(v=>v.Id==app.VehicleId&&v.OwnerId==userId);
+            if(!DriverReview.Required.All(k=>selected.ContainsKey(k))||vehicle==null||vehicle.InsuranceExpiry.Date<=DateTime.Today||vehicle.RoadTaxExpiry.Date<=DateTime.Today||app.LicenceExpiry.Date<=DateTime.Today)
+            {TempData["Error"]="Verify every required file and ensure all expiry dates are current.";return RedirectToAction(nameof(DriverApplicationDetails),new{userId});}
+            driver.Status="Active";app.RejectedKind=null;app.RejectionReason=null;Audit(userId,"Driver application approved");
         }
-        else
+        else if(decision=="reject")
         {
-            var application=await db.DriverApplications.AsNoTracking().FirstAsync(a=>a.DriverId==userId);
-            var vehicle=await db.Vehicles.AsNoTracking().FirstOrDefaultAsync(v=>v.Id==application.VehicleId && v.OwnerId==userId);
-            if(vehicle==null || vehicle.InsuranceExpiry.Date<=DateTime.Today || vehicle.RoadTaxExpiry.Date<=DateTime.Today || application.LicenceExpiry.Date<=DateTime.Today)
-            {
-                TempData["Error"]="Cannot approve: vehicle, insurance, road-tax and licence must all be current.";
-                return RedirectToAction(nameof(DriverApprovals));
-            }
-            driver.Status="Active";
-            await db.SaveChangesAsync();
-            var delivery=await approvalEmail.SendDecisionAsync(driver);
-            TempData["Toast"]=$"Driver {driver.FullName} approved. The driver can now sign in and view Approved status.";
-            if(delivery.Sent) TempData["Toast"]+=" Email notification was accepted by the SMTP server.";
-            else TempData["Error"]="Email not sent: "+delivery.Message;
+            reason=(reason??"").Trim();
+            if(!DriverReview.Required.Contains(rejectedKind??"")||reason.Length<3||reason.Length>500)
+            {TempData["Error"]="Choose the document to replace and enter a reason (3–500 characters).";return RedirectToAction(nameof(DriverApplicationDetails),new{userId});}
+            selected.Remove(rejectedKind!);app.RejectedKind=rejectedKind;app.RejectionReason=reason;driver.Status="Rejected";Audit(userId,"Driver application returned for correction");
         }
-        return RedirectToAction(nameof(DriverApprovals));
+        else if(decision=="save")Audit(userId,"Driver document checklist saved");
+        else return BadRequest();
+        app.ReviewJson=System.Text.Json.JsonSerializer.Serialize(selected);
+        await db.SaveChangesAsync();await tx.CommitAsync();
+        TempData["Toast"]=decision=="save"?"Document checklist saved.":"Application decision saved.";
+        if(decision!="save") {var delivery=await approvalEmail.SendDecisionAsync(driver);if(!delivery.Sent)TempData["Error"]="Email not sent: "+delivery.Message;}
+        return RedirectToAction(nameof(DriverApplicationDetails),new{userId});
     }
+    private static string ReviewVersion(Dictionary<string,string> files) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("|",files.OrderBy(x=>x.Key).Select(x=>x.Key+":"+x.Value)))));
+    // Older direct approval URLs must not bypass individual document review.
+    [Authorize(Roles="Admin")][HttpPost][ValidateAntiForgeryToken]
+    public IActionResult ApproveDriver(int userId)=>RedirectToAction(nameof(DriverApplicationDetails),new{userId});
+    [Authorize(Roles="Admin")][HttpPost][ValidateAntiForgeryToken]
+    public IActionResult RejectDriver(int userId)=>RedirectToAction(nameof(DriverApplicationDetails),new{userId});
 
-    [Authorize(Roles="Admin")][HttpPost][ValidateAntiForgeryToken]
-    public async Task<IActionResult> RejectDriver(int userId)
-    {
-        var driver=await db.Users.FindAsync(userId);
-        if(driver==null||driver.Role!="Driver"||driver.Status!="Pending")
-            TempData["Error"]="Only pending driver applications can be rejected.";
-        else
-        {
-            driver.Status="Rejected";
-            await db.SaveChangesAsync();
-            var delivery=await approvalEmail.SendDecisionAsync(driver);
-            TempData["Toast"]=$"Driver application for {driver.FullName} rejected. Status can be checked online.";
-            if(delivery.Sent) TempData["Toast"]+=" Email notification was accepted by the SMTP server.";
-            else TempData["Error"]="Email not sent: "+delivery.Message;
-        }
-        return RedirectToAction(nameof(DriverApprovals));
-    }
     [Authorize(Roles="Admin")][HttpPost][ValidateAntiForgeryToken]
     public async Task<IActionResult> ResendDriverDecision(int userId)
     {
@@ -362,6 +436,8 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         ViewBag.Vehicle=vehicle;
         ViewBag.Documents=db.DriverDocuments.AsNoTracking().Where(x=>x.DriverId==userId).Select(x=>x.Kind).ToHashSet();
         ViewBag.HasStudentId=db.StudentIdDocuments.Any(x=>x.UserId==userId);
+        var reviewFiles=ReviewFiles(userId);ViewBag.ReviewFiles=reviewFiles;
+        ViewBag.ReviewVersion=ReviewVersion(reviewFiles);
         return View(application);
     }
 
@@ -372,8 +448,9 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     {
         if(!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var viewerId)) return Challenge();
         if(!User.IsInRole("Admin") && (viewerId!=userId || !User.IsInRole("Driver"))) return Forbid();
+        if(string.IsNullOrWhiteSpace(kind))return NotFound();
         bool isExistingDriverDocument =
-            kind is "CarPhoto" or "DrivingLicence" or "Insurance" or "RoadTax" or "VehicleRegistrationCard";
+            kind is "CarPhoto" or "DrivingLicence" or "Insurance" or "RoadTax" or "VehicleRegistrationCard" or "ProfilePicture";
 
         bool isVehicleInsurance =
             kind.StartsWith("VehicleInsurance_", StringComparison.Ordinal);
@@ -576,6 +653,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             return RedirectToAction(nameof(Login));
         }
 
+        var offerDocuments=await db.OfferLetterDocuments.Where(x=>x.UserId==id).ToListAsync();
         var studentDocuments=await db.StudentIdDocuments.Where(x=>x.UserId==id).ToListAsync();
         var driverDocuments=await db.DriverDocuments.Where(x=>x.DriverId==id).ToListAsync();
         var driverApplications=await db.DriverApplications.Where(x=>x.DriverId==id).ToListAsync();
@@ -583,6 +661,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         try
         {
             await using var transaction=await db.Database.BeginTransactionAsync();
+            db.OfferLetterDocuments.RemoveRange(offerDocuments);
             db.StudentIdDocuments.RemoveRange(studentDocuments);
             db.DriverDocuments.RemoveRange(driverDocuments);
             db.DriverApplications.RemoveRange(driverApplications);
@@ -612,6 +691,14 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             try { driverStore.DeleteIfExists(document.StorageKey); }
             catch(IOException ex) { logger.LogError(ex,"Could not remove driver upload {StorageKey} after account deletion",document.StorageKey); uploadCleanupFailed=true; }
             catch(UnauthorizedAccessException ex) { logger.LogError(ex,"Could not remove driver upload {StorageKey} after account deletion",document.StorageKey); uploadCleanupFailed=true; }
+        }
+        foreach(var app in driverApplications.Where(a=>a.RenewalStorageKey!=null))
+        {try{driverStore.DeleteIfExists(app.RenewalStorageKey!);}catch(IOException){uploadCleanupFailed=true;}catch(UnauthorizedAccessException){uploadCleanupFailed=true;}}
+        foreach(var document in offerDocuments)
+        {
+            try { new OfferLetterStore(environment).Delete(document.StorageKey); }
+            catch(IOException) { uploadCleanupFailed=true; }
+            catch(UnauthorizedAccessException) { uploadCleanupFailed=true; }
         }
         if(uploadCleanupFailed)
             TempData["Error"]="Your account was deleted, but one or more private uploads could not be removed. Please contact an administrator.";

@@ -4,9 +4,11 @@
     var licenceDates=ViewBag.LicenceDates as Dictionary<int,DateTime> ?? new Dictionary<int,DateTime>();
     var driverContacts=ViewBag.DriverContacts as Dictionary<int,UniHop.Models.AppUser> ?? new Dictionary<int,UniHop.Models.AppUser>();
     bool isAdmin=User.IsInRole("Admin");
+    var today=UniHop.Models.FinancePeriod.Today;
+    string TimeLeft(DateTime date){var days=(date.Date-today).Days;return days<0?"Expired":days==0?"Expires today":days+" days remaining";}
 }
-<div class="section-head"><div><div class="eyebrow blue">DRIVER TOOLS</div><h1>Vehicle Document Expiry Alerts</h1><p>Documents expiring within the next 30 days: licence, insurance and road tax.</p></div><a class="btn subtle" href="/m/vehicles">Manage vehicles</a></div>
-<div class="highlight-bar"><div><strong>@Model.Count vehicle(s) need attention</strong><span>@(isAdmin ? "Use the contact links to prepare a reminder in your email or messaging app; messages are not sent automatically." : "Alerts are based on the expiry dates recorded for your vehicle documents.")</span></div><span class="pill warning">30-day window</span></div>
+<div class="section-head"><div><div class="eyebrow blue">DRIVER TOOLS</div><h1>Vehicle Document Expiry Alerts</h1><p>Documents expiring within the next 30 days: licence, insurance and road tax.</p></div><div class="table-tools"><a class="btn subtle" href="/m/vehicles">Manage vehicles</a><a class="btn primary" href="/DocumentRenewal">Document renewal</a></div></div>
+<div class="highlight-bar"><div><strong>@Model.Count vehicle(s) need attention</strong><span>@(isAdmin ? "Use the contact links to prepare a reminder in your email or messaging app; messages are not sent automatically." : "In-app alerts are generated when you use UniHop. Renew expired paperwork before accepting new rides.")</span></div><span class="pill warning">30-day window</span></div>
 <div class="panel padded-table"><div class="panel-head"><div><h3>Upcoming document expiries</h3><p>Driving licence, insurance and road tax validity</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr>@if(isAdmin){<th>Driver</th>}<th>Vehicle</th><th>Insurance expiry</th><th>Road tax expiry</th><th>Licence expiry</th><th>Document status</th><th>Action</th></tr></thead><tbody>
 @foreach(var v in Model)
 {
@@ -16,9 +18,9 @@
     <tr>
         @if(isAdmin){<td><b>@driver?.FullName</b><br/><small>@driver?.Email</small></td>}
         <td><b>@v.PlateNumber</b><br/><small>@v.Make @v.Model</small></td>
-        <td>@v.InsuranceExpiry.ToString("dd MMM yyyy")</td>
-        <td>@v.RoadTaxExpiry.ToString("dd MMM yyyy")</td>
-        <td>@(licenceDates.TryGetValue(v.Id,out var expiry)?expiry.ToString("dd MMM yyyy"):"—")</td>
+        <td>@v.InsuranceExpiry.ToString("dd MMM yyyy")<small class="phase4-expiry">@TimeLeft(v.InsuranceExpiry)</small></td>
+        <td>@v.RoadTaxExpiry.ToString("dd MMM yyyy")<small class="phase4-expiry">@TimeLeft(v.RoadTaxExpiry)</small></td>
+        <td>@(licenceDates.TryGetValue(v.Id,out var expiry)?expiry.ToString("dd MMM yyyy"):"—") @if(licenceDates.ContainsKey(v.Id)){<small class="phase4-expiry">@TimeLeft(expiry)</small>}</td>
         <td><span class="pill warning">Action required</span></td>
         <td>
             @if(isAdmin && driver is not null)
@@ -28,7 +30,7 @@
             }
             else
             {
-                <a class="link-action" href="/m/vehicles/edit/@v.Id">Update documents</a>
+                <a class="link-action" href="/DocumentRenewal">Update documents</a>
             }
         </td>
     </tr>

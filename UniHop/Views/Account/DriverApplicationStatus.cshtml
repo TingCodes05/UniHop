@@ -17,9 +17,27 @@
         <div class="driver-status-result @(isApproved ? "approved" : isPending ? "pending" : "rejected")" role="status" aria-live="polite">
             <div class="driver-status-label">APPLICATION RESULT</div>
             <div class="driver-status-title">@(isApproved ? "Approved" : isPending ? "Pending Approval" : Model.Status == "Rejected" ? "Rejected" : "Unavailable")</div>
-            <p>@(isApproved ? "Your application has been approved. You can now sign in to the Driver Dashboard and publish rides." : isPending ? "Your application is still under review. You cannot access Driver features until Admin approves it." : Model.Status == "Rejected" ? "Your application was not approved. Please contact the UniHop administrator for further assistance." : "Your driver account is not available. Please contact the administrator.")</p>
+            <p>@(isApproved ? "Your application has been approved. You can now sign in to the Driver Dashboard and publish rides." : isPending ? "Your application is still under review. You cannot access Driver features until Admin approves it." : Model.Status == "Rejected" ? "Your application needs correction. Review the reason below or contact the administrator." : "Your driver account is not available. Please contact the administrator.")</p>
             @if(isApproved){<a href="/Account/Login" class="btn primary">Sign In as Driver</a>}
         </div>
+    }
+    @if(Model.Status is "Pending" or "Rejected" or "Active"){
+      var active=Model.Status=="Active";
+      <div class="phase4-status-progress"><h3>Application progress</h3>
+       <div>✓ Account registered</div><div>@Model.VerifiedCount / 8 required documents verified</div><progress max="8" value="@Model.VerifiedCount"></progress>
+       <div>@(active?"✓ Admin approved":Model.Status=="Rejected"?"Correction required":"Awaiting Admin approval")</div>
+       <div>@(active?"✓ Ready to accept rides":"Driver privileges locked")</div>
+      </div>
+    }
+    @if(Model.Status=="Rejected" && !string.IsNullOrEmpty(Model.RejectedKind)){
+      <section class="phase4-reject"><h3>Replace @UniHop.Services.DriverReview.Label(Model.RejectedKind)</h3><p>@Model.RejectionReason</p>
+      <form method="post" action="/Account/ResubmitDriverDocument" enctype="multipart/form-data">
+       @Html.AntiForgeryToken()<input type="hidden" name="email" value="@Model.Email"/>
+       <label>Replacement document<input type="file" name="document" accept=".jpg,.jpeg,.png,.webp,.pdf" required /></label>
+       @if(Model.RejectedKind is "DrivingLicence" or "Insurance" or "RoadTax"){<label>New expiry date<input type="date" name="expiry" required/></label>}
+       <label>Confirm password<input type="password" name="password" required autocomplete="current-password"/></label>
+       <button class="btn primary wide" type="submit">Resubmit document</button>
+      </form></section>
     }
     <form method="post" action="/Account/DriverApplicationStatus" autocomplete="on">
         @Html.AntiForgeryToken()

@@ -17,21 +17,34 @@
   else
   {
     <div class="driver-review-grid"><div><b>Car make / model</b><span>@car.Make @car.Model</span></div><div><b>Plate number</b><span>@car.PlateNumber</span></div><div><b>Colour</b><span>@car.Colour</span></div><div><b>Passenger capacity</b><span>@car.PassengerCapacity</span></div><div><b>Licence number</b><span>@Model.LicenceNumber</span></div><div><b>Licence expiry</b><span>@Model.LicenceExpiry.ToString("dd MMM yyyy")</span></div><div><b>Insurance expiry</b><span>@car.InsuranceExpiry.ToString("dd MMM yyyy")</span></div><div><b>Road tax expiry</b><span>@car.RoadTaxExpiry.ToString("dd MMM yyyy")</span></div></div>
-    <div class="driver-document-grid">
-      @foreach(var entry in new[]{(Key:"CarPhoto",Title:"Car photo"),(Key:"DrivingLicence",Title:"Driving licence"),(Key:"Insurance",Title:"Insurance proof"),(Key:"RoadTax",Title:"Road tax proof"),(Key:"VehicleRegistrationCard",Title:"Vehicle Registration Card (VOC)")})
-      {
-        <div class="driver-document-card"><strong>@entry.Title</strong>
-          @if(docs.Contains(entry.Key)){<a href="/Account/DriverDocument?userId=@driver?.Id&amp;kind=@entry.Key" target="_blank" rel="noopener">View / Download document</a>}
-          else if(entry.Key=="VehicleRegistrationCard"){<span class="approval-status pending">Not uploaded (older application)</span>}else{<span class="approval-status rejected">Missing document</span>}
-        </div>
-      }
-    </div>
-    @if(driver?.Status=="Pending")
-    {
-      <div class="approval-actions" style="margin-top:20px">
-        <form method="post" action="/Account/ApproveDriver">@Html.AntiForgeryToken()<input type="hidden" name="userId" value="@driver.Id" /><button class="btn primary" type="submit">Approve driver</button></form>
-        <form method="post" action="/Account/RejectDriver" onsubmit="return confirm('Reject this driver application?')">@Html.AntiForgeryToken()<input type="hidden" name="userId" value="@driver.Id" /><button class="btn subtle" type="submit">Reject driver</button></form>
-      </div>
-    }
   }
 </section>
+@{
+ var files=ViewBag.ReviewFiles as Dictionary<string,string> ?? new Dictionary<string,string>();
+ var review=UniHop.Services.DriverReview.Read(Model);
+ var count=UniHop.Services.DriverReview.Required.Count(k=>UniHop.Services.DriverReview.Verified(files,review,k));
+ bool canReview=Model!=null && (driver?.Status=="Pending" || (driver?.Status=="Rejected" && string.IsNullOrEmpty(Model.RejectedKind)));
+}
+<section class="panel approval-panel phase4-review">
+ <div class="panel-head"><div><h3>Document verification</h3><p>Open each private document before marking it verified.</p></div><strong id="phase4-review-count">@count / 8 verified</strong></div>
+ @if(!string.IsNullOrWhiteSpace(Model?.RejectionReason)){<div class="alert warning">@UniHop.Services.DriverReview.Label(Model.RejectedKind ?? "") — @Model.RejectionReason</div>}
+ <form method="post" action="/Account/SaveDriverReview" id="phase4-review-form">
+ @Html.AntiForgeryToken()<input type="hidden" name="userId" value="@driver?.Id"/><input type="hidden" name="reviewVersion" value="@ViewBag.ReviewVersion"/>
+ @foreach(var kind in UniHop.Services.DriverReview.Required){
+  bool present=files.ContainsKey(kind);bool checkedFile=UniHop.Services.DriverReview.Verified(files,review,kind);
+  var url=kind=="StudentId"?Url.Action("StudentIdPicture","Account",new{userId=driver?.Id}):kind=="OfferLetter"?Url.Action("OfferLetter","Account",new{userId=driver?.Id}):Url.Action("DriverDocument","Account",new{userId=driver?.Id,kind});
+  <div class="phase4-doc-row"><div><strong>@UniHop.Services.DriverReview.Label(kind)</strong><small>@(present?"Uploaded":"Missing file — request replacement")</small></div>
+  @if(present){<a class="btn subtle" href="@url" target="_blank" rel="noopener">View / Download</a>}
+  <label class="phase4-check"><input type="checkbox" name="verified" value="@kind" checked="@checkedFile" disabled="@(!present || !canReview)"/> Verified</label></div>
+ }
+ @if(canReview){
+  <div class="approval-actions"><button type="submit" class="btn subtle" name="decision" value="save">Save checklist</button><button type="submit" class="btn primary" name="decision" value="approve" id="phase4-approve">Approve driver</button></div>
+  <div class="phase4-reject"><h3>Request a correction</h3><p>Choose one document and explain what must be corrected. The driver can replace it without creating another account.</p>
+   <label for="phase4-kind">Document</label><select id="phase4-kind" name="rejectedKind"><option value="">Select document</option>@foreach(var kind in UniHop.Services.DriverReview.Required){<option value="@kind">@UniHop.Services.DriverReview.Label(kind)</option>}</select>
+   <label for="phase4-reason">Reason</label><textarea id="phase4-reason" name="reason" maxlength="500" rows="3"></textarea>
+   <button type="submit" name="decision" value="reject" class="btn subtle">Return for correction</button>
+  </div>
+ }
+ </form>
+</section>
+@section Scripts {<script src="~/js/unihop-phase-four-admin.js" asp-append-version="true"></script>}

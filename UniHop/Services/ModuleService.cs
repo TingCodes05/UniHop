@@ -316,21 +316,22 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         {
             case "users":
                 var u=id.HasValue?db.Users.Find(id.Value):new AppUser();if(u==null)break;
-                m.Fields=[F("FullName","Full name",u.FullName),F("Email","Email address",u.Email,"email"),F("StudentId","Student ID",u.StudentId,req:false),F("Phone","Phone",u.Phone,req:false),Choose("Role","Account role",u.Role,"Passenger","Driver","Admin"),Choose("Status","Status",u.Status,"Active","Pending","Rejected","Suspended"),F("Password","New password",null,"password",!id.HasValue,"Leave blank when editing to keep existing password."),F("EmergencyContactName","Emergency contact name",u.EmergencyContactName,req:false),F("EmergencyContactPhone","Emergency contact number",u.EmergencyContactPhone,req:false)];break;
+                m.Fields=[F("FullName","Full name",u.FullName),F("Email","Email address",u.Email,"email"),F("StudentId","Student ID",u.StudentId,req:false),F("Phone","Phone",u.Phone,req:false),Choose("Role","Account role",u.Role,u.Role),Choose("Status","Status",u.Status,u.Status),F("Password","New password",null,"password",!id.HasValue,"Leave blank when editing to keep existing password."),F("EmergencyContactName","Emergency contact name",u.EmergencyContactName,req:false),F("EmergencyContactPhone","Emergency contact number",u.EmergencyContactPhone,req:false)];break;
             case "vehicles":
                 var v=id.HasValue?db.Vehicles.Find(id.Value):new Vehicle();if(v==null)break;
                 m.VehicleOwnerId = v.OwnerId;
+                m.PrimaryApplicationVehicle=id.HasValue&&db.DriverApplications.Any(a=>a.VehicleId==v.Id&&a.DriverId==v.OwnerId);
 
                 m.HasInsuranceProof = id.HasValue &&
                     db.DriverDocuments.Any(x =>
                         x.DriverId == v.OwnerId &&
-                        x.Kind == $"VehicleInsurance_{v.Id}"
+                        (x.Kind == $"VehicleInsurance_{v.Id}" || (m.PrimaryApplicationVehicle&&x.Kind=="Insurance"))
                     );
 
                 m.HasRoadTaxProof = id.HasValue &&
                     db.DriverDocuments.Any(x =>
                         x.DriverId == v.OwnerId &&
-                        x.Kind == $"VehicleRoadTax_{v.Id}"
+                        (x.Kind == $"VehicleRoadTax_{v.Id}" || (m.PrimaryApplicationVehicle&&x.Kind=="RoadTax"))
                     );
                 m.Fields=[];
                 if(role=="Admin")m.Fields.Add(Options("OwnerId","Driver",v.OwnerId>0?v.OwnerId.ToString():"",Drivers()));
@@ -495,7 +496,9 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     Check(new System.ComponentModel.DataAnnotations.EmailAddressAttribute().IsValid(email),"Enter a valid email address.");
                     Check(!db.Users.Any(x=>x.Email==email&&x.Id!=u!.Id),"Email already exists.");
                     var r=Get(f,"Role");Check(new[]{"Passenger","Driver","Admin"}.Contains(r),"Select a valid role.");
-                    u!.FullName=name;u.Email=email;u.Phone=Get(f,"Phone");u.StudentId=Get(f,"StudentId");u.Role=r;
+                    Check(r==u!.Role && Get(f,"Status")==u.Status,"Use Driver Approvals or Block / Unblock to change account status. Account roles cannot be changed here.");
+                    db.AdminActivities.Add(new AdminActivity{ActorId=uid,TargetId=u.Id,Action="User profile edited"});
+                    u.FullName=name;u.Email=email;u.Phone=Get(f,"Phone");u.StudentId=Get(f,"StudentId");u.Role=r;
                     u.Status=Get(f,"Status");Check(new[]{"Active","Pending","Rejected","Suspended"}.Contains(u.Status),"Select a valid account status.");
                     if(id==uid)Check(u.Role=="Admin" && u.Status=="Active","You cannot demote or suspend your own admin account.");
                     u.EmergencyContactName=Get(f,"EmergencyContactName");u.EmergencyContactPhone=Get(f,"EmergencyContactPhone");
@@ -509,6 +512,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     int owner=role=="Admin"?Int(f,"OwnerId"):uid;
                     if(id.HasValue&&role=="Admin"&&!f.ContainsKey("OwnerId"))owner=v!.OwnerId;
                     Check(db.Users.Any(x=>x.Id==owner&&x.Role=="Driver"),"Select an existing driver.");
+                    bool verifiedVehicle=id.HasValue&&db.DriverApplications.Any(a=>a.VehicleId==id.Value);
+                    if(verifiedVehicle)Check(owner==v!.OwnerId&&Get(f,"PlateNumber").ToUpperInvariant()==v.PlateNumber&&When(f,"InsuranceExpiry").Date==v.InsuranceExpiry.Date&&When(f,"RoadTaxExpiry").Date==v.RoadTaxExpiry.Date,"Verified vehicle owner, plate and expiry dates cannot be changed here. Use Document Renewal.");
                     v!.OwnerId=owner;v.PlateNumber=Get(f,"PlateNumber").ToUpperInvariant();v.Make=Get(f,"Make");v.Model=Get(f,"Model");v.Colour=Get(f,"Colour");
                     Need(v.PlateNumber,"Registration plate");Need(v.Make,"Make");Need(v.Model,"Model");
                     Check(!db.Vehicles.Any(x=>x.PlateNumber==v.PlateNumber&&x.Id!=v.Id),"Plate number already registered.");
@@ -540,7 +545,9 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                         await db.SaveChangesAsync();
                     }
 
-                    // Save insurance proof.
+                    // Primary application documents are replaced only through reviewed renewal.
+                    if(!verifiedVehicle)
+                    {
                     await SaveVehicleProofAsync(
                         owner,
                         v.Id,
@@ -558,6 +565,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                         isNewVehicle
                     );
 
+                    }
+                    if(role=="Admin")db.AdminActivities.Add(new AdminActivity{ActorId=uid,TargetId=owner,Action="Vehicle details edited"});
                     await db.SaveChangesAsync();
 
                     await transaction.CommitAsync();
@@ -949,9 +958,12 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         var next=block?"Suspended":"Active";
         try
         {
+            await using var tx=await db.Database.BeginTransactionAsync();
             var changed=await db.Users.Where(u=>u.Id==id && u.Status==expected)
                 .ExecuteUpdateAsync(setters=>setters.SetProperty(u=>u.Status,next));
             if(changed==0)return(false,"User not found or account status has changed. Refresh the list and try again.");
+            db.AdminActivities.Add(new AdminActivity{ActorId=uid,TargetId=id,Action=block?"User account suspended":"User account restored"});
+            await db.SaveChangesAsync();await tx.CommitAsync();
             return(true,block?"User blocked successfully. Account records are retained.":"User unblocked successfully. The account is active again.");
         }
         catch(DbUpdateException)

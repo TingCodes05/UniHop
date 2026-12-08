@@ -1,0 +1,16 @@
+@{ViewData["Title"]="Operations Overview";var days=(DateTime[])ViewBag.Days;var completed=(int[])ViewBag.CompletedDays;var cancelled=(int[])ViewBag.CancelledDays;int max=Math.Max(1,Math.Max(completed.Max(),cancelled.Max()));}
+<div class="section-head"><div><div class="eyebrow blue">UNIHOP · ADMINISTRATION</div><h1>Operations Overview</h1><p>Manage your campus carpooling platform.</p></div><a class="btn subtle" href="/AdminOperations/Activity">Activity log</a></div>
+<div class="phase4-metrics">
+ @foreach(var item in new[]{("Total users",((int)ViewBag.TotalUsers).ToString()),("Active drivers",((int)ViewBag.ActiveDrivers).ToString()),("Completed bookings",((int)ViewBag.Completed).ToString()),("Recorded commission","RM "+((decimal)ViewBag.Commission).ToString("0.00"))}){<div class="panel phase4-metric"><small>@item.Item1</small><strong>@item.Item2</strong></div>}
+</div>
+<div class="phase4-operations-grid">
+<section class="panel approval-panel"><h2>Action required</h2>
+ @foreach(var item in new[]{("Pending driver applications",(int)ViewBag.Pending,"/Account/DriverApprovals"),("Expiring or expired vehicle documents",(int)ViewBag.Expiry,"/Features/ExpiryAlerts"),("Open safety reports",(int)ViewBag.Safety,"/Features/Safety"),("Pending referrals",(int)ViewBag.Referrals,"/Features/Referrals"),("Pending document renewals",(int)ViewBag.Renewals,"/DocumentRenewal")}){<a class="phase4-task" href="@item.Item3"><span>@item.Item1</span><strong>@item.Item2 →</strong></a>}
+</section>
+<section class="panel approval-panel"><h2>Weekly booking activity</h2><p>Bookings created in the last seven days, by current status.</p><div class="phase4-chart" aria-label="Completed and cancelled bookings by creation date">
+ @for(int i=0;i<days.Length;i++){<div class="phase4-bar-group"><div class="phase4-bars"><div class="phase4-bar" style="height:@(100*completed[i]/max)%" title="Completed @completed[i]">@completed[i]</div><div class="phase4-bar cancelled" style="height:@(100*cancelled[i]/max)%" title="Cancelled @cancelled[i]">@cancelled[i]</div></div><small>@days[i].ToString("ddd")</small></div>}
+ </div><p class="input-help">Pink: completed · Grey: cancelled</p></section>
+</div>
+<section class="panel approval-panel"><h2>Quick management</h2><div class="phase4-quick">
+ @foreach(var item in new[]{("Users","/m/users"),("Vehicles","/m/vehicles"),("Bookings","/m/bookings"),("Payments","/m/payments"),("Commission report","/CommissionReport"),("Withdrawals","/AdminWithdrawals"),("Safety","/Features/Safety"),("Driver approvals","/Account/DriverApprovals"),("Activity log","/AdminOperations/Activity")}){<a class="btn subtle" href="@item.Item2">@item.Item1 →</a>}
+</div></section>

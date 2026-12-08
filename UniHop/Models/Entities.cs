@@ -41,6 +41,13 @@ public class DriverApplication
     [Required, StringLength(35)] public string LicenceNumber { get; set; } = "";
     public DateTime LicenceExpiry { get; set; }
     public DateTime SubmittedAt { get; set; } = DateTime.UtcNow;
+    public string? ReviewJson { get; set; }
+    public string? RejectedKind { get; set; }
+    public string? RejectionReason { get; set; }
+    public string? RenewalKind { get; set; }
+    public string? RenewalStorageKey { get; set; }
+    public string? RenewalMime { get; set; }
+    public DateTime? RenewalExpiry { get; set; }
 }
 
 // Private files: car photo, driver's licence, insurance proof and road tax proof.

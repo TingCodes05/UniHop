@@ -54,6 +54,7 @@ public class ModuleFormVm
     public string Error { get; set; } = "";
     public bool Readonly { get; set; }
     public int VehicleOwnerId { get; set; }
+    public bool PrimaryApplicationVehicle { get; set; }
     public bool HasInsuranceProof { get; set; }
     public bool HasRoadTaxProof { get; set; }
     public List<FieldVm> Fields { get; set; } = [];

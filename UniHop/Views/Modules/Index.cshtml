@@ -56,9 +56,18 @@
 {<div class="highlight-bar"><div><strong>Passenger bookings</strong><span>Confirm pickup to open directions to the destination. Confirm payment after you receive the fare.</span></div><a class="btn subtle" href="/m/payments">View Payment Records</a></div>}
 @if(Model.Slug=="bookings"&&role=="Passenger")
 {<div class="highlight-bar"><div><strong>Your accepted ride requests</strong><span>Once a driver accepts your request, it appears here as Confirmed. The Pay for Ride button becomes available after your driver marks you as Boarded.</span></div><a class="btn subtle" href="/ride-requests">My Ride Requests</a></div>}
+@if(Model.Slug=="users" && role=="Admin"){
+ <div class="phase4-metrics">@foreach(var item in new[]{("Total users",Model.Rows.Count),("Active",Model.Rows.Count(r=>r.Cells[3]=="Active")),("Suspended",Model.Rows.Count(r=>r.Cells[3]=="Suspended")),("Pending",Model.Rows.Count(r=>r.Cells[3]=="Pending"))){<div class="panel phase4-metric"><small>@item.Item1</small><strong>@item.Item2</strong></div>}</div>
+}
+@if(Model.Slug=="vehicles" && (role=="Admin"||role=="Driver")){
+ <div class="highlight-bar"><div><strong>Vehicle document status</strong><span>Review expiring paperwork and approved renewal dates.</span></div><a class="btn subtle" href="/Features/ExpiryAlerts">Expiry alerts</a><a class="btn primary" href="/DocumentRenewal">Document renewal</a></div>
+}
 <div class="panel padded-table">
  <div class="panel-head"><div><h3>@(Model.UpcomingOnly ? "Scheduled and ongoing bookings" : Model.Slug=="bookings" && role=="Passenger" ? "My booked trips" : Model.Slug=="payments" && role=="Passenger" ? "My payment records" : Model.Slug=="rewards" && role=="Passenger" ? "Rewards available to redeem" : "All records") <span class="count-dot">@Model.Rows.Count</span></h3><p>Search, filter and sort your @(Model.Slug=="rewards"?"reward catalogue":"module records")</p></div>
  <div class="table-tools"><input id="tableSearch" type="search" placeholder="Search records..." class="table-search" aria-label="Search records" />
+    @if(Model.Slug=="users" && role=="Admin"){
+      <select id="filterDriver" class="table-filter" aria-label="Filter by account role"><option value="">All roles</option><option value="Passenger">Customer</option><option value="Driver">Driver</option><option value="Admin">Admin</option></select>
+    }
     @if (Model.Slug == "reviews")
     {
      <select id="filterDriver" class="table-filter">
@@ -85,8 +94,8 @@
  {
  var bookingStatus = Model.Slug == "bookings" ? row.Cells.LastOrDefault() : null;
  <tr data-row-id="@row.Id"
-    data-status="@(Model.Headers.Count>0?row.Cells.LastOrDefault():"")"
-    data-driver="@(Model.Slug == "reviews" ? row.Cells[1] : "")"
+    data-status="@(Model.Slug=="users"?row.Cells[3]:Model.Headers.Count>0?row.Cells.LastOrDefault():"")"
+    data-driver="@(Model.Slug=="users"?row.Cells[2]:Model.Slug == "reviews" ? row.Cells[1] : "")"
 >
  @for (var cellIndex = 0; cellIndex < row.Cells.Count; cellIndex++)
  {

@@ -9,7 +9,7 @@
 @if(isPassengerBooking && !Model.Id.HasValue){<div class="booking-progress"><span>1 · Find a Ride</span><span class="current">2 · Review details</span><span>3 · My Bookings</span></div>}
 @if(Model.Slug=="bookings" && Model.Id.HasValue && (User.IsInRole("Passenger") || User.IsInRole("Driver"))){<section class="panel smart-trip" data-smart-booking="@Model.Id.Value"></section>}
 @if(Model.Slug=="reviews" && (User.IsInRole("Passenger") || User.IsInRole("Driver"))){<div id="smart-review-trip" class="smart-trip" hidden></div>}
-@if(Model.Slug=="users" && Model.Id.HasValue && User.IsInRole("Admin")){<img class="smart-avatar large" src="/SmartRide/Photo/@Model.Id.Value" alt="Account profile picture"/>}
+@if(Model.Slug=="users" && Model.Id.HasValue && User.IsInRole("Admin")){<img class="smart-avatar large" src="/SmartRide/Photo/@Model.Id.Value" alt="Account profile picture"/><div class="table-tools"><a class="btn subtle" href="/Account/OfferLetter?userId=@Model.Id.Value" target="_blank" rel="noopener">View student offer letter (if uploaded)</a></div>}
 @if(isPassengerBooking && Model.BookingRide is { } br)
 {
  <section class="booking-trip-summary" aria-label="Selected trip and safety details">
@@ -81,7 +81,7 @@
  else if(f.Type=="select") {<select id="field_@f.Name" name="@f.Name" disabled="@Model.Readonly" required="@(f.Required&&!Model.Readonly)"><option value="">-- Select --</option>@foreach(var choice in f.Options){<option value="@choice.Value" selected="@(choice.Value==f.Value)">@choice.Label</option>}</select>}
  else if(f.Type=="textarea"){<textarea id="field_@f.Name" name="@f.Name" rows="4" readonly="@Model.Readonly" required="@(f.Required&&!Model.Readonly)">@f.Value</textarea>}
  else if(f.Name=="EstimatedTripCost" && Model.Slug=="rides") {<input id="field_EstimatedTripCost" name="EstimatedTripCost" type="number" min="0.01" max="10000" step="0.01" value="@f.Value" readonly required="@(!Model.Readonly)" /><small class="input-help">Automatically calculated from the road distance; drivers cannot edit this amount.</small>}
- else {<input id="field_@f.Name" name="@f.Name" type="@f.Type" value="@f.Value" step="@(f.Type=="number"?"any":null)" readonly="@(Model.Readonly || (Model.Slug=="rides" && f.Name=="EstimatedTripCost"))" required="@(f.Required&&!Model.Readonly && !(Model.Slug=="rides" && f.Name=="EstimatedTripCost"))" />}
+ else {<input id="field_@f.Name" name="@f.Name" type="@f.Type" value="@f.Value" step="@(f.Type=="number"?"any":null)" readonly="@(Model.Readonly || (Model.Slug=="rides" && f.Name=="EstimatedTripCost") || (Model.PrimaryApplicationVehicle && (f.Name is "PlateNumber" or "InsuranceExpiry" or "RoadTaxExpiry")))" required="@(f.Required&&!Model.Readonly && !(Model.Slug=="rides" && f.Name=="EstimatedTripCost"))" />}
   @if(Model.Slug=="rides" && !Model.Readonly && (f.Name=="Origin" || f.Name=="Destination"))
   {
    <div class="ride-free-map-field-action" style="margin-top:9px">
@@ -101,7 +101,7 @@
         {
             <p>
                 <strong>Insurance Proof:</strong>
-                <a href="/Account/DriverDocument?userId=@Model.VehicleOwnerId&kind=VehicleInsurance_@Model.Id"
+                <a href="/Account/DriverDocument?userId=@Model.VehicleOwnerId&kind=@(Model.PrimaryApplicationVehicle?"Insurance":"VehicleInsurance_"+Model.Id)"
                    target="_blank">
                     View Insurance Proof
                 </a>
@@ -116,7 +116,7 @@
         {
             <p>
                 <strong>Road Tax Proof:</strong>
-                <a href="/Account/DriverDocument?userId=@Model.VehicleOwnerId&kind=VehicleRoadTax_@Model.Id"
+                <a href="/Account/DriverDocument?userId=@Model.VehicleOwnerId&kind=@(Model.PrimaryApplicationVehicle?"RoadTax":"VehicleRoadTax_"+Model.Id)"
                    target="_blank">
                     View Road Tax Proof
                 </a>
@@ -128,7 +128,8 @@
         }
     </div>
 }
-@if (Model.Slug == "vehicles" && !Model.Readonly)
+@if(Model.Slug=="vehicles"&&Model.PrimaryApplicationVehicle&&!Model.Readonly){<div class="highlight-bar"><div><strong>Verified vehicle documents</strong><span>Use Document Renewal to change approved expiry dates and evidence.</span></div><a href="/DocumentRenewal" class="btn subtle">Document Renewal</a></div>}
+@if (Model.Slug == "vehicles" && !Model.Readonly && !Model.PrimaryApplicationVehicle)
 {
     <div class="form-grid">
 

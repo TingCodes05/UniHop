@@ -107,7 +107,8 @@
     function action(a) {
         if(a.rideRequestId<=0){
             post('read/'+a.id).catch(()=>{});
-            if(a.kind==='LostFoundMessage')location.assign('/lost-found-chat/'+(-a.rideRequestId));
+            if(a.kind==='DocExpiry')location.assign('/DocumentRenewal');
+            else if(a.kind==='LostFoundMessage')location.assign('/lost-found-chat/'+(-a.rideRequestId));
             else if(a.kind==='PaymentPending')location.assign('/m/payments');
             else if(['TripCompleted','PaymentPaid','Withdrawal','Safety'].includes(a.kind))window.UniHopSmart?.show(a);
             else location.assign('/m/bookings/view/'+(-a.rideRequestId));
@@ -130,7 +131,7 @@
         const box = document.createElement('div'), title = document.createElement('strong');
         const detail = document.createElement('p'), actions = document.createElement('div');
         box.className = toast ? 'ra-toast' : 'ra-item'; box.dataset.alert = String(a.id);
-        title.textContent = (labels[a.kind] || 'Ride update') + ' · ' + a.senderName;
+        title.textContent = (a.kind==='DocExpiry'?'Document renewal':labels[a.kind] || 'Ride update') + ' · ' + a.senderName;
         detail.textContent = a.detail || 'Ride request #' + a.rideRequestId;
         actions.className = 'ra-actions';
         actions.append(button(a.rideRequestId<=0?'View details':opensRequest(a)?'View request':'Open chat',()=>action(a)));
@@ -172,7 +173,7 @@
                 toasts.prepend(box);
                 while (toasts.children.length > 3) toasts.lastElementChild.remove();
                 setTimeout(() => box.remove(),12000);
-                background(labels[a.kind] || 'Ride update', a.senderName + (a.detail ? ' · ' + a.detail : ''), 'item-' + a.id, () => action(a));
+                background(a.kind==='DocExpiry'?'Document renewal':labels[a.kind] || 'Ride update', a.senderName + (a.detail ? ' · ' + a.detail : ''), 'item-' + a.id, () => action(a));
             }
         }
         if (chatThrough(visibleChat())) refreshChat();

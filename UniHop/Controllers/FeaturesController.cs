@@ -15,7 +15,7 @@ public class FeaturesController(UniHopDb db, RideAlertDelivery delivery):Control
     public IActionResult ExpiryAlerts()
     {
         if(Role is not ("Driver" or "Admin"))return RedirectToAction("Denied","Home");
-        var threshold=DateTime.Today.AddDays(30);
+        var threshold=FinancePeriod.Today.AddDays(30);
         var vehicles=db.Vehicles.AsNoTracking()
             .Where(v=>Role=="Admin"||v.OwnerId==Uid)
             .ToList();

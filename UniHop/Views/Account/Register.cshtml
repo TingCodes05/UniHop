@@ -34,9 +34,15 @@
                 </div>
                 <p id="roleApprovalMessage" class="account-role-hint" aria-live="polite">@((selectedRole=="Driver") ? "Driver applications require administrator approval before you can sign in and accept passenger requests." : "Passenger accounts are activated immediately. No administrator approval is required.")</p>
             </fieldset>
+            <div id="phase4-steps" class="phase4-steps" hidden aria-label="Registration progress"></div>
+            <div data-reg-step="0"><h3>Personal information</h3>
+            <div class="form-group"><label for="profilePicture">Profile picture *</label>
+                <img id="smart-profile-preview" class="smart-avatar large" hidden alt="Profile picture preview" style="object-fit:cover;border-radius:50%" />
+                <input id="profilePicture" name="profilePicture" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required />
+                <small class="input-help">Upload a clear photo of yourself (JPG, PNG or WebP, maximum 5 MB). Visible to you, your assigned ride partner and Admin.</small>
+            </div>
             <div class="form-row">
                 <div class="form-group"><label for="regName">Full name *</label><input id="regName" name="fullName" value="@ViewBag.FullName" required minlength="2" maxlength="100" autocomplete="name" /></div>
-                <div class="form-group"><label for="regStudentId">Student ID *</label><input id="regStudentId" name="studentId" value="@ViewBag.StudentId" placeholder="e.g. 25SMD04648" required maxlength="10" pattern="([0-9]{2}[A-Za-z]{3}[0-9]{5}|[0-9]{7,10})" autocapitalize="characters" aria-describedby="studentHelp" /><small class="input-help" id="studentHelp">Example: 25SMD04648 or 7–10 digits.</small></div>
             </div>
             <div class="form-group"><label for="regEmail">Email address *</label><input id="regEmail" type="email" name="email" value="@ViewBag.Email" required maxlength="140" autocomplete="email" /></div>
             <div class="form-group"><label for="regPhone">Malaysian phone number *</label><input id="regPhone" type="tel" name="phone" value="@ViewBag.Phone" maxlength="24" placeholder="012-3456789" autocomplete="tel" required aria-describedby="phoneHelp" /><small id="phoneHelp" class="input-help">Malaysian mobile: 01X-XXXXXXX or +60 format.</small></div>
@@ -45,19 +51,19 @@
                 <div class="form-group"><label for="regConfirm">Confirm password *</label><div class="password-row"><input id="regConfirm" type="password" name="confirmPassword" minlength="8" maxlength="64" required autocomplete="new-password" /><button type="button" class="password-toggle" data-toggle-password="regConfirm">Show</button></div></div>
             </div>
             <div id="passwordRules" class="validation-hints" aria-live="polite">Password must contain 8–64 characters, uppercase &amp; lowercase letters, a number and a symbol.</div>
+            <div class="form-group"><label for="regReferral">Referral code (optional)</label><input id="regReferral" name="referralCode" value="@ViewBag.ReferralCode" placeholder="Use a friend's UniHop code" /></div>
+            </div>
+            <div data-reg-step="1"><h3>Student verification</h3>
+                <div class="form-group"><label for="regStudentId">Student ID *</label><input id="regStudentId" name="studentId" value="@ViewBag.StudentId" placeholder="e.g. 25SMD04648" required maxlength="10" pattern="([0-9]{2}[A-Za-z]{3}[0-9]{5}|[0-9]{7,10})" autocapitalize="characters" aria-describedby="studentHelp" /><small class="input-help" id="studentHelp">Example: 25SMD04648 or 7–10 digits.</small></div>
             <div class="form-group student-id-upload"><label for="regStudentCard">Student ID picture * (JPG, PNG, WebP)</label>
                 <input id="regStudentCard" name="studentIdPicture" type="file" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required aria-describedby="cardHelp" />
                 <small id="cardHelp" class="input-help">Upload a clear picture of your university student card. Max 5MB. Only you and Admin can view it.</small>
                 <img id="studentIdPreview" class="student-id-preview" hidden alt="Preview of the selected student ID card image" />
             </div>
             <div class="form-group"><label for="offerLetter">Student Offer Letter * (PDF, JPG, PNG)</label><input id="offerLetter" name="offerLetter" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required /><small class="input-help">University offer letter required for both Passenger and Driver. Maximum 5MB; stored privately.</small></div>
-            <div class="form-group"><label for="profilePicture">Profile picture *</label>
-                <img id="smart-profile-preview" class="smart-avatar large" hidden alt="Profile picture preview" style="object-fit:cover;border-radius:50%" />
-                <input id="profilePicture" name="profilePicture" type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" required />
-                <small class="input-help">Upload a clear photo of yourself (JPG, PNG or WebP, maximum 5 MB). Visible to you, your assigned ride partner and Admin.</small>
             </div>
             <section id="driverDetails" class="driver-registration" aria-labelledby="driverHeading" hidden>
-              <div class="driver-registration-title"><span class="eyebrow blue">DRIVER APPLICATION</span><h3 id="driverHeading">Driving licence &amp; vehicle details</h3><p>For Driver applicants only. Admin will review your licence, vehicle and documents before your account is approved.</p></div>
+              <div data-reg-step="2"><div class="driver-registration-title"><span class="eyebrow blue">DRIVER APPLICATION</span><h3 id="driverHeading">Driving licence &amp; vehicle details</h3><p>For Driver applicants only. Admin will review your licence, vehicle and documents before your account is approved.</p></div>
               <div class="form-row">
                 <div class="form-group"><label for="vehicleMake">Car make *</label><input id="vehicleMake" data-driver-required name="vehicleMake" value="@ViewBag.VehicleMake" placeholder="Perodua" maxlength="60" /></div>
                 <div class="form-group"><label for="vehicleModel">Car model *</label><input id="vehicleModel" data-driver-required name="vehicleModel" value="@ViewBag.VehicleModel" placeholder="Myvi" maxlength="70" /></div>
@@ -76,15 +82,23 @@
               </div>
               <div class="form-group"><label for="roadTaxExpiry">Road tax expiry *</label><input id="roadTaxExpiry" data-driver-required name="roadTaxExpiry" type="date" value="@ViewBag.RoadTaxExpiry" /></div>
               <div class="form-group"><label for="vehiclePhoto">Vehicle photo *</label><input id="vehiclePhoto" data-driver-required data-driver-upload type="file" name="vehiclePhoto" accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" /><small class="input-help">A clear photo showing the car exterior and plate, JPG/PNG/WebP, maximum 5 MB.</small></div>
+              </div><div data-reg-step="3"><h3>Verification documents</h3>
               <div class="form-group"><label for="drivingLicencePhoto">Driving licence photo/document *</label><input id="drivingLicencePhoto" data-driver-required data-driver-upload type="file" name="drivingLicencePhoto" accept=".jpg,.jpeg,.png,.webp,.pdf,application/pdf" /><small class="input-help">JPG, PNG, WebP or PDF; maximum 5 MB.</small></div>
               <div class="form-group"><label for="insuranceDocument">Insurance document *</label><input id="insuranceDocument" data-driver-required data-driver-upload type="file" name="insuranceDocument" accept=".jpg,.jpeg,.png,.webp,.pdf,application/pdf" /></div>
               <div class="form-group"><label for="vehicleRegistrationCard">Vehicle Registration Card (VOC) *</label><input id="vehicleRegistrationCard" data-driver-required data-driver-upload type="file" name="vehicleRegistrationCard" accept=".jpg,.jpeg,.png,.webp,.pdf,application/pdf" /><small class="input-help">Upload your vehicle registration certificate (car grant / geran kereta). JPG, PNG, WebP or PDF; maximum 5 MB.</small></div>
               <div class="form-group"><label for="roadTaxDocument">Road tax document *</label><input id="roadTaxDocument" data-driver-required data-driver-upload type="file" name="roadTaxDocument" accept=".jpg,.jpeg,.png,.webp,.pdf,application/pdf" /></div>
               <div class="alert warning">This is a student project verification process. Uploads are private. Driver privileges remain disabled until Admin approves the application.</div>
+              </div>
             </section>
-            <div class="form-group"><label for="regReferral">Referral code (optional)</label><input id="regReferral" name="referralCode" value="@ViewBag.ReferralCode" placeholder="Use a friend's UniHop code" /></div>
-            <button class="btn primary wide" type="submit">Create Account</button>
+            <p id="phase4-step-status" class="input-help" aria-live="polite" hidden></p>
+            <div class="phase4-reg-actions" id="phase4-reg-actions" hidden>
+                <button class="btn subtle" type="button" id="phase4-back">Back</button>
+                <button class="btn primary" type="button" id="phase4-next">Continue</button>
+            </div>
+            <button class="btn primary wide" id="phase4-submit" type="submit">Create Account</button>
         </form>
         <div class="auth-other">Already registered? <a href="/Account/Login">Sign in</a> · <a href="/Account/DriverApplicationStatus">Check Driver Status</a></div>
     </div>
 </div>
+
+@section Scripts { <script src="~/js/unihop-phase-four-registration.js" asp-append-version="true"></script> }

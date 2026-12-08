@@ -23,6 +23,12 @@ public sealed class OfferLetterStore(IWebHostEnvironment environment)
         Directory.CreateDirectory(Folder);var key=Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant()+ext;
         await File.WriteAllBytesAsync(Path.Combine(Folder,key),bytes);return key;
     }
+    public bool TryGetFile(string key,out string path)
+    {
+        path="";
+        if(!System.Text.RegularExpressions.Regex.IsMatch(key??"",@"^[a-f0-9]{32}\.(pdf|jpg|png)$"))return false;
+        path=Path.Combine(Folder,key);return File.Exists(path);
+    }
     public void Delete(string key)
     {
         if(!System.Text.RegularExpressions.Regex.IsMatch(key,@"^[a-f0-9]{32}\.(pdf|jpg|png)$"))return;

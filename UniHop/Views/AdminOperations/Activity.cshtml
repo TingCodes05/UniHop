@@ -1,0 +1,6 @@
+@model List<UniHop.Models.AdminActivity>
+@{ViewData["Title"]="Admin Activity Log";var actors=ViewBag.Actors as Dictionary<int,string> ?? new Dictionary<int,string>();}
+<div class="section-head"><div><div class="eyebrow blue">ADMIN · AUDIT TRAIL</div><h1>Admin Activity Log</h1><p>Latest 200 recorded account and driver review actions. Times in Malaysia.</p></div><a class="btn subtle" href="/AdminOperations">Back to overview</a></div>
+<div class="panel padded-table"><div class="table-scroll"><table class="data-table"><thead><tr><th>Time</th><th>Administrator</th><th>Action</th><th>Target user</th></tr></thead><tbody>
+@foreach(var a in Model){<tr><td>@a.CreatedUtc.AddHours(8).ToString("dd MMM yyyy HH:mm:ss")</td><td>@actors.GetValueOrDefault(a.ActorId,"Admin #"+a.ActorId)</td><td>@a.Action</td><td>User #@a.TargetId</td></tr>}
+</tbody></table></div>@if(Model.Count==0){<p class="empty-state">No actions recorded yet. Earlier actions are not retroactively logged.</p>}</div>

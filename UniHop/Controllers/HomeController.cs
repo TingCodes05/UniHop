@@ -27,6 +27,7 @@ public class HomeController(UniHopDb db, WalletWithdrawalService withdrawals):Co
         ViewBag.Role=role;
         if(role is "Driver" or "Passenger")
             return View("PhaseOne", await BuildDashboard(uid, role == "Driver"));
+        if(role=="Admin")return RedirectToAction("Index","AdminOperations");
         var now = RideTiming.Now;
         var scheduled = db.RideOffers.Where(ride => ride.Status == "Scheduled");
         var upcoming = scheduled.Where(ride => ride.Departure > now);

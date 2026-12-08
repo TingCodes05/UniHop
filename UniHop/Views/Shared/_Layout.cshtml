@@ -30,6 +30,7 @@
 
   <link rel="stylesheet" href="~/css/unihop-phase-one.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-two.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/unihop-phase-four.css" asp-append-version="true" />
 </head>
 <body class="@(renderAppLayout ? "app-layout" : "guest-layout") @(renderAppLayout && (role is "Driver" or "Passenger") ? "phase-mobile-app" : "")">
 @if(renderAppLayout)
@@ -88,6 +89,7 @@
           <details class="unihop-nav-group"><summary>Users</summary><div class="unihop-nav-menu">
           <a class="@(path.StartsWith("/m/users", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/users">User Management</a>
           <a class="@(path.StartsWith("/Account/DriverApprovals", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Account/DriverApprovals">Driver Approvals</a>
+          <a href="/AdminOperations/Activity">Admin Activity Log</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Rides</summary><div class="unihop-nav-menu">
           <a class="@(path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/vehicles">Vehicle Management</a>

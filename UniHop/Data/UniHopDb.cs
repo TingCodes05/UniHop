@@ -4,6 +4,7 @@ namespace UniHop.Data;
 
 public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
 {
+    public DbSet<AdminActivity> AdminActivities => Set<AdminActivity>();
     public DbSet<RideAlert> RideAlerts => Set<RideAlert>();
     public DbSet<AppUser> Users => Set<AppUser>();
     public DbSet<PassengerRideRequest> PassengerRideRequests => Set<PassengerRideRequest>();
