@@ -30,6 +30,7 @@
 
   <link rel="stylesheet" href="~/css/unihop-phase-one.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-two.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/unihop-phase-five.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-four.css" asp-append-version="true" />
 </head>
 <body class="@(renderAppLayout ? "app-layout" : "guest-layout") @(renderAppLayout && (role is "Driver" or "Passenger") ? "phase-mobile-app" : "")">
@@ -157,5 +158,6 @@ else
     <script src="~/js/unihop-maps.js" asp-append-version="true"></script>
 <script src="~/js/unihop-phase-one.js" asp-append-version="true" defer></script>
 @await RenderSectionAsync("Scripts",required:false)
+<script defer src="~/js/unihop-phase-five.js" asp-append-version="true"></script>
 </body>
 </html>

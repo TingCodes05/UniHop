@@ -14,6 +14,12 @@
     const hub = window.signalR ? new signalR.HubConnectionBuilder()
         .withUrl(root.dataset.hub).withAutomaticReconnect().build() : null;
     let history = [], showHistory=false;
+    const category=el('ra-category'), readAll=el('ra-read-all');
+    const group=a=>['Message','MissedCall','LostFoundMessage'].includes(a.kind)?'Messages':
+        ['PaymentPending','PaymentPaid','Withdrawal'].includes(a.kind)?'Finance':
+        ['Request','Accepted','RequestRemoved','BookingAccepted','BookingRejected','Arrived','Boarded','TripCompleted'].includes(a.kind)?'Rides':'System';
+    category.onchange=()=>{listKey='';render(Number(badge.textContent)||0,items);};
+    readAll.onclick=async()=>{readAll.disabled=true;try{await post('read-all');await refresh();}catch{status.textContent='Could not mark notifications as read. Please retry.';}finally{readAll.disabled=false;}};
     el('ra-history').onclick=()=>{showHistory=!showHistory;el('ra-history').textContent=showHistory?'Show unread':'Show history';listKey='';render(Number(badge.textContent)||0,items);};
     let items = [], chatId = 0, lastFocus, start, updating = false, rerun = false, signedOut = false, activePage = true;
     let lastPoll = 0, lastAttempt = 0, listKey = '';
@@ -103,7 +109,7 @@
     window.openUniHopChat = openChat;
     window.UniHopRide = {openChat, chatThrough, chatSeen, startCall: (id,name) => voice.dial(Number(id),name)};
     const opensRequest = a => a.kind === 'Request' || a.kind === 'Accepted';
-    const labels = {Request:'New ride request', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
+    const labels = {Request:'New ride request', RequestRemoved:'Ride request deleted', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
     function action(a) {
         if(a.rideRequestId<=0){
             post('read/'+a.id).catch(()=>{});
@@ -134,7 +140,8 @@
         title.textContent = (a.kind==='DocExpiry'?'Document renewal':labels[a.kind] || 'Ride update') + ' · ' + a.senderName;
         detail.textContent = a.detail || 'Ride request #' + a.rideRequestId;
         actions.className = 'ra-actions';
-        actions.append(button(a.rideRequestId<=0?'View details':opensRequest(a)?'View request':'Open chat',()=>action(a)));
+        if(a.kind!=='RequestRemoved')actions.append(button(a.rideRequestId<=0?'View details':opensRequest(a)?'View request':'Open chat',()=>action(a)));
+        else actions.append(document.createTextNode('Request no longer available.'));
         if(!toast && a.createdUtc)detail.append(document.createElement('br'),document.createTextNode(new Date(a.createdUtc.endsWith('Z')?a.createdUtc:a.createdUtc+'Z').toLocaleString()));
         if (toast) {
             actions.append(button('Dismiss', () => box.remove()));
@@ -149,14 +156,14 @@
         box.append(title,detail,actions); return box;
     }
     function render(count, next) {
-        const shown=showHistory?history:next;
+        const shown=(showHistory?history:next).filter(a=>category.value==='All'||group(a)===category.value);
         const changed = JSON.stringify(shown);
         badge.textContent = String(count); badge.hidden = count === 0;
         toggle.setAttribute('aria-label', count ? 'Ride alerts, ' + count + ' unread' : 'Ride alerts');
         if (listKey !== changed) {
             listKey = changed;
             list.replaceChildren(...shown.map(a => card(a,false)));
-            if (!shown.length) list.textContent = 'You’re all caught up.';
+            if (!shown.length) list.textContent = category.value==='All'?'You’re all caught up.':'No notifications in this category.';
         }
         const ids = new Set(next.map(a => String(a.id)));
         for (const box of [...toasts.children]) if (!ids.has(box.dataset.alert)) box.remove();

@@ -1,0 +1,16 @@
+/* Phase 5 adds only small stability/feedback refinements to existing styling. */
+.p5-danger{color:#ae3951!important;border-color:#dcaab6!important}
+[data-theme="dark"] .p5-danger{color:#ffb3c0!important;border-color:#955463!important}
+.p5-alert-tools{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.65rem 0}
+.p5-alert-tools select{max-width:100%;min-height:36px;border:1px solid currentColor;border-radius:8px;background:transparent;color:inherit;padding:5px 8px}
+.p5-alert-tools option{background:#fff;color:#342a36}
+[data-theme="dark"] .p5-alert-tools option{background:#342a36;color:#fff}
+.phase-quote[aria-busy="true"] strong{opacity:.55}
+.phase-quote[aria-busy="true"] #requestQuoteStatus::before{content:"";display:inline-block;width:13px;height:13px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;vertical-align:-2px;margin-right:8px;animation:p5-spin .85s linear infinite}
+@keyframes p5-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.phase-quote[aria-busy="true"] #requestQuoteStatus::before{animation:none}}
+.p5-error-page{margin:0;min-height:100vh;display:grid;place-items:center;background:#f8edf4;color:#382b37;font:16px/1.6 system-ui,sans-serif;padding:20px;box-sizing:border-box}
+.p5-error-card{box-sizing:border-box;max-width:540px;width:100%;padding:clamp(24px,6vw,48px);border:1px solid #e6cadc;border-radius:24px;background:white;text-align:center;box-shadow:0 12px 50px #70375315}
+.p5-brand,.p5-error-code{color:#98446f;font-weight:700}.p5-error-code{display:inline-block;background:#f7e3ef;border-radius:14px;padding:8px 22px;font-size:2rem}.p5-error-card h1{line-height:1.2;font-size:clamp(24px,5vw,32px)}
+.p5-error-actions{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin:24px 0}.p5-error-actions a{padding:10px 16px;border:1px solid #98446f;border-radius:10px;color:#98446f;text-decoration:none;font-weight:600}.p5-error-actions a:first-child{background:#98446f;color:white}.p5-error-card small{overflow-wrap:anywhere}
+[data-theme="dark"] .p5-error-page{background:#211b22;color:#f5e7ef}[data-theme="dark"] .p5-error-card{background:#322832;border-color:#655064}[data-theme="dark"] .p5-brand,[data-theme="dark"] .p5-error-actions a:not(:first-child){color:#f2b6d9}

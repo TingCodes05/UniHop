@@ -20,14 +20,14 @@ public sealed class PointsExpiryFilter(PointsExpiryService expiry) : IAsyncActio
 
         // Polling and private profile-photo GETs do not read or spend loyalty points.
         // Avoid starting a points reconciliation transaction for these frequent requests.
-        var skipPointsSync = string.Equals(request.Method, "GET", StringComparison.OrdinalIgnoreCase) &&
-            context.ActionDescriptor is ControllerActionDescriptor action &&
-            (action.ControllerName, action.ActionName) is
-                ("RideAlerts", "Inbox") or
-                ("RideRequests", "OpenVersion") or
-                ("SmartRide", "Summary") or
-                ("SmartRide", "Photo") or
-                ("SmartRide", "PeerPhoto");
+        var skipPointsSync = context.ActionDescriptor is ControllerActionDescriptor action &&
+            ((action.ControllerName is "RideAlerts" or "SystemStatus") ||
+             (string.Equals(request.Method, "GET", StringComparison.OrdinalIgnoreCase) &&
+              ((action.ControllerName, action.ActionName) is
+                ("RideRequests", "OpenVersion") or ("RideRequests", "PlaceName") or
+                ("SmartRide", "Summary") or ("SmartRide", "Photo") or ("SmartRide", "PeerPhoto") or
+                ("RideChat", "Messages") or ("RideChat", "Calls"))) ||
+             action.ControllerName == "FareQuote");
 
         var user = context.HttpContext.User;
         if (!skipPointsSync && user.Identity?.IsAuthenticated == true &&

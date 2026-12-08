@@ -50,6 +50,8 @@ public sealed class RideVoiceHub(UniHopDb db, IHubContext<RideVoiceHub> bus, ISe
         var other = Context.User!.IsInRole("Driver") && driver == Uid ? r.PassengerId
             : Context.User.IsInRole("Passenger") && r.PassengerId == Uid ? driver : 0;
         if (other == 0 || other == Uid) throw new HubException("This is not your ride.");
+        if (await db.Users.AsNoTracking().CountAsync(u=>(u.Id==Uid || u.Id==other) && u.Status=="Active") != 2)
+            throw new HubException("A ride participant is unavailable.");
         var s = new Session(ride, key, Uid, other, Context.User.Identity?.Name ?? "Ride partner", Context.ConnectionId);
         lock (Gate)
         {
@@ -77,6 +79,8 @@ public sealed class RideVoiceHub(UniHopDb db, IHubContext<RideVoiceHub> bus, ISe
         }
         try
         {
+            if (await db.Users.AsNoTracking().CountAsync(u=>(u.Id==s.Caller || u.Id==s.Callee) && u.Status=="Active") != 2)
+                throw new HubException("A ride participant is unavailable.");
             await RideCallLogStore.Accepted(db, key);
             await bus.Clients.User(Uid.ToString()).SendAsync("VoiceAnswered", key, Context.ConnectionId);
             await bus.Clients.Client(s.CallerConnection).SendAsync("VoiceReady", ride, key);

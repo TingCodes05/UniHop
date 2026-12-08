@@ -128,7 +128,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     row.AllowEdit=(role=="Admin"||x.PassengerId==uid)&&x.Status=="Requested"&&!db.Payments.Any(p=>p.BookingId==x.Id&&p.Status=="Paid");
                     // Passengers may cancel a confirmed booking, not delete their history.
                     row.AllowDelete=(role=="Admin" ? x.Status!="Completed" : x.PassengerId==uid && x.Status=="Requested")
-                        && !db.Payments.Any(p=>p.BookingId==x.Id && p.Status=="Paid");
+                        && !db.Payments.Any(p=>p.BookingId==x.Id && p.Status=="Paid")
+                        && (x.Status!="Cancelled" || (!db.PassengerRideRequests.Any(q=>q.BookingId==x.Id) && !db.Payments.Any(p=>p.BookingId==x.Id) && !db.Reviews.Any(p=>p.BookingId==x.Id) && !db.PointsLedger.Any(p=>p.BookingId==x.Id)));
                     // Payment records are created and managed by administrators, not passengers.
                     row.CanRecordPayment=db.Payments.Any(p=>p.BookingId==x.Id && p.Status!="Void");
                     return row;
@@ -1004,7 +1005,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     }
                     else
                     {
-                        Check(!db.Payments.Any(x=>x.BookingId==id)&&!db.Reviews.Any(x=>x.BookingId==id)&&!db.PointsLedger.Any(x=>x.BookingId==id),"Linked records exist; cancellation is retained for audit.");
+                        Check(!db.PassengerRideRequests.Any(x=>x.BookingId==id)&&!db.Payments.Any(x=>x.BookingId==id)&&!db.Reviews.Any(x=>x.BookingId==id)&&!db.PointsLedger.Any(x=>x.BookingId==id),"Linked records exist; cancellation is retained for audit.");
                         db.Bookings.Remove(b);
                     }break;
                 case "payments":

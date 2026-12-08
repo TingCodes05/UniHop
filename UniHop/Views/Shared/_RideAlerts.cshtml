@@ -5,7 +5,9 @@
     <div id="ra-token" hidden>@Html.AntiForgeryToken()</div>
     <aside id="ra-inbox" class="ra-card" hidden aria-label="Ride notifications">
         <header><h2>Notification Centre</h2><button type="button" id="ra-close-inbox" aria-label="Close alerts">Close</button></header>
-        <div class="ra-actions"><button type="button" id="ra-history">Show history</button><button type="button" id="ra-sound">Enable / test sound</button><button type="button" id="ra-test-ringtone">Test ringtone</button></div><p id="ra-sound-status" role="status"></p><p id="ra-ringtone-status" role="status"></p><p id="ra-message-count" role="status"></p><div id="ra-items"></div>
+        <div class="ra-actions"><button type="button" id="ra-history">Show history</button><button type="button" id="ra-sound">Enable / test sound</button><button type="button" id="ra-test-ringtone">Test ringtone</button></div><p id="ra-sound-status" role="status"></p><p id="ra-ringtone-status" role="status"></p><p id="ra-message-count" role="status"></p>
+        <div class="p5-alert-tools"><label for="ra-category">Category</label><select id="ra-category"><option value="All">All</option><option value="Rides">Rides</option><option value="Messages">Messages</option><option value="Finance">Finance</option><option value="System">System</option></select><button type="button" id="ra-read-all">Mark all as read</button></div>
+        <div id="ra-items"></div>
         <button id="ra-permission" type="button" hidden>Enable background alerts</button>
         <p id="ra-inbox-status" role="status"></p>
     </aside>

@@ -17,11 +17,11 @@
  }
  function synth(kind){
   const tones=({Request:[480,720,960],Message:[700,880],LostFoundMessage:[700,880],MissedCall:[450,450],Safety:[880,440,880,440],TripCompleted:[523,659,784,1047],PaymentPaid:[659,880,1047],Withdrawal:[659,784,1047],PaymentPending:[550,750],Arrived:[523,784]})[kind]||[520,760];
-  for(const [i,f] of tones.entries()){const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.19;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.16,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.23);o.connect(g);g.connect(audio.destination);voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect()};o.start(t);o.stop(t+.25);}
+  for(const [i,f] of tones.entries()){const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime+i*.19;o.frequency.value=f;g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.16,t+.025);g.gain.exponentialRampToValueAtTime(.0001,t+.23);o.connect(g);g.connect(audio.destination);voices.add(o);o.onended=()=>{voices.delete(o);o.disconnect();g.disconnect();if(!voices.size)flush();};o.start(t);o.stop(t+.25);}
  }
  function flush(){
   if(!enabled()){discard();status('Notification sound is off.');return;}
-  if(!pending||attempt)return;
+  if(!pending||attempt||root?.dataset.ringing==='yes'||voices.size|| (fallbackAudio&&!fallbackAudio.paused&&!fallbackAudio.ended))return;
   if(Date.now()-pending.at>45000){pending=null;return;}
   const item=pending;
   if(audio?.state==='running'){try{synth(item.kind);pending=null;status('Notification sound enabled.');return;}catch{}}
@@ -43,6 +43,15 @@
  window.addEventListener('pageshow',gesture);window.addEventListener('focus',gesture);
  window.addEventListener('storage',e=>{if(e.key===key||e.key===null){document.querySelectorAll('[data-smart-sound-toggle]').forEach(x=>x.checked=enabled());if(enabled())gesture();else{discard();status('Notification sound is off.');}}});
  window.addEventListener('pagehide',discard);
+ fallbackAudio?.addEventListener('ended',flush);
+ document.addEventListener('unihop:ringstate',()=>{
+  if(root?.dataset.ringing==='yes'){
+   // Do not let a message tone mask an incoming call. Retain the latest waiting alert.
+   serial++;attempt=null;if(fallbackAudio)fallbackAudio.pause();for(const o of voices){try{o.stop()}catch{}}voices.clear();
+  }else if(pending)unlock();
+ });
+ // Retry only a recent queued sound, and only on a visible page. Autoplay policy still applies.
+ setInterval(()=>{if(pending&&!document.hidden&&root?.dataset.ringing!=='yes')unlock();},1800);
  document.querySelectorAll('[data-smart-sound-toggle]').forEach(x=>{x.checked=enabled();x.onchange=()=>{set(x.checked);if(x.checked)play('Message')}});
  document.querySelectorAll('[data-smart-test-sound],#ra-sound').forEach(x=>x.onclick=()=>{set(true);play('Message')});
  if(soundStatus)status(enabled()?'Click Enable / test sound if you cannot hear notifications.':'Notification sound is off.');

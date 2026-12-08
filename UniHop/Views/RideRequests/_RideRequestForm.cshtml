@@ -33,7 +33,7 @@
  <button class="btn subtle small" id="requestRecalculate" type="button">Recalculate route</button>
 </div>
 
-<button class="btn primary" type="submit">@(editId.HasValue ? "Save Changes" : "Submit Ride Request")</button> @if(!embedded){<a class="btn subtle" href="/ride-requests">Cancel</a>}
+<button class="btn primary" type="submit" disabled>@(editId.HasValue ? "Save Changes" : "Submit Ride Request")</button> @if(!embedded){<a class="btn subtle" href="/ride-requests">Cancel</a>}
 </form></div>
 <dialog id="rideRequestMapDialog" aria-label="Choose location on free map" style="width:min(92vw,800px);max-width:800px;border:1px solid #e0c9d8;border-radius:18px;padding:20px;background:#fff;color:#342a36;box-shadow:0 20px 65px #0005">
  <div style="display:flex;justify-content:space-between;gap:16px;align-items:center"><h3 id="requestMapTitle" style="margin:0">Choose Location on Map</h3><button class="btn subtle" type="button" id="requestMapClose">Close</button></div>
@@ -75,12 +75,16 @@
  const form=document.getElementById('rideRequestForm');
  const departure=document.getElementById('requestDeparture');
  const mode=()=>form.querySelector('[name="departureMode"]:checked')?.value||'now';
- function updateMode(){const scheduled=mode()==='scheduled';departure.disabled=!scheduled;departure.required=scheduled;document.getElementById('scheduledFields').hidden=!scheduled;document.getElementById('rideNowHelp').hidden=scheduled;const submit=form.querySelector('button[type="submit"]');if(!form.action.includes("/edit/")){submit.textContent=scheduled?'Schedule Ride':'Request Ride Now';submit.dataset.label=submit.textContent;}arrival();}
+ function updateMode(){const scheduled=mode()==='scheduled';departure.setCustomValidity('');departure.disabled=!scheduled;departure.required=scheduled;document.getElementById('scheduledFields').hidden=!scheduled;document.getElementById('rideNowHelp').hidden=scheduled;const submit=form.querySelector('button[type="submit"]');if(!form.action.includes("/edit/")){submit.textContent=scheduled?'Schedule Ride':'Request Ride Now';submit.dataset.label=submit.textContent;}arrival();}
  form.querySelectorAll('[name="departureMode"]').forEach(r=>r.addEventListener('change',updateMode));
  const durationResult=document.getElementById('requestDurationResult');
  const arrivalResult=document.getElementById('requestArrivalResult');
  const quoteStatus=document.getElementById('requestQuoteStatus');
- let fareTimer=null,requestNumber=0,quoteAbort=null,minutes=null;
+ let fareTimer=null,requestNumber=0,quoteAbort=null,minutes=null,quotedKey=null,submitting=false;
+ const submitButton=form.querySelector('button[type="submit"]'), quotePanel=quoteStatus.closest('.phase-quote');
+ const currentKey=()=>JSON.stringify([inputs.origin.value.trim(),inputs.destination.value.trim(),pins.origin.value,pins.destination.value,seats.value]);
+ function busy(on){quotePanel.setAttribute('aria-busy',String(on));}
+ function ready(){submitButton.disabled=submitting||quotedKey!==currentKey();}
  function arrival(){
   if(mode()==='now'){arrivalResult.textContent=minutes===null?'—':'After pickup + '+Math.ceil(minutes)+' min';return;}
   const start=new Date(departure.value+'+08:00');
@@ -89,39 +93,47 @@
   const day=d=>d.toLocaleDateString('en-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',year:'numeric'});const sameDay=day(end)===day(start);
   arrivalResult.textContent=end.toLocaleTimeString('en-MY',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kuala_Lumpur'})+(sameDay?'':' · '+day(end));
  }
- function clearQuote(message){minutes=null;distanceResult.textContent='—';durationResult.textContent='—';arrivalResult.textContent='—';fareResult.textContent='—';quoteStatus.textContent=message;}
+ function clearQuote(message){quotedKey=null;ready();minutes=null;distanceResult.textContent='—';durationResult.textContent='—';arrivalResult.textContent='—';fareResult.textContent='—';quoteStatus.textContent=message;}
  async function quoteFare(){
   quoteAbort?.abort();const abort=new AbortController();quoteAbort=abort;
   const origin=pins.origin.value||inputs.origin.value.trim(),destination=pins.destination.value||inputs.destination.value.trim();
-  const count=Number(seats.value);const n=++requestNumber;
-  if(!origin||!destination||!Number.isInteger(count)||count<1||count>7){clearQuote('Choose two locations and a valid seat count.');fareButton.disabled=false;return;}
-  clearQuote('Calculating road distance, travel time and fare…');fareButton.disabled=true;
+  const count=Number(seats.value);const n=++requestNumber, key=currentKey();
+  if(!origin||!destination||!Number.isInteger(count)||count<1||count>7){clearQuote('Choose two locations and a valid seat count.');fareButton.disabled=false;busy(false);return;}
+  clearQuote('Calculating road distance, travel time and fare…');fareButton.disabled=true;busy(true);
+  const timeout=setTimeout(()=>abort.abort(),35000);
   try{
    const data=new FormData();data.set('origin',origin);data.set('destination',destination);data.set('payers',String(count));
    data.set('__RequestVerificationToken',form.querySelector('[name="__RequestVerificationToken"]').value);
    const response=await fetch('/FareQuote',{method:'POST',credentials:'same-origin',body:data,signal:abort.signal});
-   const q=await response.json();if(!response.ok)throw new Error(q.error||'Unable to calculate route');
-   if(n!==requestNumber)return;
+   if(response.redirected)throw new Error('Please sign in again to calculate the route.');
+   const q=await response.json().catch(()=>null);if(!response.ok||!q)throw new Error(q?.error||'Unable to calculate route. Please retry.');
+   if(n!==requestNumber||key!==currentKey())return;
    const km=Number(q.kilometres),duration=Number(q.minutes),total=Number(q.totalFare);
    if(!Number.isFinite(km)||km<=0||!Number.isFinite(total)||total<=0)throw new Error('Route unavailable.');
    distanceResult.textContent=`${km.toFixed(2)} km`;
    fareResult.textContent=`RM ${total.toFixed(2)}`;
    if(q.minutes!=null&&Number.isFinite(duration)&&duration>=0){minutes=duration;durationResult.textContent=`${Math.ceil(duration)} min`;arrival();}
+   quotedKey=key;ready();
    quoteStatus.textContent='Road route estimate · no live traffic. '+(Number(q.payingSeats)>1?`RM ${Number(q.farePerSeat).toFixed(2)} per seat.`:'RM 1.50 per km.');
-  }catch(err){if(n===requestNumber){clearQuote(err.message||'Route unavailable. Please retry.');}}
-  finally{if(n===requestNumber)fareButton.disabled=false;}
+  }catch(err){if(n===requestNumber){clearQuote(err.name==='AbortError'?'Route calculation timed out. Select Recalculate route to retry.':(err.message||'Route unavailable. Please retry.'));}}
+  finally{clearTimeout(timeout);if(n===requestNumber){fareButton.disabled=false;busy(false);ready();}}
  }
- function scheduleFare(){clearTimeout(fareTimer);requestNumber++;quoteAbort?.abort();fareButton.disabled=false;clearQuote('Select both locations to calculate your route.');
-  if(inputs.origin.value.trim()&&inputs.destination.value.trim()&&Number(seats.value)>0){quoteStatus.textContent='Calculating route…';fareTimer=setTimeout(quoteFare,850);}
+ function scheduleFare(){clearTimeout(fareTimer);requestNumber++;quoteAbort?.abort();fareButton.disabled=false;clearQuote('Select both locations to calculate your route.');busy(false);
+  if(inputs.origin.value.trim()&&inputs.destination.value.trim()&&Number(seats.value)>0){quoteStatus.textContent='Calculating route…';busy(true);fareTimer=setTimeout(quoteFare,850);}
  }
  fareButton.addEventListener('click',()=>{clearTimeout(fareTimer);quoteFare();});
  for(const side of ['origin','destination']) inputs[side].addEventListener('input',()=>{pins[side].value='';});
- [...Object.values(inputs),seats].forEach(input=>{input.addEventListener('change',scheduleFare);input.addEventListener('input',()=>{clearTimeout(fareTimer);requestNumber++;quoteAbort?.abort();fareButton.disabled=false;clearQuote('Finish selecting the location to calculate the route.');});input.addEventListener('blur',scheduleFare);});
+ [...Object.values(inputs),seats].forEach(input=>{input.addEventListener('change',()=>{if(quotedKey!==currentKey())scheduleFare();});input.addEventListener('input',scheduleFare);});
  departure.addEventListener('input',arrival);departure.addEventListener('change',arrival);
  // Fill a previous route, but always require a new departure and a new confirmation.
  document.addEventListener('click',e=>{const b=e.target.closest('[data-phase-rebook]');if(!b)return;inputs.origin.value=b.dataset.origin;inputs.destination.value=b.dataset.destination;pins.origin.value=b.dataset.originPin||'';pins.destination.value=b.dataset.destinationPin||'';seats.value=b.dataset.seats||'1';departure.value='';scheduleFare();form.scrollIntoView({block:'start',behavior:'smooth'});if(mode()==='scheduled')departure.focus({preventScroll:true});});
- form.addEventListener('submit',()=>{const submit=form.querySelector('button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='Submitting…';}});
- window.addEventListener('pageshow',()=>{const submit=form.querySelector('button[type="submit"]');if(submit&&submit.disabled){submit.disabled=false;submit.textContent=submit.dataset.label||'Submit Ride Request';}});
+ form.addEventListener('submit',e=>{
+  if(submitting||quotedKey!==currentKey()){e.preventDefault();ready();return;}
+  if(mode()==='scheduled' && !(new Date(departure.value+'+08:00').getTime()>Date.now())){e.preventDefault();departure.setCustomValidity('Choose a future departure time (Malaysia time).');departure.reportValidity();return;}
+  submitting=true;ready();submitButton.textContent='Submitting…';
+ });
+ departure.addEventListener('input',()=>departure.setCustomValidity(''));
+ window.addEventListener('pageshow',e=>{if(e.persisted){submitting=false;submitButton.textContent=submitButton.dataset.label||'Submit Ride Request';scheduleFare();}});
  const submit=form.querySelector('button[type="submit"]');if(submit)submit.dataset.label=submit.textContent;
  const params=new URLSearchParams(location.search);if(!form.action.includes('/edit/')&&params.has('favourite')){inputs.destination.value=params.get('favourite').slice(0,110);pins.destination.value=(params.get('pin')||'').slice(0,52);}
  updateMode();scheduleFare();

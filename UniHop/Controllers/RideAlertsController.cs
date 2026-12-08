@@ -38,6 +38,18 @@ public sealed class RideAlertsController(UniHopDb db, RideAlertDelivery delivery
         return Json(new {count,messageCount,items,history,incoming=RideVoiceHub.RingingFor(id)});
     }
 
+    [HttpPost("read-all")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> ReadAll()
+    {
+        var uid=Uid;
+        var now=DateTime.UtcNow;
+        var changed=await db.RideAlerts.Where(a=>a.RecipientId==uid && a.ReadUtc==null)
+            .ExecuteUpdateAsync(s=>s.SetProperty(a=>a.ReadUtc,now));
+        if(changed!=0)await delivery.Changed(new[]{uid});
+        return NoContent();
+    }
+
     [HttpPost("read-chat/{ride:int}")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ReadChat(int ride, [FromForm] long through)

@@ -11,8 +11,10 @@ public sealed class FareQuoteController(GoogleRouteFareService service) : Contro
     [HttpPost("")][ValidateAntiForgeryToken]
     public async Task<IActionResult> GetFare(string origin,string destination,int payers)
     {
-        try{return Json(await service.Quote(origin,destination,payers));}
+        try{return Json(await service.Quote(origin,destination,payers,HttpContext.RequestAborted));}
         catch(InvalidOperationException e){return BadRequest(new {error=e.Message});}
+        catch(OperationCanceledException) when(HttpContext.RequestAborted.IsCancellationRequested){return new EmptyResult();}
+        catch(OperationCanceledException){return StatusCode(504,new {error="Route calculation timed out. Please retry."});}
         catch(HttpRequestException){return StatusCode(502,new {error="Free route service is unavailable. Please try again."});}
     }
 }

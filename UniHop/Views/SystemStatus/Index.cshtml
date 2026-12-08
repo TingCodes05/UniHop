@@ -1,0 +1,10 @@
+@model int
+@{
+ Layout=null;
+ var heading=Model switch {400=>"Invalid request",401=>"Please sign in again",403=>"Access denied",404=>"Page not found",405=>"Action not available",429=>"Too many requests",503=>"Service temporarily unavailable",_=>"Something went wrong"};
+ var detail=Model switch {401=>"Your session may have expired.",403=>"Your account does not have access to this page.",404=>"This page may have moved or the record no longer exists.",429=>"Please wait briefly before trying again.",_=>"We couldn't complete your request. Please try again from your dashboard."};
+}
+<!doctype html><html lang="en" data-theme="light"><head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>@heading · UniHop</title>
+<script>try{document.documentElement.dataset.theme=localStorage.getItem('unihop.theme')==='dark'?'dark':'light'}catch{}</script>
+<link rel="stylesheet" href="~/css/unihop-phase-five.css" asp-append-version="true"/></head>
+<body class="p5-error-page"><main class="p5-error-card"><p class="p5-brand">UniHop · Campus Carpooling</p><span class="p5-error-code">@Model</span><h1>@heading</h1><p>@detail</p><div class="p5-error-actions"><a href="/Home/Index">Back to Dashboard</a><a href="/Account/Login">Sign in</a></div><small>Reference: @Context.TraceIdentifier</small></main></body></html>

@@ -76,6 +76,7 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
         options.SlidingExpiration = true;
         options.Events.OnValidatePrincipal = async context =>
         {
+            if (context.HttpContext.Request.Path.StartsWithSegments("/SystemStatus")) return;
             var idString=context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
             var signedInRole=context.Principal?.FindFirst(System.Security.Claims.ClaimTypes.Role)?.Value;
             if(!int.TryParse(idString,out var id))
@@ -116,11 +117,15 @@ using (var scope = app.Services.CreateScope())
 }
 if (!app.Environment.IsDevelopment())
 {
-    app.UseExceptionHandler("/Home/Error");
+    app.UseExceptionHandler("/SystemStatus/Failure");
     app.UseHsts();
 }
 app.UseHttpsRedirection();
 app.UseStaticFiles();
+app.UseWhen(ctx => HttpMethods.IsGet(ctx.Request.Method) &&
+    ctx.Request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase) &&
+    !ctx.Request.Path.StartsWithSegments("/SystemStatus"), branch =>
+    branch.UseStatusCodePagesWithReExecute("/SystemStatus/Index", "?code={0}"));
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();

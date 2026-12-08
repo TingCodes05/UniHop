@@ -56,8 +56,17 @@
 {<div class="highlight-bar"><div><strong>Passenger bookings</strong><span>Confirm pickup to open directions to the destination. Confirm payment after you receive the fare.</span></div><a class="btn subtle" href="/m/payments">View Payment Records</a></div>}
 @if(Model.Slug=="bookings"&&role=="Passenger")
 {<div class="highlight-bar"><div><strong>Your accepted ride requests</strong><span>Once a driver accepts your request, it appears here as Confirmed. The Pay for Ride button becomes available after your driver marks you as Boarded.</span></div><a class="btn subtle" href="/ride-requests">My Ride Requests</a></div>}
-@if(Model.Slug=="users" && role=="Admin"){
- <div class="phase4-metrics">@foreach(var item in new[]{("Total users",Model.Rows.Count),("Active",Model.Rows.Count(r=>r.Cells[3]=="Active")),("Suspended",Model.Rows.Count(r=>r.Cells[3]=="Suspended")),("Pending",Model.Rows.Count(r=>r.Cells[3]=="Pending"))){<div class="panel phase4-metric"><small>@item.Item1</small><strong>@item.Item2</strong></div>}</div>
+@if (Model.Slug == "users" && role == "Admin")
+{
+    var activeUsers = Model.Rows.Count(r => r.Cells.Count > 3 && r.Cells[3] == "Active");
+    var suspendedUsers = Model.Rows.Count(r => r.Cells.Count > 3 && r.Cells[3] == "Suspended");
+    var pendingUsers = Model.Rows.Count(r => r.Cells.Count > 3 && r.Cells[3] == "Pending");
+    <div class="phase4-metrics">
+        <div class="panel phase4-metric"><small>Total users</small><strong>@Model.Rows.Count</strong></div>
+        <div class="panel phase4-metric"><small>Active</small><strong>@activeUsers</strong></div>
+        <div class="panel phase4-metric"><small>Suspended</small><strong>@suspendedUsers</strong></div>
+        <div class="panel phase4-metric"><small>Pending</small><strong>@pendingUsers</strong></div>
+    </div>
 }
 @if(Model.Slug=="vehicles" && (role=="Admin"||role=="Driver")){
  <div class="highlight-bar"><div><strong>Vehicle document status</strong><span>Review expiring paperwork and approved renewal dates.</span></div><a class="btn subtle" href="/Features/ExpiryAlerts">Expiry alerts</a><a class="btn primary" href="/DocumentRenewal">Document renewal</a></div>

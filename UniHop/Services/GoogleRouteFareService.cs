@@ -199,7 +199,7 @@ public sealed class GoogleRouteFareService(HttpClient http)
         return variants.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
     }
 
-    public async Task<GoogleFareQuote> Quote(string origin, string destination, int payers)
+    public async Task<GoogleFareQuote> Quote(string origin, string destination, int payers, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(origin) || string.IsNullOrWhiteSpace(destination))
             throw new InvalidOperationException("Select both pickup and destination before calculating the fare.");
@@ -207,7 +207,8 @@ public sealed class GoogleRouteFareService(HttpClient http)
             throw new InvalidOperationException("Seats offered must be between 1 and 10.");
         if (Normalise(origin).Equals(Normalise(destination), StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("Pickup and destination must be different.");
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeout.CancelAfter(TimeSpan.FromSeconds(30));
         var start = await Locate(origin, timeout.Token);
         var end = await Locate(destination, timeout.Token);
         string coords(double lon, double lat) => lon.ToString("G17", CultureInfo.InvariantCulture) + "," + lat.ToString("G17", CultureInfo.InvariantCulture);

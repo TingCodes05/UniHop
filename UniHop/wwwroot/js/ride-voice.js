@@ -28,13 +28,16 @@ window.createUniHopVoice = function (hub, connect, refresh, background) {
     function stopSynth(){if(ringSource){try{ringSource.stop();}catch{}ringSource.disconnect();ringSource=null;}}
     function stopAudio(){clearInterval(ringRetry);ringRetry=null;ringEpoch++;mediaAttempt=null;mediaPlaying=false;ringtone.pause();try{ringtone.currentTime=0;}catch{}stopSynth();}
     function updateRingtoneButton(){
+        const root=el('ride-alerts');
+        const state=wanted()?'yes':'no';
+        if(root && root.dataset.ringing!==state){root.dataset.ringing=state;document.dispatchEvent(new Event('unihop:ringstate'));}
         const playing=(mediaPlaying&&!ringtone.paused)||(!!ringSource&&sound?.state==='running');
         enableButton.hidden=active?.state!=='ringing'||(soundEnabled()&&playing);
         if(ringStatus&&wanted())ringStatus.textContent=playing?'Ringtone playing.': 'Waiting for sound. Click Test ringtone or Enable ringtone if silent.';
         enableButton.textContent=soundEnabled()?'Enable ringtone / sound':'Unmute ringtone';
     }
-    function stopTest(){clearTimeout(testTimer);testTimer=null;if(ringStatus)ringStatus.textContent='';testButton.textContent='Test ringtone';if(active?.state!=='ringing')stopAudio();}
-    function stopRing(){clearTimeout(timer);stopTest();stopAudio();enableButton.hidden=true;}
+    function stopTest(){clearTimeout(testTimer);testTimer=null;if(ringStatus)ringStatus.textContent='';testButton.textContent='Test ringtone';if(active?.state!=='ringing')stopAudio();updateRingtoneButton();}
+    function stopRing(){clearTimeout(timer);stopTest();stopAudio();enableButton.hidden=true;const root=el('ride-alerts');if(root&&root.dataset.ringing!=='no'){root.dataset.ringing='no';document.dispatchEvent(new Event('unihop:ringstate'));}}
     function buildRingtone(){
         const rate=sound.sampleRate,length=Math.round(rate*2.4),buffer=sound.createBuffer(1,length,rate),data=buffer.getChannelData(0);
         for(const start of [0,.64]){const offset=Math.round(start*rate),n=Math.round(.46*rate);for(let i=0;i<n&&offset+i<length;i++){const t=i/rate,envelope=Math.min(1,t/.025,Math.max(0,(.46-t)/.06));data[offset+i]=.48*envelope*(.78+.22*Math.cos(2*Math.PI*15*t))*(.6*Math.sin(2*Math.PI*880*t)+.4*Math.sin(2*Math.PI*1174.66*t));}}
@@ -100,9 +103,9 @@ window.createUniHopVoice = function (hub, connect, refresh, background) {
     picker.onclick=async()=>{const c=active;try{const d=await navigator.mediaDevices.selectAudioOutput();if(c===active)await selectOutput(d.deviceId);}catch{if(c===active)outputStatus.textContent='Audio output not changed. '+osHint;}};
     navigator.mediaDevices?.addEventListener?.('devicechange',()=>{if(active&&!output.hidden)listOutputs();});
     function reset(text='') {
-        version++;stopRing();
+        version++;
         if (active) { finished.add(active.callId); if (finished.size>80) finished.delete(finished.values().next().value); }
-        active=null;
+        active=null;stopRing();
         if(peer){peer.onicecandidate=peer.ontrack=peer.onconnectionstatechange=null;peer.close();peer=null;}
         if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
         audio.pause();audio.srcObject=null;queued=[];el('ra-mute').textContent='Mute';el('ra-mute').setAttribute('aria-pressed','false');output.hidden=true;speaker.setAttribute('aria-expanded','false');

@@ -177,7 +177,20 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             var request = new PassengerRideRequest { PassengerId=Uid, Origin=origin, Destination=destination,
                 OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, Departure=immediate?RideTiming.Now:departure, IsImmediate=immediate, Seats=seats,
                 TotalFare=quote.TotalFare, DistanceMetres=(int)(quote.Kilometres*1000m), EstimatedDurationSeconds=((int)decimal.Ceiling(quote.Minutes)*60), Status="Open" };
-            await using var tx = await db.Database.BeginTransactionAsync();
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            // A repeated browser submission must not create a second identical active request.
+            // Immediate departures are generated on the server; allow a two-minute replay window.
+            var replayCutoff = DateTime.UtcNow.AddMinutes(-2);
+            var duplicate = await db.PassengerRideRequests.AsNoTracking().Where(q => q.PassengerId == Uid &&
+                (q.Status == "Open" || q.Status == "Accepted") && q.IsImmediate == immediate && q.Seats == seats &&
+                q.Origin == origin && q.Destination == destination && q.OriginPin == quote.OriginPin && q.DestinationPin == quote.DestinationPin &&
+                (immediate ? q.CreatedAt >= replayCutoff : q.Departure == departure))
+                .OrderByDescending(q => q.Id).Select(q => (int?)q.Id).FirstOrDefaultAsync();
+            if (duplicate.HasValue)
+            {
+                TempData["Toast"] = "This ride request already exists. No duplicate request was created.";
+                return RedirectToAction(nameof(Index), new { requestId = duplicate.Value });
+            }
             db.PassengerRideRequests.Add(request);
             await db.SaveChangesAsync();
             var drivers = await db.Users.Where(u => u.Role == "Driver" && u.Status == "Active" && u.AcceptingRideRequests && u.Id != Uid)
@@ -191,6 +204,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             return RedirectToAction(nameof(Index));
         }
         catch(InvalidOperationException ex){ViewBag.Error=ex.Message;return View();}
+        catch(Exception ex) when(ex is DbUpdateException or System.Data.Common.DbException)
+        { ViewBag.Error="The request could not be saved. Check My Ride Requests before retrying."; return View(); }
     }
     // Only the passenger who owns an unaccepted request may edit it.
     [HttpGet("edit/{id:int}")]
@@ -293,6 +308,36 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         await delivery.Changed(recipients);
         return RedirectToAction(nameof(Index));
     }
+    // Physical deletion is limited to never-accepted, cancelled requests owned by the passenger.
+    [Authorize(Roles="Passenger")][HttpPost("delete/{id:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteCancelled(int id)
+    {
+        try
+        {
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var request = await db.PassengerRideRequests.AsNoTracking().SingleOrDefaultAsync(q=>q.Id==id && q.PassengerId==Uid);
+            if(request==null)return NotFound();
+            if(request.Status!="Cancelled" || request.BookingId.HasValue || request.AcceptedDriverId.HasValue ||
+                await db.RideAlerts.AnyAsync(a=>a.RideRequestId==id && a.Kind!="Request"))
+            {
+                TempData["Error"]="Only cancelled, never-accepted requests without linked trip activity can be deleted.";
+                return RedirectToAction(nameof(Index));
+            }
+            var recipients=await db.RideAlerts.Where(a=>a.RideRequestId==id && a.Kind=="Request").Select(a=>a.RecipientId).Distinct().ToListAsync();
+            var removed=await db.PassengerRideRequests.Where(q=>q.Id==id && q.PassengerId==Uid && q.Status=="Cancelled" && q.BookingId==null && q.AcceptedDriverId==null).ExecuteDeleteAsync();
+            if(removed!=1){TempData["Error"]="The request changed. Refresh and try again.";return RedirectToAction(nameof(Index));}
+            // Keep notification history, but prevent obsolete links to a deleted request.
+            var readAt=DateTime.UtcNow;
+            await db.RideAlerts.Where(a=>a.RideRequestId==id && a.Kind=="Request")
+                .ExecuteUpdateAsync(u=>u.SetProperty(a=>a.Kind,"RequestRemoved").SetProperty(a=>a.ReadUtc,a=>a.ReadUtc ?? readAt));
+            await tx.CommitAsync();
+            await delivery.Changed(recipients);
+            TempData["Toast"]="Cancelled ride request deleted.";
+        }
+        catch(Exception ex) when(ex is DbUpdateException or System.Data.Common.DbException)
+        {TempData["Error"]="The request could not be deleted. Linked records or another operation may prevent deletion.";}
+        return RedirectToAction(nameof(Index));
+    }
     [HttpPost("accept/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> Accept(int id,int vehicleId)
     {
@@ -338,7 +383,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             return Redirect($"/live-trip/{booking.Id}");
         }
         catch(DbUpdateException){TempData["Error"]="The request has already been accepted or could not be saved. Please refresh.";}
-        catch(Microsoft.Data.Sqlite.SqliteException){TempData["Error"]="Another driver may have accepted this request. Please refresh.";}
+        catch(System.Data.Common.DbException){TempData["Error"]="Another operation may have changed this request. Please refresh.";}
         return RedirectToAction(nameof(Index));
     }
 }

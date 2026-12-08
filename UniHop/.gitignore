@@ -1,0 +1,13 @@
+# UniHop local runtime data (never commit real personal or payment data)
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+unihop.db*
+unihop_v2.db*
+*.db-shm
+*.db-wal
+*.db-journal
+App_Data/
+appsettings.Local.json
