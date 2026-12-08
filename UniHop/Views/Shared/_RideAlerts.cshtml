@@ -5,7 +5,7 @@
     <div id="ra-token" hidden>@Html.AntiForgeryToken()</div>
     <aside id="ra-inbox" class="ra-card" hidden aria-label="Ride notifications">
         <header><h2>Notification Centre</h2><button type="button" id="ra-close-inbox" aria-label="Close alerts">Close</button></header>
-        <div class="ra-actions"><button type="button" id="ra-history">Show history</button><button type="button" id="ra-sound">Enable / test sound</button></div><p id="ra-message-count" role="status"></p><div id="ra-items"></div>
+        <div class="ra-actions"><button type="button" id="ra-history">Show history</button><button type="button" id="ra-sound">Enable / test sound</button><button type="button" id="ra-test-ringtone">Test ringtone</button></div><p id="ra-message-count" role="status"></p><div id="ra-items"></div>
         <button id="ra-permission" type="button" hidden>Enable background alerts</button>
         <p id="ra-inbox-status" role="status"></p>
     </aside>
@@ -13,6 +13,7 @@
     <section id="ra-call" class="ra-card" hidden aria-label="UniHop voice call" aria-live="assertive">
         <h2 id="ra-call-title">Voice call</h2><p id="ra-call-status"></p>
         <div class="ra-actions">
+            <button type="button" id="ra-enable-ringtone" hidden>Enable ringtone</button>
             <button type="button" id="ra-answer" class="ra-primary" hidden>Answer</button>
             <button type="button" id="ra-decline" hidden>Decline</button>
             <button type="button" id="ra-mute" hidden>Mute</button>
