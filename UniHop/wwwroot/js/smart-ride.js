@@ -29,7 +29,7 @@
  if(review&&bookingSelect){const change=async()=>{const id=Number(bookingSelect.value);review.hidden=true;if(id>0){try{const d=await summary(id);if(Number(bookingSelect.value)===id){renderTrip(review,d);review.hidden=false}}catch{}}};bookingSelect.addEventListener('change',change);change()}
  updateCards();if(document.querySelector('[data-smart-booking]'))setInterval(()=>{if(!document.hidden)updateCards()},30000);
  const queue=[];let modal;
- function openNext(){if(modal?.open||!queue.length)return;const a=queue.shift();modal=document.createElement('dialog');modal.className='smart-modal';modal.setAttribute('aria-label','UniHop notification');const title=({TripCompleted:'Trip completed!',PaymentPaid:'Payment confirmed!',Withdrawal:'Withdrawal approved',Safety:'In-app safety alert'})[a.kind]||'Ride update';modal.append(node('div',a.kind==='Safety'?'!':'✓','smart-check'),node('h2',title),node('p',a.detail));const body=node('div'),buttons=node('div',null,'smart-buttons');modal.append(body,buttons);const close=node('button','Close');close.type='button';close.onclick=()=>modal.close();buttons.append(close);modal.addEventListener('close',()=>{modal.remove();modal=null;openNext()});document.body.append(modal);modal.showModal();
+ function openNext(){if(modal?.open||document.getElementById('ra-call')?.open||!queue.length)return;const a=queue.shift();modal=document.createElement('dialog');modal.className='smart-modal';modal.setAttribute('aria-label','UniHop notification');const title=({TripCompleted:'Trip completed!',PaymentPaid:'Payment confirmed!',Withdrawal:'Withdrawal approved',Safety:'In-app safety alert'})[a.kind]||'Ride update';modal.append(node('div',a.kind==='Safety'?'!':'✓','smart-check'),node('h2',title),node('p',a.detail));const body=node('div'),buttons=node('div',null,'smart-buttons');modal.append(body,buttons);const close=node('button','Close');close.type='button';close.onclick=()=>modal.close();buttons.append(close);modal.addEventListener('close',()=>{modal.remove();modal=null;openNext()});document.body.append(modal);modal.showModal();
   function link(label,href){const x=node('a',label);x.href=href;buttons.prepend(x)}
   if(a.kind==='Withdrawal'){link('View wallet','/DriverPayout');return}
   if(a.kind==='Safety'){link('Safety & reports','/Features/Safety');return}
@@ -40,5 +40,6 @@
    if(t.status==='Completed')link('Reviews & ratings','/m/reviews');
   }).catch(()=>{if(current===modal)body.append(node('p','Trip details could not be loaded. Open My Bookings to view the current record.'))});
  }
+ document.getElementById('ra-call')?.addEventListener('close',openNext);
  window.UniHopSmart={enabled,play,show:a=>{queue.push(a);openNext()}};
 })();

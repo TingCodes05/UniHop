@@ -21,3 +21,24 @@ html[data-theme=dark] #ride-alerts{--ra-bg:#342631;--ra-ink:#fff3fb;--ra-border:
 #ra-chat{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:12px;background:#190b1899;z-index:15000}
 #ride-alerts .ra-chat-card{display:flex;flex-direction:column;width:min(480px,100%);height:min(650px,91vh);padding:0;overflow:hidden}
 #ra-chat header{padding:8px 12px}#ra-chat-frame{display:block;flex:1;min-height:0;width:100%;border:0;background:#fff}
+
+/* Voice-call overlay: independent of the notification card layout. */
+#ride-alerts #ra-call{position:fixed;inset:0;margin:auto;width:min(480px,calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;text-align:center;padding:26px 18px 18px;border-radius:18px;box-sizing:border-box;box-shadow:0 20px 70px #0005}
+#ra-call::backdrop{background:#100a14a6;backdrop-filter:blur(3px)}
+#ra-call .ra-call-icon{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 14px;border-radius:50%;background:#f5e3ee;color:#a64b7b}
+#ra-call .ra-call-icon svg{width:34px;height:34px}
+#ride-alerts #ra-call h2{font-size:1.3rem;margin:0 0 10px}
+#ra-call-name{display:block;font-size:1.1rem;overflow-wrap:anywhere}
+#ra-call-status{margin:8px 0 24px;opacity:.8;overflow-wrap:anywhere}
+#ra-call .ra-call-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#ride-alerts #ra-call button{min-height:48px;border-radius:12px;font-weight:700;padding:10px 8px;white-space:normal}
+#ride-alerts #ra-call #ra-answer,#ride-alerts #ra-call #ra-decline{min-height:72px;color:white;border:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px}
+#ra-answer{background:#218a55!important}#ra-decline,#ra-end{background:#bc3944!important;color:white!important}
+#ra-call #ra-answer span,#ra-call #ra-decline span{font-size:1.35rem;line-height:1}
+#ra-call #ra-enable-ringtone,#ra-call #ra-close-call,#ra-call #ra-end{grid-column:1/-1}
+#ra-call #ra-speaker[aria-expanded=true],#ra-call #ra-mute[aria-pressed=true]{border-color:#a64b7b;background:#a64b7b;color:#fff}
+#ra-output{text-align:left;border-top:1px solid var(--ra-border);margin-top:16px;padding-top:14px}
+#ra-output label{display:block;font-size:.9rem;font-weight:600;margin-bottom:5px}
+#ra-output select{display:block;width:100%;min-height:42px;color:var(--ra-ink);background:var(--ra-bg);border:1px solid var(--ra-border);border-radius:8px;padding:6px;margin-bottom:8px}
+#ra-output-status{font-size:.83rem;margin:8px 0 0;overflow-wrap:anywhere}
+html[data-theme=dark] #ride-alerts #ra-call{background:#222;color:#f5f5f5;border-color:#444}
