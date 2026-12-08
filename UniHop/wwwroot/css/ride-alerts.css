@@ -27,6 +27,8 @@ html[data-theme=dark] #ride-alerts{--ra-bg:#342631;--ra-ink:#fff3fb;--ra-border:
 #ra-call::backdrop{background:#100a14a6;backdrop-filter:blur(3px)}
 #ra-call .ra-call-icon{display:grid;place-items:center;width:76px;height:76px;margin:0 auto 14px;border-radius:50%;background:#f5e3ee;color:#a64b7b}
 #ra-call .ra-call-icon svg{width:34px;height:34px}
+#ra-call-photo{width:76px;height:76px;object-fit:cover;border-radius:50%}
+#ra-call .ra-call-icon [hidden]{display:none!important}
 #ride-alerts #ra-call h2{font-size:1.3rem;margin:0 0 10px}
 #ra-call-name{display:block;font-size:1.1rem;overflow-wrap:anywhere}
 #ra-call-status{margin:8px 0 24px;opacity:.8;overflow-wrap:anywhere}

@@ -91,7 +91,7 @@
  @for (var cellIndex = 0; cellIndex < row.Cells.Count; cellIndex++)
  {
      var cell = row.Cells[cellIndex];
-     <td><span class="cell-text">@if (Model.Slug == "bookings" && cellIndex == 1 && role != "Admin") { <partial name="_RidePlace" model="cell" /> } else { <text>@cell</text> }</span></td>
+     <td>@if(Model.Slug=="users" && role=="Admin" && cellIndex==0){<img class="smart-avatar" src="/SmartRide/Photo/@row.Id" alt="" loading="lazy" style="margin-right:8px"/>}<span class="cell-text">@if (Model.Slug == "bookings" && cellIndex == 1 && role != "Admin") { <partial name="_RidePlace" model="cell" /> } else { <text>@cell</text> }</span></td>
  }
  <td><div class="row-actions">
  <a class="link-action" href="/m/@Model.Slug/view/@row.Id">@(Model.Slug=="bookings"?"Trip Details":"View")</a>

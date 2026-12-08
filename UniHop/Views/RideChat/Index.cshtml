@@ -16,7 +16,7 @@
 </style>
 @if (embedded) { <style>html,body{margin:0;height:100%}.ride-chat-thread{height:100%;max-width:none;border-radius:0}</style> }
 <section class="ride-chat-thread" id="ride-thread" data-id="@ViewBag.RequestId" data-base="@Url.Content("~/ride-chat/")" data-peer="@ViewBag.OtherParty">
-    <header>@if(User.IsInRole("Passenger")){<img src="/SmartRide/Photo/@ViewBag.PeerId" alt="Driver" style="width:38px;height:38px;object-fit:cover;border-radius:50%"/>}<strong>@ViewBag.OtherParty · Request #@ViewBag.RequestId</strong><button id="chat-call" type="button">Call @ViewBag.OtherParty</button></header>
+    <header><img src="/SmartRide/Photo/@ViewBag.PeerId" alt="Ride partner profile picture" style="width:38px;height:38px;object-fit:cover;border-radius:50%"/><strong>@ViewBag.OtherParty · Request #@ViewBag.RequestId</strong><button id="chat-call" type="button">Call @ViewBag.OtherParty</button></header>
     <div class="timeline" id="chat-lines" role="log" aria-live="polite"></div>
     <p role="status" id="chat-status"></p>
     <form id="chat-compose" method="post">@Html.AntiForgeryToken()

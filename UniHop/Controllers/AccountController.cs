@@ -123,6 +123,14 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         }
         // Only Driver applicants must supply and validate the vehicle and licence application.
         var driverFiles=new List<(string Kind,byte[] Bytes,string Ext,string Mime)>();
+        // The existing private document table references AppUser, so it can store
+        // the same ProfilePicture kind for either account role without a schema change.
+        var portrait=await driverStore.ValidateAsync(profilePicture,true);
+        if(portrait.Error!=null || portrait.Bytes==null || portrait.Extension==null || portrait.Mime==null)
+        {
+            RememberInput("Profile picture: upload a valid JPG, PNG or WebP image, maximum 5 MB.");return View();
+        }
+        driverFiles.Add(("ProfilePicture",portrait.Bytes,portrait.Extension,portrait.Mime));
         if(role=="Driver")
         {
             bool plateOk=System.Text.RegularExpressions.Regex.IsMatch(plateNumber,@"^(?=.{3,16}$)(?=.*[A-Z])(?=.*[0-9])[A-Z0-9 ]+$");
@@ -141,7 +149,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
                 RememberInput("This vehicle registration plate is already registered.");return View();
             }
             foreach(var item in new (string Kind,IFormFile? Upload,bool PhotoOnly)[] {
-                ("ProfilePicture",profilePicture,true),
                 ("CarPhoto",vehiclePhoto,true),
                 ("DrivingLicence",drivingLicencePhoto,false),
                 ("Insurance",insuranceDocument,false),
@@ -203,11 +210,11 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
                     DriverId=user.Id,VehicleId=vehicle.Id,LicenceNumber=licenceNumber,
                     LicenceExpiry=licenceExpiry!.Value
                 });
-                foreach(var item in savedDocs)
-                    db.DriverDocuments.Add(new DriverDocument {
-                        DriverId=user.Id,Kind=item.Kind,StorageKey=item.Key,ContentType=item.Mime
-                    });
             }
+            foreach(var item in savedDocs)
+                db.DriverDocuments.Add(new DriverDocument {
+                    DriverId=user.Id,Kind=item.Kind,StorageKey=item.Key,ContentType=item.Mime
+                });
             if(referrer!=null && referrer.Id!=user.Id)
                 db.Referrals.Add(new Referral{ReferrerId=referrer.Id,NewUserId=user.Id,Status="Pending",RewardPoints=50});
             await db.SaveChangesAsync();
@@ -222,7 +229,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         }
         TempData["Toast"]=role=="Driver"
             ? "Driver application received with vehicle details and profile picture and verification documents. Admin must verify your details before approval."
-            : "Passenger account created. Your student ID picture is available for administrator review; you may sign in now.";
+            : "Passenger account created. Your profile picture has been saved; you may sign in now.";
         if(role=="Driver")
         {
             TempData["DriverStatusEmail"]=email;
@@ -499,13 +506,13 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         TempData["Toast"]="Profile saved successfully.";
         return RedirectToAction(nameof(Profile));
     }
-    [Authorize(Roles="Driver")] [HttpPost] [ValidateAntiForgeryToken]
+    [Authorize(Roles="Driver,Passenger")] [HttpPost] [ValidateAntiForgeryToken]
     public async Task<IActionResult> SaveProfilePicture(IFormFile? profilePicture)
     {
         int id=int.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
         var image=await driverStore.ValidateAsync(profilePicture,true);
         if(image.Error!=null || image.Bytes==null || image.Extension==null || image.Mime==null)
-        {TempData["Error"]="Profile picture: "+image.Error;return RedirectToAction(nameof(Profile));}
+        {TempData["Error"]="Profile picture: choose a valid JPG, PNG or WebP image, maximum 5 MB.";return RedirectToAction(nameof(Profile));}
         string? key=null; string? oldKey=null;
         try {
             key=await driverStore.SaveAsync(image.Bytes,image.Extension);
@@ -516,7 +523,11 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         } catch(Exception ex) when(ex is IOException or DbUpdateException or UnauthorizedAccessException) {
             if(key!=null)driverStore.DeleteIfExists(key);TempData["Error"]="Could not save profile picture.";return RedirectToAction(nameof(Profile));
         }
-        if(oldKey!=null)driverStore.DeleteIfExists(oldKey);
+        if(oldKey!=null)
+        {
+            try { driverStore.DeleteIfExists(oldKey); }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { logger.LogWarning(ex,"Could not remove previous profile picture."); }
+        }
         TempData["Toast"]="Profile picture updated.";return RedirectToAction(nameof(Profile));
     }
     [Authorize] [HttpPost] [ValidateAntiForgeryToken]

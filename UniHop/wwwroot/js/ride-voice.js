@@ -16,6 +16,10 @@ window.createUniHopVoice = function (hub, connect, refresh, background) {
         const incoming=active?.state==='ringing';
         el('ra-call-title').textContent=incoming?'Incoming Voice Call':active?.outbound&&active.state==='outgoing'?'Outgoing Voice Call':active?'Voice Call':title;
         el('ra-call-name').textContent=active?.name||'';
+        const portrait=el('ra-call-photo'), symbol=el('ra-call-symbol');
+        if(portrait&&symbol){const url=active?.rideId?'/SmartRide/PeerPhoto/'+encodeURIComponent(active.rideId):null;
+            if(url){if(portrait.getAttribute('src')!==url){portrait.hidden=true;symbol.hidden=false;portrait.onload=()=>{portrait.hidden=false;symbol.hidden=true;};portrait.onerror=()=>{portrait.hidden=true;symbol.hidden=false;};portrait.src=url;}}
+            else{portrait.removeAttribute('src');portrait.hidden=true;symbol.hidden=false;}}
         el('ra-call-status').textContent=incoming?'UniHop Voice Call · Ringing…':message;
         for (const name of ['answer','decline','mute','end','audio-play','close-call','speaker']) el('ra-'+name).hidden=!buttons.includes(name);
         if(!buttons.includes('speaker')){output.hidden=true;speaker.setAttribute('aria-expanded','false');}

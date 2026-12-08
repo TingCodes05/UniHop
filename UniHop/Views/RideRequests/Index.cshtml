@@ -41,7 +41,7 @@
  @foreach(var r in Model){
  var status = r.BookingId.HasValue ? bookingStatuses.GetValueOrDefault(r.BookingId.Value) : null;
  <article class="ur-card" id="request-@r.Id">
- <div class="ur-card-top"><span class="ur-name">@people.GetValueOrDefault(r.PassengerId,"Passenger")</span><span class="ur-status @r.Status.ToLowerInvariant()">@r.Status</span></div>
+ <div class="ur-card-top"><span class="ur-name">@if(role=="Admin" || role=="Passenger" || (role=="Driver" && r.Status=="Accepted" && r.BookingId.HasValue)){<img class="smart-avatar" src="/SmartRide/Photo/@r.PassengerId" alt="" style="margin-right:8px"/>}@people.GetValueOrDefault(r.PassengerId,"Passenger")</span><span class="ur-status @r.Status.ToLowerInvariant()">@r.Status</span></div>
  <div class="ur-route"><div><span class="ur-route-label">Pickup</span>@if(role=="Admin"){<text>@r.Origin</text>}else{<partial name="_RidePlace" model="r.Origin" />}</div><div><span class="ur-route-label">Destination</span>@if(role=="Admin"){<text>@r.Destination</text>}else{<partial name="_RidePlace" model="r.Destination" />}</div></div>
  <div class="ur-detail"><span>Departure: @r.Departure.ToString("dd MMM yyyy · h:mm tt")</span><span>@r.Seats seat(s)</span></div>
  <div class="ur-fare">RM @r.TotalFare.ToString("0.00")</div>

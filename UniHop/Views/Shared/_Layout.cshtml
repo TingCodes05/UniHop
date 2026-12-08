@@ -114,7 +114,7 @@
           <partial name="_RideAlertToggle" />
         }
         <button type="button" class="theme-switch" data-theme-toggle aria-label="Switch color theme"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button>
-        <a class="unihop-account-pill" href="/Account/Profile" title="My profile">@if(role=="Driver"){<img class="smart-avatar" src="/SmartRide/Photo/@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)" alt=""/>}else{<span class="unihop-account-avatar">@(fullName.Length>0?fullName[..1].ToUpper():"U")</span>}<span class="unihop-account-name">@fullName</span></a>
+        <a class="unihop-account-pill" href="/Account/Profile" title="My profile">@if(role is "Driver" or "Passenger"){<img class="smart-avatar" src="/SmartRide/Photo/@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)" alt=""/>}else{<span class="unihop-account-avatar">@(fullName.Length>0?fullName[..1].ToUpper():"U")</span>}<span class="unihop-account-name">@fullName</span></a>
         <form method="post" action="/Account/Logout" class="unihop-signout-form">@Html.AntiForgeryToken()<button type="submit" class="unihop-signout" aria-label="Log out">Log out</button></form>
       </div>
     </header>
