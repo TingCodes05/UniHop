@@ -197,14 +197,23 @@ public class LostFoundClaim
     public int Id { get; set; }
     public int ReportId { get; set; }
     public int ClaimantId { get; set; }
+
     [Required, StringLength(1000)]
     public string ClaimDetails { get; set; } = "";
+
     [StringLength(1000)]
     public string? ProofDetails { get; set; }
+
+    // Optional private proof photo. The actual file is stored outside wwwroot.
+    [StringLength(42)]
+    public string? ProofImageKey { get; set; }
+
     public string Status { get; set; } = "Pending";
     public int? ReviewedById { get; set; }
+
     [StringLength(600)]
     public string? ReviewNote { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime? ReviewedAt { get; set; }
     public DateTime? UpdatedAt { get; set; }

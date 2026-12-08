@@ -4,9 +4,8 @@ using Microsoft.EntityFrameworkCore;
 namespace UniHop.Data;
 
 /// <summary>
-/// Creates and upgrades the Lost & Found database schema.
-/// Safe to run repeatedly because all table, index and column
-/// creation operations check whether the objects already exist.
+/// Creates and upgrades the Lost & Found tables for SQLite.
+/// Safe to execute repeatedly during application startup.
 /// </summary>
 public static class LostFoundSchemaUpgrade
 {
@@ -20,82 +19,83 @@ public static class LostFoundSchemaUpgrade
                 "LostFoundSchemaUpgrade currently supports SQLite only.");
         }
 
-        // EnsureCreated() must run before this upgrade.
         if (!SqliteTableExists(db, "LostFound"))
         {
             throw new InvalidOperationException(
-                "The LostFound table does not exist. " +
-                "Make sure db.Database.EnsureCreated() runs before " +
-                "LostFoundSchemaUpgrade.Apply(db).");
+                "The LostFound table does not exist. Ensure the database is created before running this upgrade.");
+        }
+
+        if (!SqliteTableExists(db, "Users"))
+        {
+            throw new InvalidOperationException(
+                "The Users table does not exist. Ensure the database is created before running this upgrade.");
         }
 
         using var transaction = db.Database.BeginTransaction();
 
-        // Add new columns to the existing LostFound table.
         AddColumnIfMissing(
-            db,
-            "LostFound",
-            "ImageKey",
-            """ALTER TABLE "LostFound" ADD COLUMN "ImageKey" TEXT NULL;""");
+            db, "LostFound", "ImageKey",
+            "ALTER TABLE \"LostFound\" ADD COLUMN \"ImageKey\" TEXT NULL;");
 
         AddColumnIfMissing(
-            db,
-            "LostFound",
-            "ExpiresAt",
-            """ALTER TABLE "LostFound" ADD COLUMN "ExpiresAt" TEXT NULL;""");
+            db, "LostFound", "ExpiresAt",
+            "ALTER TABLE \"LostFound\" ADD COLUMN \"ExpiresAt\" TEXT NULL;");
 
         AddColumnIfMissing(
-            db,
-            "LostFound",
-            "ClosedAt",
-            """ALTER TABLE "LostFound" ADD COLUMN "ClosedAt" TEXT NULL;""");
+            db, "LostFound", "ClosedAt",
+            "ALTER TABLE \"LostFound\" ADD COLUMN \"ClosedAt\" TEXT NULL;");
 
-        // Create claims table.
+        CreateClaimsTable(db);
+        CreateHandoversTable(db);
+        CreateActivitiesTable(db);
+
+        EnsureClaimsColumns(db);
+        EnsureHandoversColumns(db);
+        EnsureActivitiesColumns(db);
+
+        ConsolidateDuplicateHandovers(db);
+        CreateIndexes(db);
+
+        transaction.Commit();
+    }
+
+    private static void CreateClaimsTable(UniHopDb db)
+    {
         db.Database.ExecuteSqlRaw(
             """
             CREATE TABLE IF NOT EXISTS "LostFoundClaims"
             (
                 "Id" INTEGER NOT NULL
-                    CONSTRAINT "PK_LostFoundClaims"
-                    PRIMARY KEY AUTOINCREMENT,
-
+                    CONSTRAINT "PK_LostFoundClaims" PRIMARY KEY AUTOINCREMENT,
                 "ReportId" INTEGER NOT NULL,
                 "ClaimantId" INTEGER NOT NULL,
                 "ClaimDetails" TEXT NOT NULL,
                 "ProofDetails" TEXT NULL,
+                "ProofImageKey" TEXT NULL,
                 "Status" TEXT NOT NULL,
                 "ReviewedById" INTEGER NULL,
                 "ReviewNote" TEXT NULL,
                 "CreatedAt" TEXT NOT NULL,
                 "ReviewedAt" TEXT NULL,
                 "UpdatedAt" TEXT NULL,
-
                 CONSTRAINT "FK_LostFoundClaims_LostFound_ReportId"
-                    FOREIGN KEY ("ReportId")
-                    REFERENCES "LostFound" ("Id")
-                    ON DELETE RESTRICT,
-
+                    FOREIGN KEY ("ReportId") REFERENCES "LostFound" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_LostFoundClaims_Users_ClaimantId"
-                    FOREIGN KEY ("ClaimantId")
-                    REFERENCES "Users" ("Id")
-                    ON DELETE RESTRICT,
-
+                    FOREIGN KEY ("ClaimantId") REFERENCES "Users" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_LostFoundClaims_Users_ReviewedById"
-                    FOREIGN KEY ("ReviewedById")
-                    REFERENCES "Users" ("Id")
-                    ON DELETE RESTRICT
+                    FOREIGN KEY ("ReviewedById") REFERENCES "Users" ("Id") ON DELETE RESTRICT
             );
             """);
+    }
 
-        // Create handover table.
+    private static void CreateHandoversTable(UniHopDb db)
+    {
         db.Database.ExecuteSqlRaw(
             """
             CREATE TABLE IF NOT EXISTS "LostFoundHandovers"
             (
                 "Id" INTEGER NOT NULL
-                    CONSTRAINT "PK_LostFoundHandovers"
-                    PRIMARY KEY AUTOINCREMENT,
-
+                    CONSTRAINT "PK_LostFoundHandovers" PRIMARY KEY AUTOINCREMENT,
                 "ReportId" INTEGER NOT NULL,
                 "ClaimId" INTEGER NOT NULL,
                 "ScheduledAt" TEXT NOT NULL,
@@ -107,91 +107,163 @@ public static class LostFoundSchemaUpgrade
                 "CompletedAt" TEXT NULL,
                 "CreatedAt" TEXT NOT NULL,
                 "UpdatedAt" TEXT NULL,
-
                 CONSTRAINT "FK_LostFoundHandovers_LostFound_ReportId"
-                    FOREIGN KEY ("ReportId")
-                    REFERENCES "LostFound" ("Id")
-                    ON DELETE RESTRICT,
-
+                    FOREIGN KEY ("ReportId") REFERENCES "LostFound" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_LostFoundHandovers_LostFoundClaims_ClaimId"
-                    FOREIGN KEY ("ClaimId")
-                    REFERENCES "LostFoundClaims" ("Id")
-                    ON DELETE RESTRICT
+                    FOREIGN KEY ("ClaimId") REFERENCES "LostFoundClaims" ("Id") ON DELETE RESTRICT
             );
             """);
+    }
 
-        // Create activity history table.
+    private static void CreateActivitiesTable(UniHopDb db)
+    {
         db.Database.ExecuteSqlRaw(
             """
             CREATE TABLE IF NOT EXISTS "LostFoundActivities"
             (
                 "Id" INTEGER NOT NULL
-                    CONSTRAINT "PK_LostFoundActivities"
-                    PRIMARY KEY AUTOINCREMENT,
-
+                    CONSTRAINT "PK_LostFoundActivities" PRIMARY KEY AUTOINCREMENT,
                 "ReportId" INTEGER NOT NULL,
                 "ClaimId" INTEGER NULL,
                 "ActorId" INTEGER NOT NULL,
                 "Action" TEXT NOT NULL,
                 "Details" TEXT NULL,
                 "CreatedAt" TEXT NOT NULL,
-
                 CONSTRAINT "FK_LostFoundActivities_LostFound_ReportId"
-                    FOREIGN KEY ("ReportId")
-                    REFERENCES "LostFound" ("Id")
-                    ON DELETE RESTRICT,
-
+                    FOREIGN KEY ("ReportId") REFERENCES "LostFound" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_LostFoundActivities_LostFoundClaims_ClaimId"
-                    FOREIGN KEY ("ClaimId")
-                    REFERENCES "LostFoundClaims" ("Id")
-                    ON DELETE RESTRICT,
-
+                    FOREIGN KEY ("ClaimId") REFERENCES "LostFoundClaims" ("Id") ON DELETE RESTRICT,
                 CONSTRAINT "FK_LostFoundActivities_Users_ActorId"
-                    FOREIGN KEY ("ActorId")
-                    REFERENCES "Users" ("Id")
-                    ON DELETE RESTRICT
+                    FOREIGN KEY ("ActorId") REFERENCES "Users" ("Id") ON DELETE RESTRICT
             );
             """);
+    }
 
-        // Claim indexes.
+    private static void EnsureClaimsColumns(UniHopDb db)
+    {
+        AddColumnIfMissing(
+            db, "LostFoundClaims", "ProofDetails",
+            "ALTER TABLE \"LostFoundClaims\" ADD COLUMN \"ProofDetails\" TEXT NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundClaims", "ProofImageKey",
+            "ALTER TABLE \"LostFoundClaims\" ADD COLUMN \"ProofImageKey\" TEXT NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundClaims", "ReviewedById",
+            "ALTER TABLE \"LostFoundClaims\" ADD COLUMN \"ReviewedById\" INTEGER NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundClaims", "ReviewNote",
+            "ALTER TABLE \"LostFoundClaims\" ADD COLUMN \"ReviewNote\" TEXT NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundClaims", "ReviewedAt",
+            "ALTER TABLE \"LostFoundClaims\" ADD COLUMN \"ReviewedAt\" TEXT NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundClaims", "UpdatedAt",
+            "ALTER TABLE \"LostFoundClaims\" ADD COLUMN \"UpdatedAt\" TEXT NULL;");
+    }
+
+    private static void EnsureHandoversColumns(UniHopDb db)
+    {
+        AddColumnIfMissing(
+            db, "LostFoundHandovers", "Notes",
+            "ALTER TABLE \"LostFoundHandovers\" ADD COLUMN \"Notes\" TEXT NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundHandovers", "ReporterConfirmedAt",
+            "ALTER TABLE \"LostFoundHandovers\" ADD COLUMN \"ReporterConfirmedAt\" TEXT NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundHandovers", "ClaimantConfirmedAt",
+            "ALTER TABLE \"LostFoundHandovers\" ADD COLUMN \"ClaimantConfirmedAt\" TEXT NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundHandovers", "CompletedAt",
+            "ALTER TABLE \"LostFoundHandovers\" ADD COLUMN \"CompletedAt\" TEXT NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundHandovers", "UpdatedAt",
+            "ALTER TABLE \"LostFoundHandovers\" ADD COLUMN \"UpdatedAt\" TEXT NULL;");
+    }
+
+    private static void EnsureActivitiesColumns(UniHopDb db)
+    {
+        AddColumnIfMissing(
+            db, "LostFoundActivities", "ClaimId",
+            "ALTER TABLE \"LostFoundActivities\" ADD COLUMN \"ClaimId\" INTEGER NULL;");
+
+        AddColumnIfMissing(
+            db, "LostFoundActivities", "Details",
+            "ALTER TABLE \"LostFoundActivities\" ADD COLUMN \"Details\" TEXT NULL;");
+    }
+
+    private static void ConsolidateDuplicateHandovers(UniHopDb db)
+    {
         db.Database.ExecuteSqlRaw(
             """
-            CREATE INDEX IF NOT EXISTS
-                "IX_LostFoundClaims_ReportId_Status"
+            DELETE FROM "LostFoundHandovers"
+            WHERE "Id" NOT IN
+            (
+                SELECT "Id"
+                FROM
+                (
+                    SELECT
+                        "Id",
+                        ROW_NUMBER() OVER
+                        (
+                            PARTITION BY "ClaimId"
+                            ORDER BY
+                                CASE WHEN "Status" = 'Completed' THEN 0 ELSE 1 END,
+                                COALESCE("UpdatedAt", "CreatedAt") DESC,
+                                "Id" DESC
+                        ) AS row_number
+                    FROM "LostFoundHandovers"
+                ) AS ranked
+                WHERE row_number = 1
+            );
+            """);
+    }
+
+    private static void CreateIndexes(UniHopDb db)
+    {
+        db.Database.ExecuteSqlRaw(
+            """
+            CREATE INDEX IF NOT EXISTS "IX_LostFoundClaims_ReportId_Status"
             ON "LostFoundClaims" ("ReportId", "Status");
             """);
 
         db.Database.ExecuteSqlRaw(
             """
-            CREATE INDEX IF NOT EXISTS
-                "IX_LostFoundClaims_ClaimantId_CreatedAt"
+            CREATE INDEX IF NOT EXISTS "IX_LostFoundClaims_ClaimantId_CreatedAt"
             ON "LostFoundClaims" ("ClaimantId", "CreatedAt");
             """);
 
-        // Handover indexes.
         db.Database.ExecuteSqlRaw(
             """
-            CREATE UNIQUE INDEX IF NOT EXISTS
-                "IX_LostFoundHandovers_ClaimId"
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_LostFoundHandovers_ClaimId"
             ON "LostFoundHandovers" ("ClaimId");
             """);
 
         db.Database.ExecuteSqlRaw(
             """
-            CREATE INDEX IF NOT EXISTS
-                "IX_LostFoundHandovers_ReportId_Status"
+            CREATE INDEX IF NOT EXISTS "IX_LostFoundHandovers_ReportId_Status"
             ON "LostFoundHandovers" ("ReportId", "Status");
             """);
 
-        // Activity history index.
         db.Database.ExecuteSqlRaw(
             """
-            CREATE INDEX IF NOT EXISTS
-                "IX_LostFoundActivities_ReportId_CreatedAt"
+            CREATE INDEX IF NOT EXISTS "IX_LostFoundActivities_ReportId_CreatedAt"
             ON "LostFoundActivities" ("ReportId", "CreatedAt");
             """);
 
-        transaction.Commit();
+        db.Database.ExecuteSqlRaw(
+            """
+            CREATE INDEX IF NOT EXISTS "IX_LostFoundActivities_ClaimId"
+            ON "LostFoundActivities" ("ClaimId");
+            """);
     }
 
     private static void AddColumnIfMissing(
@@ -200,12 +272,17 @@ public static class LostFoundSchemaUpgrade
         string column,
         string alterSql)
     {
+        if (!SqliteTableExists(db, table))
+        {
+            throw new InvalidOperationException(
+                $"The required table '{table}' does not exist while adding '{column}'.");
+        }
+
         if (SqliteColumnExists(db, table, column))
         {
             return;
         }
 
-        // Only complete, constant SQL statements from Apply are passed here.
         db.Database.ExecuteSqlRaw(alterSql);
     }
 
@@ -226,12 +303,7 @@ public static class LostFoundSchemaUpgrade
             using var command = connection.CreateCommand();
 
             command.CommandText =
-                """
-                SELECT COUNT(*)
-                FROM sqlite_master
-                WHERE type = 'table'
-                  AND name = $table;
-                """;
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = $table;";
 
             var parameter = command.CreateParameter();
             parameter.ParameterName = "$table";
@@ -265,14 +337,12 @@ public static class LostFoundSchemaUpgrade
         try
         {
             using var command = connection.CreateCommand();
-
             command.CommandText = $"PRAGMA table_info(\"{table}\");";
 
             using var reader = command.ExecuteReader();
 
             while (reader.Read())
             {
-                // PRAGMA table_info column 1 contains the column name.
                 string existingColumn = reader.GetString(1);
 
                 if (string.Equals(

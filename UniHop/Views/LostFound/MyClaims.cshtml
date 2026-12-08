@@ -1,467 +1,689 @@
-@model IEnumerable<UniHop.Models.LostFoundClaimItemVm>
+@model List<UniHop.Models.LostFoundClaimItemVm>
 
 @{
     ViewData["Title"] = "My Claims";
 
-    var claims = Model?.ToList() ?? new List<UniHop.Models.LostFoundClaimItemVm>();
+    string StatusClass(string? status)
+    {
+        return (status ?? "").ToLowerInvariant() switch
+        {
+            "approved" => "lf-claim-status-approved",
+            "rejected" => "lf-claim-status-rejected",
+            "pending" => "lf-claim-status-pending",
+            _ => "lf-claim-status-default"
+        };
+    }
 
-    var totalClaims = claims.Count;
-    var pendingClaims = claims.Count(c => c.Status == "Pending");
-    var approvedClaims = claims.Count(c => c.Status == "Approved");
-    var rejectedClaims = claims.Count(c => c.Status == "Rejected");
+    string StatusDescription(string? status)
+    {
+        return (status ?? "").ToLowerInvariant() switch
+        {
+            "approved" => "Your claim has been approved. Check the report details for handover arrangements.",
+            "rejected" => "Your claim was not approved. Please review the administrator's feedback.",
+            "pending" => "Your claim is waiting for administrator review.",
+            _ => "Check the report details for the latest information."
+        };
+    }
 }
 
-<div class="lf-my-claims-page">
-    <style>
-        .lf-my-claims-page {
-            --lf-pink: #b75b82;
-            --lf-pink-dark: #a45374;
-            --lf-pink-light: #fff0f5;
-            --lf-border: #f1dee5;
-            --lf-text: #513e48;
-            --lf-muted: #8d7782;
-            color: var(--lf-text);
-            padding: 8px 4px 35px;
+<style>
+    .lf-myclaims-page {
+        max-width: 1120px;
+        margin: 0 auto;
+        padding: 28px 18px 50px;
+        color: #493640;
+    }
+
+    .lf-myclaims-breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 20px;
+        color: #987d89;
+        font-size: 13px;
+    }
+
+    .lf-myclaims-breadcrumb a {
+        color: #b65d80;
+        font-weight: 650;
+        text-decoration: none;
+    }
+
+    .lf-myclaims-breadcrumb a:hover {
+        text-decoration: underline;
+    }
+
+    .lf-myclaims-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 18px;
+        margin-bottom: 24px;
+    }
+
+    .lf-myclaims-eyebrow {
+        display: inline-block;
+        margin-bottom: 9px;
+        padding: 6px 11px;
+        border-radius: 20px;
+        background: #fff0f5;
+        color: #b65379;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+    }
+
+    .lf-myclaims-heading h1 {
+        margin: 0 0 8px;
+        color: #754657;
+        font-size: clamp(25px, 4vw, 34px);
+        font-weight: 800;
+    }
+
+    .lf-myclaims-heading p {
+        margin: 0;
+        color: #927d87;
+        font-size: 14px;
+        line-height: 1.65;
+    }
+
+    .lf-myclaims-btn {
+        display: inline-flex;
+        min-height: 42px;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 16px;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 750;
+        text-decoration: none;
+        transition: .15s ease;
+    }
+
+    .lf-myclaims-btn:hover {
+        transform: translateY(-1px);
+    }
+
+    .lf-myclaims-btn-primary {
+        background: #c65e87;
+        color: #fff;
+    }
+
+    .lf-myclaims-btn-primary:hover {
+        background: #ad4e75;
+        color: #fff;
+    }
+
+    .lf-myclaims-btn-secondary {
+        border-color: #ead6df;
+        background: #fff;
+        color: #805d6d;
+    }
+
+    .lf-myclaims-btn-secondary:hover {
+        background: #fff5f8;
+        color: #754657;
+    }
+
+    .lf-myclaims-summary {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 14px;
+        margin-bottom: 24px;
+    }
+
+    .lf-myclaims-stat {
+        padding: 17px 19px;
+        border: 1px solid #f0dce4;
+        border-radius: 14px;
+        background: #fff;
+        box-shadow: 0 5px 18px rgba(117, 70, 87, .04);
+    }
+
+    .lf-myclaims-stat-label {
+        margin-bottom: 7px;
+        color: #9a8490;
+        font-size: 12px;
+        font-weight: 650;
+    }
+
+    .lf-myclaims-stat-value {
+        color: #754657;
+        font-size: 25px;
+        font-weight: 850;
+        line-height: 1.2;
+    }
+
+    .lf-myclaims-list {
+        display: grid;
+        gap: 17px;
+    }
+
+    .lf-myclaims-card {
+        overflow: hidden;
+        border: 1px solid #f0dce4;
+        border-radius: 16px;
+        background: #fff;
+        box-shadow: 0 7px 24px rgba(117, 70, 87, .055);
+    }
+
+    .lf-myclaims-card-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 17px 21px;
+        border-bottom: 1px solid #f4e7ec;
+        background: linear-gradient(120deg, #fff8fa, #fff);
+    }
+
+    .lf-myclaims-item-name {
+        margin: 0;
+        color: #754657;
+        font-size: 17px;
+        font-weight: 800;
+    }
+
+    .lf-myclaims-reference {
+        margin-top: 5px;
+        color: #a18c96;
+        font-size: 11px;
+    }
+
+    .lf-claim-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+
+    .lf-claim-status::before {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        content: "";
+    }
+
+    .lf-claim-status-pending {
+        background: #fff5df;
+        color: #a47728;
+    }
+
+    .lf-claim-status-approved {
+        background: #eaf8ef;
+        color: #398456;
+    }
+
+    .lf-claim-status-rejected {
+        background: #fff0f1;
+        color: #bd5361;
+    }
+
+    .lf-claim-status-default {
+        background: #f4edf1;
+        color: #806b76;
+    }
+
+    .lf-myclaims-card-body {
+        padding: 21px;
+    }
+
+    .lf-myclaims-status-message {
+        margin-bottom: 19px;
+        padding: 12px 14px;
+        border: 1px solid #f0e1e7;
+        border-radius: 10px;
+        background: #fff9fb;
+        color: #806875;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .lf-myclaims-section-label {
+        margin-bottom: 7px;
+        color: #987d89;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: .6px;
+        text-transform: uppercase;
+    }
+
+    .lf-myclaims-text {
+        margin-bottom: 17px;
+        color: #5e4853;
+        font-size: 13px;
+        line-height: 1.75;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .lf-myclaims-proof {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 17px;
+        margin: 8px 0 18px;
+        padding: 15px;
+        border: 1px solid #f0dce4;
+        border-radius: 12px;
+        background: #fffafd;
+    }
+
+    .lf-myclaims-proof img {
+        display: block;
+        width: 150px;
+        height: 125px;
+        border: 1px solid #ead6df;
+        border-radius: 10px;
+        background: #fff;
+        object-fit: cover;
+    }
+
+    .lf-myclaims-proof-info {
+        flex: 1;
+        min-width: 180px;
+    }
+
+    .lf-myclaims-proof-info strong {
+        display: block;
+        margin-bottom: 6px;
+        color: #754657;
+        font-size: 13px;
+    }
+
+    .lf-myclaims-proof-info p {
+        margin: 0;
+        color: #927d87;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .lf-myclaims-no-proof {
+        margin: 8px 0 18px;
+        padding: 12px 14px;
+        border: 1px dashed #ead6df;
+        border-radius: 10px;
+        color: #9b8791;
+        font-size: 12px;
+    }
+
+    .lf-myclaims-review-note {
+        margin: 8px 0 18px;
+        padding: 14px;
+        border-left: 3px solid #c65e87;
+        border-radius: 0 10px 10px 0;
+        background: #fff5f8;
+    }
+
+    .lf-myclaims-review-note strong {
+        display: block;
+        margin-bottom: 6px;
+        color: #8e4d68;
+        font-size: 12px;
+    }
+
+    .lf-myclaims-review-note p {
+        margin: 0;
+        color: #765b68;
+        font-size: 13px;
+        line-height: 1.65;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .lf-myclaims-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-top: 18px;
+        padding-top: 15px;
+        border-top: 1px solid #f3e7ec;
+        color: #9a8490;
+        font-size: 11px;
+    }
+
+    .lf-myclaims-meta strong {
+        color: #765766;
+        font-weight: 750;
+    }
+
+    .lf-myclaims-card-footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 9px;
+        padding: 13px 21px;
+        border-top: 1px solid #f4e7ec;
+        background: #fffafd;
+    }
+
+    .lf-myclaims-empty {
+        padding: 48px 20px;
+        border: 1px dashed #e8ccd8;
+        border-radius: 16px;
+        background: #fffafd;
+        text-align: center;
+    }
+
+    .lf-myclaims-empty-icon {
+        display: flex;
+        width: 58px;
+        height: 58px;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 15px;
+        border-radius: 18px;
+        background: #ffeaf1;
+        color: #b65379;
+        font-size: 25px;
+    }
+
+    .lf-myclaims-empty h2 {
+        margin: 0 0 8px;
+        color: #754657;
+        font-size: 19px;
+        font-weight: 800;
+    }
+
+    .lf-myclaims-empty p {
+        max-width: 430px;
+        margin: 0 auto 19px;
+        color: #927d87;
+        font-size: 13px;
+        line-height: 1.65;
+    }
+
+    @@media (max-width: 700px) {
+        .lf-myclaims-summary {
+            grid-template-columns: 1fr;
+            gap: 10px;
         }
 
-        .lf-my-claims-page * {
-            box-sizing: border-box;
+        .lf-myclaims-heading {
+            align-items: flex-start;
+            flex-direction: column;
         }
 
-        .lf-mc-heading {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 15px;
-            margin-bottom: 23px;
-        }
-
-        .lf-mc-heading h1 {
-            color: #573b4b;
-            font-size: 27px;
-            font-weight: 800;
-            margin: 0 0 7px;
-        }
-
-        .lf-mc-heading p {
-            color: var(--lf-muted);
-            font-size: 13px;
-            margin: 0;
-            line-height: 1.6;
-        }
-
-        .lf-mc-btn {
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            gap: 7px;
-            min-height: 40px;
-            padding: 9px 15px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 800;
-            text-decoration: none;
-            border: 1px solid transparent;
-            transition: .18s ease;
-        }
-
-        .lf-mc-btn-secondary {
-            background: #fff0f5;
-            border-color: #f0d7e2;
-            color: #a45374 !important;
-        }
-
-        .lf-mc-btn-secondary:hover {
-            background: #fae5ed;
-            color: #a45374 !important;
-        }
-
-        .lf-mc-btn-primary {
-            background: linear-gradient(125deg, #cd6c94, #b75b82);
-            border-color: #b75b82;
-            color: #fff !important;
-            box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
-        }
-
-        .lf-mc-btn-primary:hover {
-            filter: brightness(.97);
-            color: #fff !important;
-            transform: translateY(-1px);
-        }
-
-        .lf-mc-stats {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 13px;
-            margin-bottom: 22px;
-        }
-
-        .lf-mc-stat {
-            background: #fff;
-            border: 1px solid var(--lf-border);
-            border-radius: 13px;
-            padding: 16px;
-            box-shadow: 0 5px 18px rgba(130, 67, 97, .035);
-        }
-
-        .lf-mc-stat-label {
-            color: var(--lf-muted);
-            font-size: 11px;
-            font-weight: 700;
-            margin-bottom: 8px;
-        }
-
-        .lf-mc-stat-value {
-            color: #68465a;
-            font-size: 25px;
-            line-height: 1.2;
-            font-weight: 800;
-        }
-
-        .lf-mc-stat-total {
-            background: linear-gradient(130deg, #fff5f8, #fff);
-        }
-
-        .lf-mc-stat-pending {
-            background: #fffaf0;
-            border-color: #f1e5c9;
-        }
-
-        .lf-mc-stat-approved {
-            background: #f4fbf6;
-            border-color: #dceee1;
-        }
-
-        .lf-mc-stat-rejected {
-            background: #fff6f6;
-            border-color: #f1dddd;
-        }
-
-        .lf-mc-panel {
-            background: #fff;
-            border: 1px solid var(--lf-border);
-            border-radius: 16px;
-            box-shadow: 0 8px 24px rgba(130, 67, 97, .045);
-            overflow: hidden;
-        }
-
-        .lf-mc-panel-header {
-            padding: 18px 21px;
-            background: linear-gradient(100deg, #fff5f8, #fffafd);
-            border-bottom: 1px solid var(--lf-border);
-        }
-
-        .lf-mc-panel-header h2 {
-            color: #573b4b;
-            font-size: 15px;
-            font-weight: 800;
-            margin: 0 0 4px;
-        }
-
-        .lf-mc-panel-header p {
-            color: var(--lf-muted);
-            font-size: 11px;
-            margin: 0;
-        }
-
-        .lf-mc-table-wrap {
+        .lf-myclaims-heading .lf-myclaims-btn {
             width: 100%;
-            overflow-x: auto;
+        }
+    }
+
+    @@media (max-width: 480px) {
+        .lf-myclaims-page {
+            padding: 20px 12px 35px;
         }
 
-        .lf-mc-table {
-            width: 100%;
-            min-width: 850px;
-            border-collapse: collapse;
-            margin: 0;
-        }
-
-        .lf-mc-table thead th {
-            background: #fffafd;
-            color: #8c687a;
-            font-size: 10px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: .45px;
-            padding: 14px 16px;
-            border-bottom: 1px solid #f1e3e9;
-            white-space: nowrap;
-            text-align: left;
-        }
-
-        .lf-mc-table tbody td {
+        .lf-myclaims-card-header,
+        .lf-myclaims-card-body {
             padding: 16px;
-            color: #674e5d;
-            font-size: 12px;
-            border-bottom: 1px solid #f5eaf0;
-            vertical-align: middle;
         }
 
-        .lf-mc-table tbody tr:last-child td {
-            border-bottom: 0;
+        .lf-myclaims-card-footer {
+            padding: 13px 16px;
         }
 
-        .lf-mc-table tbody tr:hover {
-            background: #fffafd;
+        .lf-myclaims-proof img {
+            width: 100%;
+            height: 190px;
         }
 
-        .lf-mc-id {
-            color: #a45374;
-            font-weight: 800;
-            white-space: nowrap;
+        .lf-myclaims-card-footer .lf-myclaims-btn {
+            width: 100%;
         }
+    }
+</style>
 
-        .lf-mc-item {
-            color: #5d4051;
-            font-weight: 800;
-        }
+<div class="lf-myclaims-page">
 
-        .lf-mc-details {
-            max-width: 280px;
-            min-width: 200px;
-            color: #8d7782;
-            line-height: 1.6;
-        }
+    <nav class="lf-myclaims-breadcrumb" aria-label="Breadcrumb">
+        <a asp-controller="LostFound" asp-action="Index">
+            Lost &amp; Found
+        </a>
+        <span>/</span>
+        <span>My Claims</span>
+    </nav>
 
-        .lf-mc-date {
-            white-space: nowrap;
-            color: #806a77;
-        }
-
-        .lf-mc-status {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 10px;
-            border-radius: 30px;
-            font-size: 10px;
-            font-weight: 800;
-            white-space: nowrap;
-        }
-
-        .lf-mc-status::before {
-            content: "";
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: currentColor;
-        }
-
-        .lf-mc-status-pending {
-            background: #fff4dc;
-            color: #a87821;
-        }
-
-        .lf-mc-status-approved {
-            background: #eaf7ee;
-            color: #43865b;
-        }
-
-        .lf-mc-status-rejected {
-            background: #fff0f0;
-            color: #bd5a62;
-        }
-
-        .lf-mc-status-other {
-            background: #f3edf5;
-            color: #85658e;
-        }
-
-        .lf-mc-empty {
-            padding: 55px 20px;
-            text-align: center;
-        }
-
-        .lf-mc-empty-icon {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            width: 58px;
-            height: 58px;
-            margin: 0 auto 15px;
-            border-radius: 18px;
-            background: #fff0f5;
-            color: #b75b82;
-            font-size: 25px;
-        }
-
-        .lf-mc-empty h3 {
-            color: #68465a;
-            font-size: 16px;
-            font-weight: 800;
-            margin: 0 0 7px;
-        }
-
-        .lf-mc-empty p {
-            color: var(--lf-muted);
-            font-size: 12px;
-            margin: 0 0 18px;
-        }
-
-        @@media(max-width: 760px) {
-            .lf-mc-stats {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-
-            .lf-mc-heading h1 {
-                font-size: 22px;
-            }
-
-            .lf-mc-heading {
-                align-items: flex-start;
-            }
-        }
-
-        @@media(max-width: 480px) {
-            .lf-mc-heading {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .lf-mc-heading .lf-mc-btn {
-                width: 100%;
-            }
-
-            .lf-mc-stats {
-                gap: 9px;
-            }
-
-            .lf-mc-stat {
-                padding: 13px;
-            }
-
-            .lf-mc-stat-value {
-                font-size: 22px;
-            }
-        }
-    </style>
-
-    <div class="lf-mc-heading">
+    <header class="lf-myclaims-heading">
         <div>
-            <h1>My Claim Applications</h1>
+            <span class="lf-myclaims-eyebrow">My Activity</span>
+            <h1>My Claims</h1>
             <p>
-                Track the progress of your lost item claim applications.
+                Track your submitted claims, supporting evidence
+                and administrator decisions.
             </p>
         </div>
 
-        <a asp-action="Index" class="lf-mc-btn lf-mc-btn-secondary">
-            ← Back to Lost &amp; Found
+        <a asp-controller="LostFound"
+           asp-action="Index"
+           class="lf-myclaims-btn lf-myclaims-btn-primary">
+            Browse Lost &amp; Found
         </a>
-    </div>
+    </header>
 
-    <div class="lf-mc-stats">
-        <div class="lf-mc-stat lf-mc-stat-total">
-            <div class="lf-mc-stat-label">Total Applications</div>
-            <div class="lf-mc-stat-value">@totalClaims</div>
-        </div>
+    @{
+        int totalClaims = Model?.Count ?? 0;
+        int pendingClaims = Model?.Count(x => x.Status == "Pending") ?? 0;
+        int approvedClaims = Model?.Count(x => x.Status == "Approved") ?? 0;
+    }
 
-        <div class="lf-mc-stat lf-mc-stat-pending">
-            <div class="lf-mc-stat-label">Pending Review</div>
-            <div class="lf-mc-stat-value">@pendingClaims</div>
-        </div>
+    <section class="lf-myclaims-summary">
 
-        <div class="lf-mc-stat lf-mc-stat-approved">
-            <div class="lf-mc-stat-label">Approved</div>
-            <div class="lf-mc-stat-value">@approvedClaims</div>
-        </div>
-
-        <div class="lf-mc-stat lf-mc-stat-rejected">
-            <div class="lf-mc-stat-label">Rejected</div>
-            <div class="lf-mc-stat-value">@rejectedClaims</div>
-        </div>
-    </div>
-
-    <div class="lf-mc-panel">
-        <div class="lf-mc-panel-header">
-            <h2>Claim Application History</h2>
-            <p>View your submitted applications and their latest review status</p>
-        </div>
-
-        @if (claims.Count == 0)
-        {
-            <div class="lf-mc-empty">
-                <div class="lf-mc-empty-icon">♡</div>
-                <h3>No Claim Applications Yet</h3>
-                <p>
-                    You have not submitted any claim applications.
-                    Browse available reports to find your lost belongings.
-                </p>
-
-                <a asp-action="Index" class="lf-mc-btn lf-mc-btn-primary">
-                    Browse Reports
-                </a>
+        <div class="lf-myclaims-stat">
+            <div class="lf-myclaims-stat-label">
+                Total Claims
             </div>
-        }
-        else
-        {
-            <div class="lf-mc-table-wrap">
-                <table class="lf-mc-table">
-                    <thead>
-                        <tr>
-                            <th>Claim ID</th>
-                            <th>Item</th>
-                            <th>Claim Details</th>
-                            <th>Status</th>
-                            <th>Submitted On</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
+            <div class="lf-myclaims-stat-value">
+                @totalClaims
+            </div>
+        </div>
 
-                    <tbody>
-                        @foreach (var claim in claims)
+        <div class="lf-myclaims-stat">
+            <div class="lf-myclaims-stat-label">
+                Awaiting Review
+            </div>
+            <div class="lf-myclaims-stat-value">
+                @pendingClaims
+            </div>
+        </div>
+
+        <div class="lf-myclaims-stat">
+            <div class="lf-myclaims-stat-label">
+                Approved Claims
+            </div>
+            <div class="lf-myclaims-stat-value">
+                @approvedClaims
+            </div>
+        </div>
+
+    </section>
+
+    @if (Model is null || Model.Count == 0)
+    {
+        <section class="lf-myclaims-empty">
+
+            <div class="lf-myclaims-empty-icon" aria-hidden="true">
+                &#128203;
+            </div>
+
+            <h2>No Claims Yet</h2>
+
+            <p>
+                You have not submitted any Lost &amp; Found claims.
+                When you recognise an item that belongs to you,
+                you can submit a claim and track its progress here.
+            </p>
+
+            <a asp-controller="LostFound"
+               asp-action="Index"
+               class="lf-myclaims-btn lf-myclaims-btn-primary">
+                Explore Available Reports
+            </a>
+
+        </section>
+    }
+    else
+    {
+        <section class="lf-myclaims-list">
+
+            @foreach (var claim in Model)
+            {
+                <article class="lf-myclaims-card">
+
+                    <header class="lf-myclaims-card-header">
+
+                        <div>
+                            <h2 class="lf-myclaims-item-name">
+                                @claim.ItemName
+                            </h2>
+
+                            <div class="lf-myclaims-reference">
+                                Claim #@claim.Id
+                                <span> · </span>
+                                Report #@claim.ReportId
+                            </div>
+                        </div>
+
+                        <span class="lf-claim-status @StatusClass(claim.Status)">
+                            @(string.IsNullOrWhiteSpace(claim.Status)
+                                ? "Unknown"
+                                : claim.Status)
+                        </span>
+
+                    </header>
+
+                    <div class="lf-myclaims-card-body">
+
+                        <div class="lf-myclaims-status-message">
+                            @StatusDescription(claim.Status)
+                        </div>
+
+                        <div class="lf-myclaims-section-label">
+                            Your Claim Explanation
+                        </div>
+
+                        <div class="lf-myclaims-text">
+                            @claim.ClaimDetails
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(claim.ProofDetails))
                         {
-                            var statusClass = claim.Status switch
-                            {
-                                "Approved" => "lf-mc-status-approved",
-                                "Rejected" => "lf-mc-status-rejected",
-                                "Pending" => "lf-mc-status-pending",
-                                _ => "lf-mc-status-other"
-                            };
+                            <div class="lf-myclaims-section-label">
+                                Additional Identifying Details
+                            </div>
 
-                            var claimDetails = claim.ClaimDetails ?? "";
-
-                            <tr>
-                                <td>
-                                    <span class="lf-mc-id">#@claim.Id</span>
-                                </td>
-
-                                <td>
-                                    <span class="lf-mc-item">@claim.ItemName</span>
-                                </td>
-
-                                <td>
-                                    <div class="lf-mc-details">
-                                        @(claimDetails.Length > 100
-                                            ? claimDetails.Substring(0, 100) + "..."
-                                            : claimDetails)
-                                    </div>
-                                </td>
-
-                                <td>
-                                    <span class="lf-mc-status @statusClass">
-                                        @claim.Status
-                                    </span>
-                                </td>
-
-                                <td>
-                                    <span class="lf-mc-date">
-                                        @claim.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")
-                                    </span>
-                                </td>
-
-                                <td>
-                                    <a asp-action="Details"
-                                       asp-route-id="@claim.ReportId"
-                                       class="lf-mc-btn lf-mc-btn-secondary">
-                                        View Report →
-                                    </a>
-                                </td>
-                            </tr>
+                            <div class="lf-myclaims-text">
+                                @claim.ProofDetails
+                            </div>
                         }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </div>
+
+                        <div class="lf-myclaims-section-label">
+                            Supporting Photo
+                        </div>
+
+                        @if (claim.HasProofImage)
+                        {
+                            <div class="lf-myclaims-proof">
+
+                                <a asp-controller="LostFound"
+                                   asp-action="ClaimProofImage"
+                                   asp-route-id="@claim.Id"
+                                   target="_blank"
+                                   rel="noopener noreferrer"
+                                   aria-label="Open proof photo for claim @claim.Id">
+
+                                    <img src="@Url.Action(
+                                             "ClaimProofImage",
+                                             "LostFound",
+                                             new { id = claim.Id })"
+                                         alt="Proof photo for @claim.ItemName"
+                                         loading="lazy" />
+
+                                </a>
+
+                                <div class="lf-myclaims-proof-info">
+                                    <strong>Proof photo submitted</strong>
+                                    <p>
+                                        Your supporting photo is stored privately.
+                                        Only you, the report owner and an administrator
+                                        can access this image.
+                                    </p>
+                                </div>
+
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="lf-myclaims-no-proof">
+                                No proof photo was uploaded with this claim.
+                            </div>
+                        }
+
+                        @if (!string.IsNullOrWhiteSpace(claim.ReviewNote))
+                        {
+                            <div class="lf-myclaims-review-note">
+                                <strong>Administrator Feedback</strong>
+                                <p>@claim.ReviewNote</p>
+                            </div>
+                        }
+
+                        <div class="lf-myclaims-meta">
+
+                            <span>
+                                Submitted:
+                                <strong>
+                                    @claim.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                                </strong>
+                            </span>
+
+                            @if (claim.ReviewedAt.HasValue)
+                            {
+                                <span>
+                                    Reviewed:
+                                    <strong>
+                                        @claim.ReviewedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
+                                    </strong>
+                                </span>
+                            }
+
+                            @if (claim.UpdatedAt.HasValue)
+                            {
+                                <span>
+                                    Last Updated:
+                                    <strong>
+                                        @claim.UpdatedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
+                                    </strong>
+                                </span>
+                            }
+
+                        </div>
+
+                    </div>
+
+                    <footer class="lf-myclaims-card-footer">
+
+                        <a asp-controller="LostFound"
+                           asp-action="Details"
+                           asp-route-id="@claim.ReportId"
+                           class="lf-myclaims-btn lf-myclaims-btn-secondary">
+                            View Report Details
+                        </a>
+
+                    </footer>
+
+                </article>
+            }
+
+        </section>
+    }
+
 </div>

@@ -60,7 +60,9 @@ public sealed class LostFoundService(
             query = query.Where(x => x.ReporterId == userId);
         }
 
-        if (!isAdmin)
+        // Public listings hide archived records, but My Reports must retain
+        // the owner's complete history, including Closed and Expired records.
+        if (!isAdmin && !myReportsOnly)
         {
             query = query.Where(x =>
                 x.Status != Closed &&
@@ -297,14 +299,18 @@ public sealed class LostFoundService(
     {
         value ??= "";
 
-        // Reduce spreadsheet formula injection risks.
-        if (value.Length > 0 &&
-            (value[0] == '=' ||
-             value[0] == '+' ||
-             value[0] == '-' ||
-             value[0] == '@' ||
-             value[0] == '\t' ||
-             value[0] == '\r'))
+        // Excel may ignore leading whitespace before a formula marker.
+        // Prefix the entire value when its first non-whitespace character
+        // could cause the cell to be evaluated as a formula.
+        int first = 0;
+        while (first < value.Length && char.IsWhiteSpace(value[first]))
+        {
+            first++;
+        }
+
+        if (first < value.Length &&
+            (value[first] == '=' || value[first] == '+' ||
+             value[first] == '-' || value[first] == '@'))
         {
             value = "'" + value;
         }
@@ -377,6 +383,7 @@ public sealed class LostFoundService(
                 ClaimantName = u.FullName,
                 ClaimDetails = c.ClaimDetails,
                 ProofDetails = c.ProofDetails,
+                HasProofImage = !string.IsNullOrWhiteSpace(c.ProofImageKey),
                 Status = c.Status,
                 ReviewNote = c.ReviewNote,
                 ReviewerName = reviewer == null
@@ -455,48 +462,55 @@ public sealed class LostFoundService(
         ValidateReport(model);
 
         string? imageKey = null;
-
         if (model.Image is not null)
         {
             imageKey = await imageStore.SaveAsync(model.Image);
         }
 
+        bool committed = false;
         try
         {
+            await using var transaction = await db.Database.BeginTransactionAsync();
+            DateTime now = DateTime.UtcNow;
+
             var report = new LostFoundReport
             {
                 ReporterId = userId,
-                Type = model.Type,
+                Type = model.Type.Trim(),
                 ItemName = model.ItemName.Trim(),
-                Category = model.Category,
-                Description = model.Description.Trim(),
+                Category = model.Category.Trim(),
+                Description = model.Description?.Trim() ?? "",
                 Location = model.Location.Trim(),
                 IncidentDate = model.IncidentDate,
                 Status = Open,
                 ImageKey = imageKey,
-                CreatedAt = DateTime.UtcNow,
-                ExpiresAt = DateTime.UtcNow.AddDays(90)
+                CreatedAt = now,
+                ExpiresAt = now.AddDays(90)
             };
 
             db.LostFound.Add(report);
             await db.SaveChangesAsync();
 
-            await AddActivityAsync(
-                report.Id,
-                null,
-                userId,
-                "Report Created",
-                $"{report.Type} report created for {report.ItemName}.");
+            db.LostFoundActivities.Add(new LostFoundActivity
+            {
+                ReportId = report.Id,
+                ActorId = userId,
+                Action = "Report Created",
+                Details = $"{report.Type} report created for {report.ItemName}.",
+                CreatedAt = DateTime.UtcNow
+            });
 
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            committed = true;
             return report.Id;
         }
         catch
         {
-            if (imageKey is not null)
+            if (!committed && imageKey is not null)
             {
                 await imageStore.DeleteAsync(imageKey);
             }
-
             throw;
         }
     }
@@ -512,64 +526,66 @@ public sealed class LostFoundService(
     {
         ValidateReport(model);
 
-        var report = await db.LostFound.FirstOrDefaultAsync(
-            x => x.Id == reportId);
-
-        if (report is null ||
-            report.ReporterId != userId ||
-            report.Status != Open)
+        var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == reportId);
+        if (report is null || report.ReporterId != userId || report.Status != Open)
         {
             return false;
         }
 
         string? oldImageKey = report.ImageKey;
         string? newImageKey = null;
-
         if (model.Image is not null)
         {
             newImageKey = await imageStore.SaveAsync(model.Image);
         }
 
-        if (model.RemoveImage || newImageKey is not null)
-        {
-            report.ImageKey = newImageKey;
-        }
-
-        report.Type = model.Type;
-        report.ItemName = model.ItemName.Trim();
-        report.Category = model.Category;
-        report.Description = model.Description.Trim();
-        report.Location = model.Location.Trim();
-        report.IncidentDate = model.IncidentDate;
-
+        bool committed = false;
         try
         {
-            await db.SaveChangesAsync();
+            await using var transaction = await db.Database.BeginTransactionAsync();
 
-            await AddActivityAsync(
-                report.Id,
-                null,
-                userId,
-                "Report Updated",
-                "The report information was updated.");
-
-            if (oldImageKey is not null &&
-                report.ImageKey != oldImageKey)
+            if (model.RemoveImage || newImageKey is not null)
             {
-                await imageStore.DeleteAsync(oldImageKey);
+                report.ImageKey = newImageKey;
             }
 
-            return true;
+            report.Type = model.Type.Trim();
+            report.ItemName = model.ItemName.Trim();
+            report.Category = model.Category.Trim();
+            report.Description = model.Description?.Trim() ?? "";
+            report.Location = model.Location.Trim();
+            report.IncidentDate = model.IncidentDate;
+
+            db.LostFoundActivities.Add(new LostFoundActivity
+            {
+                ReportId = report.Id,
+                ActorId = userId,
+                Action = "Report Updated",
+                Details = "The report information was updated.",
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            committed = true;
         }
         catch
         {
-            if (newImageKey is not null)
+            if (!committed && newImageKey is not null)
             {
                 await imageStore.DeleteAsync(newImageKey);
             }
-
             throw;
         }
+
+        // Delete the old file only after the database transaction commits.
+        if (oldImageKey is not null && oldImageKey != report.ImageKey)
+        {
+            try { await imageStore.DeleteAsync(oldImageKey); }
+            catch { /* The committed report remains valid; orphan cleanup can be retried. */ }
+        }
+
+        return true;
     }
 
     // =====================================================
@@ -581,38 +597,27 @@ public sealed class LostFoundService(
         int userId,
         bool isAdmin = false)
     {
-        var report = await db.LostFound.FirstOrDefaultAsync(
-            x => x.Id == reportId);
-
-        if (report is null)
-        {
-            return false;
-        }
-
-        if (!isAdmin && report.ReporterId != userId)
-        {
-            return false;
-        }
-
-        if (report.Status == Returned ||
-            report.Status == Expired ||
-            report.Status == Closed)
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == reportId);
+        if (report is null || (!isAdmin && report.ReporterId != userId) ||
+            report.Status == Returned || report.Status == Expired || report.Status == Closed)
         {
             return false;
         }
 
         report.Status = Closed;
         report.ClosedAt = DateTime.UtcNow;
+        db.LostFoundActivities.Add(new LostFoundActivity
+        {
+            ReportId = report.Id,
+            ActorId = userId,
+            Action = "Report Closed",
+            Details = "The report was closed.",
+            CreatedAt = DateTime.UtcNow
+        });
 
         await db.SaveChangesAsync();
-
-        await AddActivityAsync(
-            report.Id,
-            null,
-            userId,
-            "Report Closed",
-            "The report was closed.");
-
+        await transaction.CommitAsync();
         return true;
     }
 
@@ -625,66 +630,74 @@ public sealed class LostFoundService(
         LostFoundClaimCreateVm model)
     {
         if (string.IsNullOrWhiteSpace(model.ClaimDetails) ||
-            model.ClaimDetails.Trim().Length < 10 ||
-            model.ClaimDetails.Length > 1000)
-        {
-            throw new InvalidOperationException(
-                "Please provide claim details between 10 and 1000 characters.");
-        }
+            model.ClaimDetails.Trim().Length < 10 || model.ClaimDetails.Length > 1000)
+            throw new InvalidOperationException("Please provide claim details between 10 and 1000 characters.");
 
         if (model.ProofDetails?.Length > 1000)
-        {
-            throw new InvalidOperationException(
-                "Proof details cannot exceed 1000 characters.");
-        }
+            throw new InvalidOperationException("Proof details cannot exceed 1000 characters.");
 
-        var report = await db.LostFound.FirstOrDefaultAsync(
-            x => x.Id == model.ReportId);
+        // Expire overdue reports before accepting a new claim.
+        await ExpireReportsAsync();
+        await using var transaction = await db.Database.BeginTransactionAsync();
 
-        if (report is null ||
-            report.ReporterId == userId ||
-            (report.Status != Open &&
-             report.Status != UnderReview))
-        {
-            throw new InvalidOperationException(
-                "This report is not available for claiming.");
-        }
+        var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == model.ReportId);
+        if (report is null || report.ReporterId == userId ||
+            (report.Status != Open && report.Status != UnderReview) ||
+            (report.ExpiresAt.HasValue && report.ExpiresAt.Value <= DateTime.UtcNow))
+            throw new InvalidOperationException("This report is not available for claiming.");
 
         bool existingClaim = await db.LostFoundClaims.AnyAsync(c =>
-            c.ReportId == model.ReportId &&
-            c.ClaimantId == userId &&
-            c.Status != Rejected);
-
+            c.ReportId == model.ReportId && c.ClaimantId == userId && c.Status != Rejected);
         if (existingClaim)
+            throw new InvalidOperationException("You have already submitted a claim for this report.");
+
+        string? proofImageKey = null;
+        if (model.ProofImage is not null)
         {
-            throw new InvalidOperationException(
-                "You have already submitted a claim for this report.");
+            if (model.ProofImage.Length <= 0 || model.ProofImage.Length > LostFoundImageStore.MaxUploadBytes)
+                throw new InvalidOperationException("The proof photo must be greater than 0 bytes and must not exceed 5 MB.");
+            proofImageKey = await imageStore.SaveAsync(model.ProofImage);
         }
 
-        var claim = new LostFoundClaim
+        try
         {
-            ReportId = report.Id,
-            ClaimantId = userId,
-            ClaimDetails = model.ClaimDetails.Trim(),
-            ProofDetails = model.ProofDetails?.Trim(),
-            Status = Pending,
-            CreatedAt = DateTime.UtcNow
-        };
+            var claim = new LostFoundClaim
+            {
+                ReportId = report.Id,
+                ClaimantId = userId,
+                ClaimDetails = model.ClaimDetails.Trim(),
+                ProofDetails = model.ProofDetails?.Trim(),
+                ProofImageKey = proofImageKey,
+                Status = Pending,
+                CreatedAt = DateTime.UtcNow
+            };
 
-        db.LostFoundClaims.Add(claim);
+            db.LostFoundClaims.Add(claim);
+            report.Status = UnderReview;
+            await db.SaveChangesAsync();
 
-        report.Status = UnderReview;
+            db.LostFoundActivities.Add(new LostFoundActivity
+            {
+                ReportId = report.Id,
+                ClaimId = claim.Id,
+                ActorId = userId,
+                Action = "Claim Submitted",
+                Details = proofImageKey is null
+                    ? "A new claim was submitted for review."
+                    : "A new claim with a proof photo was submitted for review.",
+                CreatedAt = DateTime.UtcNow
+            });
 
-        await db.SaveChangesAsync();
-
-        await AddActivityAsync(
-            report.Id,
-            claim.Id,
-            userId,
-            "Claim Submitted",
-            "A new claim was submitted for review.");
-
-        return claim.Id;
+            await db.SaveChangesAsync();
+            await transaction.CommitAsync();
+            return claim.Id;
+        }
+        catch
+        {
+            if (proofImageKey is not null)
+                await imageStore.DeleteAsync(proofImageKey);
+            throw;
+        }
     }
 
     // =====================================================
@@ -711,6 +724,7 @@ public sealed class LostFoundService(
                 ClaimantName = u.FullName,
                 ClaimDetails = c.ClaimDetails,
                 ProofDetails = c.ProofDetails,
+                HasProofImage = !string.IsNullOrWhiteSpace(c.ProofImageKey),
                 Status = c.Status,
                 ReviewNote = c.ReviewNote,
                 CreatedAt = c.CreatedAt,
@@ -744,6 +758,7 @@ public sealed class LostFoundService(
                 ClaimantName = u.FullName,
                 ClaimDetails = c.ClaimDetails,
                 ProofDetails = c.ProofDetails,
+                HasProofImage = !string.IsNullOrWhiteSpace(c.ProofImageKey),
                 Status = c.Status,
                 ReviewNote = c.ReviewNote,
                 CreatedAt = c.CreatedAt,
@@ -774,6 +789,8 @@ public sealed class LostFoundService(
             throw new InvalidOperationException(
                 "The claim decision must be Approved or Rejected.");
         }
+
+        await using var transaction = await db.Database.BeginTransactionAsync();
 
         var claim = await db.LostFoundClaims.FirstOrDefaultAsync(
             x => x.Id == claimId);
@@ -821,6 +838,24 @@ public sealed class LostFoundService(
             }
 
             report.Status = Matched;
+
+            // Once one claim is approved, close other pending claims so that
+            // they cannot remain indefinitely awaiting an administrator.
+            var otherPendingClaims = await db.LostFoundClaims
+                .Where(c => c.ReportId == claim.ReportId &&
+                            c.Id != claim.Id &&
+                            c.Status == Pending)
+                .ToListAsync();
+
+            foreach (var otherClaim in otherPendingClaims)
+            {
+                otherClaim.Status = Rejected;
+                otherClaim.ReviewedById = adminId;
+                otherClaim.ReviewNote =
+                    "This report has been matched with another claimant.";
+                otherClaim.ReviewedAt = DateTime.UtcNow;
+                otherClaim.UpdatedAt = DateTime.UtcNow;
+            }
         }
 
         claim.Status = model.Status;
@@ -829,17 +864,33 @@ public sealed class LostFoundService(
         claim.ReviewedAt = DateTime.UtcNow;
         claim.UpdatedAt = DateTime.UtcNow;
 
+        // If every claim has now been rejected, make the report available
+        // again so another genuine claimant can submit a new claim.
+        if (model.Status == Rejected && report.Status == UnderReview)
+        {
+            bool anotherActiveClaim = await db.LostFoundClaims.AnyAsync(c =>
+                c.ReportId == report.Id &&
+                c.Id != claim.Id &&
+                (c.Status == Pending || c.Status == Approved));
+
+            if (!anotherActiveClaim)
+            {
+                report.Status = Open;
+            }
+        }
+
+        db.LostFoundActivities.Add(new LostFoundActivity
+        {
+            ReportId = report.Id,
+            ClaimId = claim.Id,
+            ActorId = adminId,
+            Action = model.Status == Approved ? "Claim Approved" : "Claim Rejected",
+            Details = claim.ReviewNote,
+            CreatedAt = DateTime.UtcNow
+        });
+
         await db.SaveChangesAsync();
-
-        await AddActivityAsync(
-            report.Id,
-            claim.Id,
-            adminId,
-            model.Status == Approved
-                ? "Claim Approved"
-                : "Claim Rejected",
-            claim.ReviewNote);
-
+        await transaction.CommitAsync();
         return true;
     }
 
@@ -852,82 +903,67 @@ public sealed class LostFoundService(
         int adminId,
         LostFoundHandoverScheduleVm model)
     {
-        if (string.IsNullOrWhiteSpace(model.Location) ||
-            model.Location.Length > 200)
-        {
-            throw new InvalidOperationException(
-                "Please provide a valid handover location.");
-        }
-
+        if (string.IsNullOrWhiteSpace(model.Location) || model.Location.Trim().Length > 200)
+            throw new InvalidOperationException("Please provide a valid handover location.");
         if (model.Notes?.Length > 600)
-        {
-            throw new InvalidOperationException(
-                "Handover notes cannot exceed 600 characters.");
-        }
-
+            throw new InvalidOperationException("Handover notes cannot exceed 600 characters.");
         if (model.ScheduledAt <= DateTime.Now)
-        {
-            throw new InvalidOperationException(
-                "The handover time must be in the future.");
-        }
+            throw new InvalidOperationException("The handover time must be in the future.");
 
-        await using var transaction =
-            await db.Database.BeginTransactionAsync();
-
-        var claim = await db.LostFoundClaims.FirstOrDefaultAsync(
-            x => x.Id == claimId);
-
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var claim = await db.LostFoundClaims.FirstOrDefaultAsync(x => x.Id == claimId);
         if (claim is null || claim.Status != Approved)
-        {
-            throw new InvalidOperationException(
-                "Only approved claims can have a handover scheduled.");
-        }
+            throw new InvalidOperationException("Only approved claims can have a handover scheduled.");
 
-        var report = await db.LostFound.FirstOrDefaultAsync(
-            x => x.Id == claim.ReportId);
-
+        var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == claim.ReportId);
         if (report is null || report.Status != Matched)
+            throw new InvalidOperationException("This report is not ready for handover.");
+
+        bool activeHandover = await db.LostFoundHandovers.AnyAsync(h =>
+            h.ReportId == report.Id && (h.Status == Scheduled || h.Status == Completed));
+        if (activeHandover)
+            throw new InvalidOperationException("A handover already exists for this report.");
+
+        var handover = await db.LostFoundHandovers
+            .FirstOrDefaultAsync(h => h.ClaimId == claim.Id);
+
+        if (handover is not null && handover.Status != Cancelled)
+            throw new InvalidOperationException("This claim already has a handover record that cannot be rescheduled.");
+
+        DateTime now = DateTime.UtcNow;
+        if (handover is null)
         {
-            throw new InvalidOperationException(
-                "This report is not ready for handover.");
+            handover = new LostFoundHandover
+            {
+                ReportId = report.Id,
+                ClaimId = claim.Id,
+                CreatedAt = now
+            };
+            db.LostFoundHandovers.Add(handover);
         }
 
-        bool existingHandover =
-            await db.LostFoundHandovers.AnyAsync(h =>
-                h.ReportId == report.Id &&
-                (h.Status == Scheduled ||
-                 h.Status == Completed));
+        handover.ReportId = report.Id;
+        handover.ScheduledAt = model.ScheduledAt;
+        handover.Location = model.Location.Trim();
+        handover.Notes = model.Notes?.Trim();
+        handover.Status = Scheduled;
+        handover.ReporterConfirmedAt = null;
+        handover.ClaimantConfirmedAt = null;
+        handover.CompletedAt = null;
+        handover.UpdatedAt = now;
 
-        if (existingHandover)
-        {
-            throw new InvalidOperationException(
-                "A handover already exists for this report.");
-        }
-
-        var handover = new LostFoundHandover
+        db.LostFoundActivities.Add(new LostFoundActivity
         {
             ReportId = report.Id,
             ClaimId = claim.Id,
-            ScheduledAt = model.ScheduledAt,
-            Location = model.Location.Trim(),
-            Notes = model.Notes?.Trim(),
-            Status = Scheduled,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        db.LostFoundHandovers.Add(handover);
+            ActorId = adminId,
+            Action = "Handover Scheduled",
+            Details = $"Handover scheduled at {handover.Location}.",
+            CreatedAt = now
+        });
 
         await db.SaveChangesAsync();
-
-        await AddActivityAsync(
-            report.Id,
-            claim.Id,
-            adminId,
-            "Handover Scheduled",
-            $"Handover scheduled at {handover.Location}.");
-
         await transaction.CommitAsync();
-
         return handover.Id;
     }
 
@@ -1007,15 +1043,17 @@ public sealed class LostFoundService(
             action = "Handover Completed";
         }
 
+        db.LostFoundActivities.Add(new LostFoundActivity
+        {
+            ReportId = report.Id,
+            ClaimId = claim.Id,
+            ActorId = userId,
+            Action = action,
+            Details = details,
+            CreatedAt = now
+        });
+
         await db.SaveChangesAsync();
-
-        await AddActivityAsync(
-            report.Id,
-            claim.Id,
-            userId,
-            action,
-            details);
-
         await transaction.CommitAsync();
 
         return true;
@@ -1029,36 +1067,32 @@ public sealed class LostFoundService(
         int handoverId,
         int adminId)
     {
-        var handover = await db.LostFoundHandovers.FirstOrDefaultAsync(
-            x => x.Id == handoverId);
-
+        await using var transaction = await db.Database.BeginTransactionAsync();
+        var handover = await db.LostFoundHandovers.FirstOrDefaultAsync(x => x.Id == handoverId);
         if (handover is null || handover.Status != Scheduled)
-        {
             return false;
-        }
 
-        var report = await db.LostFound.FirstOrDefaultAsync(
-            x => x.Id == handover.ReportId);
-
+        var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == handover.ReportId);
         if (report is null)
-        {
             return false;
-        }
 
+        DateTime now = DateTime.UtcNow;
         handover.Status = Cancelled;
-        handover.UpdatedAt = DateTime.UtcNow;
-
+        handover.UpdatedAt = now;
         report.Status = Matched;
 
+        db.LostFoundActivities.Add(new LostFoundActivity
+        {
+            ReportId = report.Id,
+            ClaimId = handover.ClaimId,
+            ActorId = adminId,
+            Action = "Handover Cancelled",
+            Details = "The scheduled handover was cancelled by an administrator.",
+            CreatedAt = now
+        });
+
         await db.SaveChangesAsync();
-
-        await AddActivityAsync(
-            report.Id,
-            handover.ClaimId,
-            adminId,
-            "Handover Cancelled",
-            "The scheduled handover was cancelled by an administrator.");
-
+        await transaction.CommitAsync();
         return true;
     }
 
@@ -1129,6 +1163,39 @@ public sealed class LostFoundService(
         return await imageStore.GetAsync(imageKey);
     }
 
+    /// <summary>
+    /// Returns a claim proof photo only to the claimant, the report owner,
+    /// or an administrator. A claim ID alone never grants image access.
+    /// </summary>
+    public async Task<(byte[]? Data, string? ContentType)> GetClaimProofImageAsync(
+        int claimId,
+        int requesterId,
+        bool isAdmin = false)
+    {
+        var access = await (
+            from claim in db.LostFoundClaims.AsNoTracking()
+            join report in db.LostFound.AsNoTracking()
+                on claim.ReportId equals report.Id
+            where claim.Id == claimId
+            select new
+            {
+                claim.ProofImageKey,
+                claim.ClaimantId,
+                report.ReporterId
+            })
+            .FirstOrDefaultAsync();
+
+        if (access is null ||
+            (!isAdmin &&
+             access.ClaimantId != requesterId &&
+             access.ReporterId != requesterId))
+        {
+            return (null, null);
+        }
+
+        return await imageStore.GetAsync(access.ProofImageKey);
+    }
+
     // =====================================================
     // EXPIRE OLD REPORTS
     // =====================================================
@@ -1190,8 +1257,8 @@ public sealed class LostFoundService(
     private static void ValidateReport(
         LostFoundReportFormVm model)
     {
-        if (model.Type != "Lost" &&
-            model.Type != "Found")
+        if (model.Type?.Trim() != "Lost" &&
+            model.Type?.Trim() != "Found")
         {
             throw new InvalidOperationException(
                 "Report type must be Lost or Found.");
@@ -1204,7 +1271,8 @@ public sealed class LostFoundService(
                 "Please enter an item name of up to 100 characters.");
         }
 
-        if (!ValidCategories.Contains(model.Category))
+        if (string.IsNullOrWhiteSpace(model.Category) ||
+            !ValidCategories.Contains(model.Category.Trim(), StringComparer.Ordinal))
         {
             throw new InvalidOperationException(
                 "Please select a valid item category.");

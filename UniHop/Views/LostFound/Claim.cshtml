@@ -1,419 +1,748 @@
 @model UniHop.Models.LostFoundClaimCreateVm
 
 @{
-    ViewData["Title"] = "Submit Claim";
+    ViewData["Title"] = "Submit a Claim";
 }
 
-<div class="lf-claim-page">
-    <style>
+<style>
+    .lf-claim-page {
+        max-width: 920px;
+        margin: 0 auto;
+        padding: 28px 18px 48px;
+        color: #493640;
+    }
+
+    .lf-claim-breadcrumb {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 20px;
+        color: #987d89;
+        font-size: 13px;
+    }
+
+    .lf-claim-breadcrumb a {
+        color: #b65d80;
+        text-decoration: none;
+        font-weight: 600;
+    }
+
+    .lf-claim-breadcrumb a:hover {
+        text-decoration: underline;
+    }
+
+    .lf-claim-heading {
+        margin-bottom: 24px;
+    }
+
+    .lf-claim-eyebrow {
+        display: inline-block;
+        margin-bottom: 9px;
+        padding: 6px 11px;
+        border-radius: 20px;
+        background: #fff0f5;
+        color: #b65379;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+    }
+
+    .lf-claim-heading h1 {
+        margin: 0 0 9px;
+        color: #754657;
+        font-size: clamp(25px, 4vw, 34px);
+        font-weight: 800;
+    }
+
+    .lf-claim-heading p {
+        max-width: 680px;
+        margin: 0;
+        color: #927d87;
+        font-size: 14px;
+        line-height: 1.7;
+    }
+
+    .lf-claim-card {
+        overflow: hidden;
+        border: 1px solid #f0dce4;
+        border-radius: 18px;
+        background: #fff;
+        box-shadow: 0 8px 28px rgba(117, 70, 87, 0.07);
+    }
+
+    .lf-claim-card-header {
+        padding: 22px 26px;
+        border-bottom: 1px solid #f5e8ed;
+        background: linear-gradient(120deg, #fff7fa, #fff);
+    }
+
+    .lf-claim-card-header h2 {
+        margin: 0 0 5px;
+        color: #754657;
+        font-size: 17px;
+        font-weight: 800;
+    }
+
+    .lf-claim-card-header p {
+        margin: 0;
+        color: #9a8490;
+        font-size: 13px;
+    }
+
+    .lf-claim-card-body {
+        padding: 26px;
+    }
+
+    .lf-claim-section-title {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin: 0 0 18px;
+        color: #754657;
+        font-size: 15px;
+        font-weight: 800;
+    }
+
+    .lf-claim-section-number {
+        display: inline-flex;
+        width: 27px;
+        height: 27px;
+        align-items: center;
+        justify-content: center;
+        border-radius: 9px;
+        background: #fff0f5;
+        color: #bd5d83;
+        font-size: 12px;
+        font-weight: 800;
+    }
+
+    .lf-claim-field {
+        margin-bottom: 21px;
+    }
+
+    .lf-claim-field label {
+        display: block;
+        margin-bottom: 8px;
+        color: #694957;
+        font-size: 13px;
+        font-weight: 750;
+    }
+
+    .lf-claim-required {
+        color: #c65e87;
+    }
+
+    .lf-claim-optional {
+        margin-left: 5px;
+        color: #a38d97;
+        font-size: 11px;
+        font-weight: 500;
+    }
+
+    .lf-claim-input,
+    .lf-claim-textarea {
+        display: block;
+        width: 100%;
+        border: 1px solid #ead6df;
+        border-radius: 11px;
+        background: #fff;
+        color: #493640;
+        font-size: 14px;
+        transition: border-color .2s, box-shadow .2s;
+    }
+
+    .lf-claim-input {
+        min-height: 45px;
+        padding: 11px 13px;
+    }
+
+    .lf-claim-textarea {
+        min-height: 135px;
+        padding: 12px 13px;
+        resize: vertical;
+        line-height: 1.65;
+    }
+
+    .lf-claim-input:focus,
+    .lf-claim-textarea:focus {
+        border-color: #c65e87;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(198, 94, 135, .12);
+    }
+
+    .lf-claim-help {
+        margin-top: 7px;
+        color: #9b8791;
+        font-size: 12px;
+        line-height: 1.55;
+    }
+
+    .lf-claim-counter {
+        margin-top: 5px;
+        color: #a18c96;
+        font-size: 11px;
+        text-align: right;
+    }
+
+    .lf-claim-error {
+        display: block;
+        margin-top: 6px;
+        color: #c34f69;
+        font-size: 12px;
+    }
+
+    .lf-claim-validation {
+        margin-bottom: 20px;
+        padding: 13px 16px;
+        border: 1px solid #f0cbd5;
+        border-radius: 11px;
+        background: #fff5f7;
+        color: #a53d5a;
+        font-size: 13px;
+    }
+
+    .lf-claim-divider {
+        height: 1px;
+        margin: 27px 0;
+        border: 0;
+        background: #f2e5ea;
+    }
+
+    .lf-proof-upload {
+        padding: 20px;
+        border: 1.5px dashed #e4bdcd;
+        border-radius: 14px;
+        background: #fff9fb;
+        text-align: center;
+        transition: border-color .2s, background .2s;
+    }
+
+    .lf-proof-upload:hover {
+        border-color: #c65e87;
+        background: #fff4f8;
+    }
+
+    .lf-proof-icon {
+        display: flex;
+        width: 48px;
+        height: 48px;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto 12px;
+        border-radius: 15px;
+        background: #ffeaf1;
+        color: #b65379;
+        font-size: 22px;
+    }
+
+    .lf-proof-upload strong {
+        display: block;
+        margin-bottom: 5px;
+        color: #754657;
+        font-size: 14px;
+    }
+
+    .lf-proof-upload p {
+        margin: 0 0 14px;
+        color: #9b8791;
+        font-size: 12px;
+    }
+
+    .lf-proof-file {
+        display: block;
+        width: 100%;
+        max-width: 340px;
+        margin: 0 auto;
+        color: #765766;
+        font-size: 12px;
+    }
+
+    .lf-proof-preview {
+        display: none;
+        margin-top: 18px;
+    }
+
+    .lf-proof-preview img {
+        display: block;
+        width: 100%;
+        max-width: 300px;
+        max-height: 260px;
+        margin: 0 auto;
+        border: 1px solid #ead6df;
+        border-radius: 12px;
+        background: #fff;
+        object-fit: contain;
+    }
+
+    .lf-proof-file-name {
+        margin-top: 8px;
+        color: #806875;
+        font-size: 12px;
+        overflow-wrap: anywhere;
+    }
+
+    .lf-proof-remove {
+        margin-top: 10px;
+        padding: 7px 12px;
+        border: 1px solid #edc9d6;
+        border-radius: 8px;
+        background: #fff;
+        color: #ad5277;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+    }
+
+    .lf-proof-remove:hover {
+        background: #fff0f5;
+    }
+
+    .lf-claim-note {
+        display: flex;
+        gap: 11px;
+        margin-top: 20px;
+        padding: 14px 16px;
+        border: 1px solid #f1e1c9;
+        border-radius: 11px;
+        background: #fffbf4;
+        color: #8b714c;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .lf-claim-note-icon {
+        flex-shrink: 0;
+        font-size: 17px;
+    }
+
+    .lf-claim-actions {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 25px;
+        padding-top: 21px;
+        border-top: 1px solid #f2e5ea;
+    }
+
+    .lf-claim-btn {
+        display: inline-flex;
+        min-height: 43px;
+        align-items: center;
+        justify-content: center;
+        padding: 10px 19px;
+        border: 1px solid transparent;
+        border-radius: 10px;
+        font-size: 13px;
+        font-weight: 750;
+        text-decoration: none;
+        cursor: pointer;
+        transition: transform .15s, background .15s;
+    }
+
+    .lf-claim-btn:hover {
+        transform: translateY(-1px);
+    }
+
+    .lf-claim-btn-primary {
+        background: #c65e87;
+        color: #fff;
+    }
+
+    .lf-claim-btn-primary:hover {
+        background: #ad4e75;
+        color: #fff;
+    }
+
+    .lf-claim-btn-secondary {
+        border-color: #ead6df;
+        background: #fff;
+        color: #805d6d;
+    }
+
+    .lf-claim-btn-secondary:hover {
+        background: #fff5f8;
+        color: #754657;
+    }
+
+    @@media (max-width: 600px) {
         .lf-claim-page {
-            --lf-pink: #b75b82;
-            --lf-pink-dark: #a45374;
-            --lf-pink-light: #fff0f5;
-            --lf-border: #f1dee5;
-            --lf-text: #513e48;
-            --lf-muted: #8d7782;
-            color: var(--lf-text);
-            padding: 8px 4px 35px;
+            padding: 20px 12px 35px;
         }
 
-        .lf-claim-page * {
-            box-sizing: border-box;
-        }
-
-        .lf-claim-back {
-            display: inline-flex;
-            align-items: center;
-            gap: 7px;
-            color: #a45374;
-            font-size: 13px;
-            font-weight: 700;
-            text-decoration: none;
-            margin-bottom: 17px;
-        }
-
-        .lf-claim-back:hover {
-            color: #b75b82;
-            text-decoration: underline;
-        }
-
-        .lf-claim-heading {
-            margin-bottom: 22px;
-        }
-
-        .lf-claim-heading h1 {
-            color: #573b4b;
-            font-size: 27px;
-            font-weight: 800;
-            margin: 0 0 7px;
-        }
-
-        .lf-claim-heading p {
-            color: var(--lf-muted);
-            font-size: 13px;
-            margin: 0;
-            line-height: 1.6;
-        }
-
-        .lf-claim-card {
-            background: #fff;
-            border: 1px solid var(--lf-border);
-            border-radius: 17px;
-            box-shadow: 0 8px 24px rgba(130, 67, 97, .055);
-            overflow: hidden;
-        }
-
-        .lf-claim-card-header {
-            padding: 19px 23px;
-            background: linear-gradient(100deg, #fff5f8, #fffafd);
-            border-bottom: 1px solid var(--lf-border);
-        }
-
-        .lf-claim-card-header h2 {
-            color: #573b4b;
-            font-size: 16px;
-            font-weight: 800;
-            margin: 0 0 5px;
-        }
-
-        .lf-claim-card-header p {
-            color: var(--lf-muted);
-            font-size: 11px;
-            margin: 0;
-        }
-
+        .lf-claim-card-header,
         .lf-claim-card-body {
-            padding: 24px;
+            padding: 19px;
         }
 
-        .lf-claim-intro {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            padding: 15px 16px;
-            margin-bottom: 22px;
-            background: #fff5f8;
-            border: 1px solid #f2dce5;
-            border-radius: 11px;
-        }
-
-        .lf-claim-intro-icon {
-            color: #b96186;
-            font-size: 20px;
-            line-height: 1.3;
-        }
-
-        .lf-claim-intro-text {
-            color: #896a7b;
-            font-size: 11px;
-            line-height: 1.7;
-        }
-
-        .lf-claim-intro-text strong {
-            display: block;
-            color: #795166;
-            font-size: 12px;
-            margin-bottom: 3px;
-        }
-
-        .lf-claim-group {
-            margin-bottom: 20px;
-        }
-
-        .lf-claim-label {
-            display: block;
-            color: #725466;
-            font-size: 12px;
-            font-weight: 800;
-            margin-bottom: 8px;
-        }
-
-        .lf-claim-required {
-            color: #c45e83;
-        }
-
-        .lf-claim-optional {
-            color: #a18b96;
-            font-size: 10px;
-            font-weight: 600;
-            margin-left: 5px;
-        }
-
-        .lf-claim-control {
-            display: block;
-            width: 100%;
-            min-height: 44px;
-            padding: 12px 13px;
-            border: 1px solid #ebd6e0;
-            border-radius: 10px;
-            background: #fff;
-            color: #513e48;
-            font-family: inherit;
-            font-size: 13px;
-            outline: none;
-            transition: .18s ease;
-        }
-
-        .lf-claim-control::placeholder {
-            color: #b5a2ac;
-        }
-
-        .lf-claim-control:focus {
-            border-color: #d782a1;
-            box-shadow: 0 0 0 3px rgba(215, 130, 161, .12);
-        }
-
-        textarea.lf-claim-control {
-            resize: vertical;
-            line-height: 1.7;
-        }
-
-        .lf-claim-help {
-            display: block;
-            color: #9b8490;
-            font-size: 11px;
-            line-height: 1.6;
-            margin-top: 7px;
-        }
-
-        .lf-claim-validation {
-            display: block;
-            color: #bd4e69;
-            font-size: 11px;
-            margin-top: 6px;
-        }
-
-        .lf-claim-validation-summary {
-            background: #fff0f3;
-            border: 1px solid #f2d0da;
-            border-radius: 10px;
-            color: #a33e5a;
-            padding: 13px 16px;
-            margin-bottom: 20px;
-            font-size: 12px;
-        }
-
-        .lf-claim-validation-summary:empty {
-            display: none;
-        }
-
-        .lf-claim-validation-summary ul {
-            margin: 5px 0 0;
-            padding-left: 19px;
-        }
-
-        .lf-claim-notice {
-            display: flex;
-            align-items: flex-start;
-            gap: 12px;
-            padding: 15px 16px;
-            margin-top: 5px;
-            background: #fff8fa;
-            border: 1px solid #f0dce4;
-            border-radius: 11px;
-        }
-
-        .lf-claim-notice-icon {
-            color: #b96186;
-            font-size: 18px;
-            line-height: 1.3;
-        }
-
-        .lf-claim-notice-content {
-            color: #896a7b;
-            font-size: 11px;
-            line-height: 1.7;
-        }
-
-        .lf-claim-notice-content strong {
-            display: block;
-            color: #795166;
-            font-size: 12px;
-            margin-bottom: 3px;
-        }
-
-        .lf-claim-footer {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-top: 24px;
-            padding-top: 20px;
-            border-top: 1px solid #f2e4e9;
+        .lf-claim-actions {
+            flex-direction: column-reverse;
         }
 
         .lf-claim-btn {
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            gap: 7px;
-            min-height: 42px;
-            padding: 10px 17px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 800;
-            text-decoration: none;
-            cursor: pointer;
-            border: 1px solid transparent;
-            transition: .18s ease;
+            width: 100%;
         }
+    }
+</style>
 
-        .lf-claim-btn-primary {
-            background: linear-gradient(125deg, #cd6c94, #b75b82);
-            border-color: #b75b82;
-            color: #fff !important;
-            box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
-        }
+<div class="lf-claim-page">
 
-        .lf-claim-btn-primary:hover {
-            filter: brightness(.97);
-            color: #fff !important;
-            transform: translateY(-1px);
-        }
+    <nav class="lf-claim-breadcrumb" aria-label="Breadcrumb">
+        <a asp-controller="LostFound" asp-action="Index">
+            Lost &amp; Found
+        </a>
+        <span>/</span>
+        <span>Submit a Claim</span>
+    </nav>
 
-        .lf-claim-btn-secondary {
-            background: #fff0f5;
-            border-color: #f0d7e2;
-            color: #a45374 !important;
-        }
-
-        .lf-claim-btn-secondary:hover {
-            background: #fae5ed;
-            color: #a45374 !important;
-        }
-
-        @@media(max-width: 650px) {
-            .lf-claim-page {
-                padding-left: 0;
-                padding-right: 0;
-            }
-
-            .lf-claim-heading h1 {
-                font-size: 22px;
-            }
-
-            .lf-claim-card-body {
-                padding: 17px;
-            }
-
-            .lf-claim-card-header {
-                padding: 16px 17px;
-            }
-
-            .lf-claim-footer {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .lf-claim-footer .lf-claim-btn {
-                width: 100%;
-            }
-        }
-    </style>
-
-    <a asp-action="Details"
-       asp-route-id="@Model.ReportId"
-       class="lf-claim-back">
-        ← Back to Report
-    </a>
-
-    <div class="lf-claim-heading">
+    <header class="lf-claim-heading">
+        <span class="lf-claim-eyebrow">Claim Submission</span>
         <h1>Submit a Claim</h1>
         <p>
-            Provide enough information to help verify that the item belongs to you.
-            Accurate details will help the report owner review your claim.
+            Think this item belongs to you? Provide enough information
+            to help the report owner and UniHop administrator verify
+            your claim.
         </p>
-    </div>
+    </header>
 
-    <div class="lf-claim-card">
+    <section class="lf-claim-card">
+
         <div class="lf-claim-card-header">
-            <h2>Claim Application</h2>
-            <p>Complete the information below to request ownership verification</p>
+            <h2>Claim Information</h2>
+            <p>
+                Complete the details below carefully before submitting.
+            </p>
         </div>
 
         <div class="lf-claim-card-body">
 
-            <div class="lf-claim-intro">
-                <div class="lf-claim-intro-icon">♡</div>
-                <div class="lf-claim-intro-text">
-                    <strong>Before submitting your claim</strong>
-                    Please provide specific information about the item.
-                    Include details that only its actual owner would know whenever possible.
-                </div>
-            </div>
-
-            <form asp-action="Claim"
-                  asp-route-id="@Model.ReportId"
-                  method="post">
+            <form asp-controller="LostFound"
+                  asp-action="Claim"
+                  method="post"
+                  enctype="multipart/form-data">
 
                 @Html.AntiForgeryToken()
 
                 <input type="hidden" asp-for="ReportId" />
 
                 <div asp-validation-summary="ModelOnly"
-                     class="lf-claim-validation-summary"></div>
+                     class="lf-claim-validation">
+                </div>
 
-                <div class="lf-claim-group">
-                    <label asp-for="ClaimDetails" class="lf-claim-label">
+                <h3 class="lf-claim-section-title">
+                    <span class="lf-claim-section-number">01</span>
+                    Explain Your Claim
+                </h3>
+
+                <div class="lf-claim-field">
+                    <label asp-for="ClaimDetails">
                         Why do you believe this item belongs to you?
                         <span class="lf-claim-required">*</span>
                     </label>
 
                     <textarea asp-for="ClaimDetails"
-                              class="lf-claim-control"
-                              rows="5"
-                              placeholder="Describe the item and explain why you believe it is yours."></textarea>
+                              id="ClaimDetails"
+                              class="lf-claim-textarea"
+                              maxlength="1000"
+                              placeholder="Explain when and where you lost the item, how you recognise it, and any other details that can help verify ownership."></textarea>
+
+                    <div class="lf-claim-help">
+                        Please provide at least 10 characters.
+                        Maximum 1,000 characters.
+                    </div>
+
+                    <div class="lf-claim-counter"
+                         id="claimDetailsCounter">
+                        0 / 1,000
+                    </div>
 
                     <span asp-validation-for="ClaimDetails"
-                          class="lf-claim-validation"></span>
-
-                    <small class="lf-claim-help">
-                        Explain when and where you lost the item and describe its identifying features.
-                    </small>
+                          class="lf-claim-error"></span>
                 </div>
 
-                <div class="lf-claim-group">
-                    <label asp-for="ProofDetails" class="lf-claim-label">
-                        Additional Proof
-                        <span class="lf-claim-optional">(Optional)</span>
+                <hr class="lf-claim-divider" />
+
+                <h3 class="lf-claim-section-title">
+                    <span class="lf-claim-section-number">02</span>
+                    Additional Proof
+                </h3>
+
+                <div class="lf-claim-field">
+                    <label asp-for="ProofDetails">
+                        Describe identifying features
+                        <span class="lf-claim-optional">Optional</span>
                     </label>
 
                     <textarea asp-for="ProofDetails"
-                              class="lf-claim-control"
-                              rows="4"
-                              placeholder="For example: unique marks, serial number, contents, or other details that can verify ownership."></textarea>
+                              id="ProofDetails"
+                              class="lf-claim-textarea"
+                              maxlength="1000"
+                              placeholder="For example: a unique sticker, initials, serial number, colour pattern, scratches, accessories, or other details that are not obvious from the listing."></textarea>
+
+                    <div class="lf-claim-help">
+                        Avoid sharing passwords, private account information,
+                        or other sensitive personal details.
+                    </div>
+
+                    <div class="lf-claim-counter"
+                         id="proofDetailsCounter">
+                        0 / 1,000
+                    </div>
 
                     <span asp-validation-for="ProofDetails"
-                          class="lf-claim-validation"></span>
-
-                    <small class="lf-claim-help">
-                        You may include additional identifying information to support your application.
-                    </small>
+                          class="lf-claim-error"></span>
                 </div>
 
-                <div class="lf-claim-notice">
-                    <div class="lf-claim-notice-icon">ⓘ</div>
-                    <div class="lf-claim-notice-content">
-                        <strong>Important: Claim Review Process</strong>
-                        Please provide truthful and accurate information.
-                        Your claim will be reviewed before any handover is arranged.
-                        Submitting a claim does not guarantee that it will be approved.
+                <div class="lf-claim-field">
+                    <label asp-for="ProofImage">
+                        Proof Photo
+                        <span class="lf-claim-optional">Optional</span>
+                    </label>
+
+                    <div class="lf-proof-upload">
+
+                        <div class="lf-proof-icon" aria-hidden="true">
+                            &#128247;
+                        </div>
+
+                        <strong>Upload a supporting photo</strong>
+
+                        <p>
+                            A photo of the item, its unique features,
+                            or relevant ownership evidence can help
+                            support your claim.
+                        </p>
+
+                        <input asp-for="ProofImage"
+                               id="ProofImage"
+                               class="lf-proof-file"
+                               type="file"
+                               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" />
+
+                        <div class="lf-claim-help">
+                            Accepted formats: JPG, PNG and WebP.
+                            Maximum file size: 5 MB.
+                        </div>
+
+                        <div class="lf-proof-preview"
+                             id="proofPreview">
+
+                            <img id="proofPreviewImage"
+                                 src=""
+                                 alt="Selected proof photo preview" />
+
+                            <div class="lf-proof-file-name"
+                                 id="proofFileName">
+                            </div>
+
+                            <button type="button"
+                                    class="lf-proof-remove"
+                                    id="removeProofImage">
+                                Remove selected photo
+                            </button>
+                        </div>
+
+                    </div>
+
+                    <span asp-validation-for="ProofImage"
+                          class="lf-claim-error"></span>
+                </div>
+
+                <div class="lf-claim-note">
+                    <span class="lf-claim-note-icon" aria-hidden="true">
+                        &#9432;
+                    </span>
+                    <div>
+                        <strong>Important:</strong>
+                        Submitting a claim does not automatically confirm
+                        ownership. The claim will be reviewed before
+                        a handover can be arranged. Please provide truthful
+                        information and only upload photos you are
+                        authorised to share.
                     </div>
                 </div>
 
-                <div class="lf-claim-footer">
-                    <button type="submit" class="lf-claim-btn lf-claim-btn-primary">
-                        Submit Claim
-                    </button>
+                <div class="lf-claim-actions">
 
-                    <a asp-action="Details"
+                    <a asp-controller="LostFound"
+                       asp-action="Details"
                        asp-route-id="@Model.ReportId"
                        class="lf-claim-btn lf-claim-btn-secondary">
                         Cancel
                     </a>
+
+                    <button type="submit"
+                            class="lf-claim-btn lf-claim-btn-primary"
+                            id="submitClaimButton">
+                        Submit Claim
+                    </button>
+
                 </div>
+
             </form>
+
         </div>
-    </div>
+    </section>
 </div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        document.addEventListener("DOMContentLoaded", function () {
+
+            const proofInput =
+                document.getElementById("ProofImage");
+
+            const preview =
+                document.getElementById("proofPreview");
+
+            const previewImage =
+                document.getElementById("proofPreviewImage");
+
+            const fileName =
+                document.getElementById("proofFileName");
+
+            const removeButton =
+                document.getElementById("removeProofImage");
+
+            const claimDetails =
+                document.getElementById("ClaimDetails");
+
+            const proofDetails =
+                document.getElementById("ProofDetails");
+
+            const claimCounter =
+                document.getElementById("claimDetailsCounter");
+
+            const proofCounter =
+                document.getElementById("proofDetailsCounter");
+
+            const submitButton =
+                document.getElementById("submitClaimButton");
+
+            const maxFileSize = 5 * 1024 * 1024;
+
+            let previewUrl = null;
+
+            function updateCounter(input, counter) {
+                if (!input || !counter) {
+                    return;
+                }
+
+                counter.textContent =
+                    input.value.length + " / 1,000";
+            }
+
+            if (claimDetails) {
+                claimDetails.addEventListener("input", function () {
+                    updateCounter(claimDetails, claimCounter);
+                });
+
+                updateCounter(claimDetails, claimCounter);
+            }
+
+            if (proofDetails) {
+                proofDetails.addEventListener("input", function () {
+                    updateCounter(proofDetails, proofCounter);
+                });
+
+                updateCounter(proofDetails, proofCounter);
+            }
+
+            function clearPreview() {
+                if (previewUrl) {
+                    URL.revokeObjectURL(previewUrl);
+                    previewUrl = null;
+                }
+
+                proofInput.value = "";
+                previewImage.src = "";
+                fileName.textContent = "";
+                preview.style.display = "none";
+            }
+
+            proofInput.addEventListener("change", function () {
+
+                const file = proofInput.files &&
+                    proofInput.files.length > 0
+                    ? proofInput.files[0]
+                    : null;
+
+                if (!file) {
+                    clearPreview();
+                    return;
+                }
+
+                const allowedTypes = [
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp"
+                ];
+
+                if (!allowedTypes.includes(file.type)) {
+                    alert(
+                        "Please select a JPG, PNG or WebP image."
+                    );
+
+                    clearPreview();
+                    return;
+                }
+
+                if (file.size <= 0 || file.size > maxFileSize) {
+                    alert(
+                        "The proof photo must be larger than 0 bytes and no more than 5 MB."
+                    );
+
+                    clearPreview();
+                    return;
+                }
+
+                if (previewUrl) {
+                    URL.revokeObjectURL(previewUrl);
+                }
+
+                previewUrl = URL.createObjectURL(file);
+
+                previewImage.src = previewUrl;
+                fileName.textContent =
+                    file.name + " (" +
+                    (file.size / 1024 / 1024).toFixed(2) +
+                    " MB)";
+
+                preview.style.display = "block";
+            });
+
+            removeButton.addEventListener("click", function () {
+                clearPreview();
+            });
+
+            document.querySelector("form").addEventListener(
+                "submit",
+                function (event) {
+
+                    const file = proofInput.files &&
+                        proofInput.files.length > 0
+                        ? proofInput.files[0]
+                        : null;
+
+                    if (file && file.size > maxFileSize) {
+                        event.preventDefault();
+
+                        alert(
+                            "The proof photo must not exceed 5 MB."
+                        );
+
+                        return;
+                    }
+
+                    if (submitButton) {
+                        submitButton.disabled = true;
+                        submitButton.textContent = "Submitting...";
+                    }
+                }
+            );
+        });
+    </script>
 }

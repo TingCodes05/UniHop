@@ -1,484 +1,786 @@
-@model IEnumerable<UniHop.Models.LostFoundClaimItemVm>
+@model List<UniHop.Models.LostFoundClaimItemVm>
 
 @{
-    ViewData["Title"] = "Manage Lost & Found Claims";
+    ViewData["Title"] = "Manage Claims";
 
-    var claims = Model?.ToList() ?? new List<UniHop.Models.LostFoundClaimItemVm>();
+    string currentStatus = ViewBag.Status as string ?? "";
 
-    var totalClaims = claims.Count;
-    var pendingClaims = claims.Count(c => c.Status == "Pending");
-    var approvedClaims = claims.Count(c => c.Status == "Approved");
-    var rejectedClaims = claims.Count(c => c.Status == "Rejected");
+    string StatusClass(string? status)
+    {
+        return (status ?? "").ToLowerInvariant() switch
+        {
+            "approved" => "lf-admin-status-approved",
+            "rejected" => "lf-admin-status-rejected",
+            "pending" => "lf-admin-status-pending",
+            _ => "lf-admin-status-default"
+        };
+    }
 }
 
-<div class="lf-admin-claims-page">
-    <style>
-        .lf-admin-claims-page {
-            --lf-pink: #b75b82;
-            --lf-pink-dark: #a45374;
-            --lf-pink-light: #fff0f5;
-            --lf-border: #f1dee5;
-            --lf-text: #513e48;
-            --lf-muted: #8d7782;
-            color: var(--lf-text);
-            padding: 8px 4px 35px;
+<style>
+    .lf-admin-claims {
+        max-width: 1200px;
+        margin: 0 auto;
+        padding: 28px 18px 50px;
+        color: #493640;
+    }
+
+    .lf-admin-breadcrumb {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 20px;
+        color: #987d89;
+        font-size: 13px;
+    }
+
+    .lf-admin-breadcrumb a {
+        color: #b65d80;
+        font-weight: 650;
+        text-decoration: none;
+    }
+
+    .lf-admin-heading {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin-bottom: 23px;
+    }
+
+    .lf-admin-eyebrow {
+        display: inline-block;
+        margin-bottom: 9px;
+        padding: 6px 11px;
+        border-radius: 20px;
+        background: #fff0f5;
+        color: #b65379;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        text-transform: uppercase;
+    }
+
+    .lf-admin-heading h1 {
+        margin: 0 0 8px;
+        color: #754657;
+        font-size: clamp(25px, 4vw, 34px);
+        font-weight: 800;
+    }
+
+    .lf-admin-heading p {
+        margin: 0;
+        color: #927d87;
+        font-size: 14px;
+        line-height: 1.65;
+    }
+
+    .lf-admin-btn {
+        display: inline-flex;
+        min-height: 40px;
+        align-items: center;
+        justify-content: center;
+        padding: 9px 14px;
+        border: 1px solid transparent;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 750;
+        text-decoration: none;
+        cursor: pointer;
+        transition: .15s ease;
+    }
+
+    .lf-admin-btn:hover {
+        transform: translateY(-1px);
+    }
+
+    .lf-admin-btn-primary {
+        background: #c65e87;
+        color: #fff;
+    }
+
+    .lf-admin-btn-primary:hover {
+        background: #ad4e75;
+        color: #fff;
+    }
+
+    .lf-admin-btn-secondary {
+        border-color: #ead6df;
+        background: #fff;
+        color: #805d6d;
+    }
+
+    .lf-admin-btn-secondary:hover {
+        background: #fff5f8;
+        color: #754657;
+    }
+
+    .lf-admin-btn-review {
+        background: #fff0f5;
+        color: #a94f73;
+    }
+
+    .lf-admin-btn-review:hover {
+        background: #fbdce7;
+        color: #8e3e61;
+    }
+
+    .lf-admin-summary {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 13px;
+        margin-bottom: 22px;
+    }
+
+    .lf-admin-stat {
+        padding: 16px 18px;
+        border: 1px solid #f0dce4;
+        border-radius: 13px;
+        background: #fff;
+        box-shadow: 0 5px 18px rgba(117, 70, 87, .04);
+    }
+
+    .lf-admin-stat-label {
+        margin-bottom: 7px;
+        color: #9a8490;
+        font-size: 12px;
+        font-weight: 650;
+    }
+
+    .lf-admin-stat-value {
+        color: #754657;
+        font-size: 24px;
+        font-weight: 850;
+    }
+
+    .lf-admin-filter {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 12px;
+        margin-bottom: 20px;
+        padding: 17px;
+        border: 1px solid #f0dce4;
+        border-radius: 14px;
+        background: #fff;
+    }
+
+    .lf-admin-filter-field {
+        display: flex;
+        flex: 1;
+        min-width: 190px;
+        flex-direction: column;
+        gap: 7px;
+    }
+
+    .lf-admin-filter-field label {
+        color: #765766;
+        font-size: 12px;
+        font-weight: 750;
+    }
+
+    .lf-admin-select {
+        width: 100%;
+        min-height: 41px;
+        padding: 9px 11px;
+        border: 1px solid #ead6df;
+        border-radius: 9px;
+        background: #fff;
+        color: #5e4853;
+        font-size: 13px;
+    }
+
+    .lf-admin-select:focus {
+        border-color: #c65e87;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(198, 94, 135, .1);
+    }
+
+    .lf-admin-list {
+        display: grid;
+        gap: 16px;
+    }
+
+    .lf-admin-card {
+        overflow: hidden;
+        border: 1px solid #f0dce4;
+        border-radius: 15px;
+        background: #fff;
+        box-shadow: 0 7px 22px rgba(117, 70, 87, .05);
+    }
+
+    .lf-admin-card-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 16px 20px;
+        border-bottom: 1px solid #f4e7ec;
+        background: linear-gradient(120deg, #fff8fa, #fff);
+    }
+
+    .lf-admin-item-name {
+        margin: 0;
+        color: #754657;
+        font-size: 16px;
+        font-weight: 800;
+    }
+
+    .lf-admin-reference {
+        margin-top: 5px;
+        color: #a18c96;
+        font-size: 11px;
+    }
+
+    .lf-admin-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 800;
+        white-space: nowrap;
+    }
+
+    .lf-admin-status::before {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        content: "";
+    }
+
+    .lf-admin-status-pending {
+        background: #fff5df;
+        color: #a47728;
+    }
+
+    .lf-admin-status-approved {
+        background: #eaf8ef;
+        color: #398456;
+    }
+
+    .lf-admin-status-rejected {
+        background: #fff0f1;
+        color: #bd5361;
+    }
+
+    .lf-admin-status-default {
+        background: #f4edf1;
+        color: #806b76;
+    }
+
+    .lf-admin-card-body {
+        padding: 20px;
+    }
+
+    .lf-admin-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 18px;
+    }
+
+    .lf-admin-section {
+        min-width: 0;
+    }
+
+    .lf-admin-section-full {
+        grid-column: 1 / -1;
+    }
+
+    .lf-admin-label {
+        margin-bottom: 7px;
+        color: #987d89;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: .6px;
+        text-transform: uppercase;
+    }
+
+    .lf-admin-value {
+        color: #5e4853;
+        font-size: 13px;
+        line-height: 1.7;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .lf-admin-proof {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: 15px;
+        padding: 14px;
+        border: 1px solid #f0dce4;
+        border-radius: 11px;
+        background: #fffafd;
+    }
+
+    .lf-admin-proof img {
+        display: block;
+        width: 145px;
+        height: 120px;
+        border: 1px solid #ead6df;
+        border-radius: 9px;
+        background: #fff;
+        object-fit: cover;
+    }
+
+    .lf-admin-proof-info {
+        flex: 1;
+        min-width: 180px;
+    }
+
+    .lf-admin-proof-info strong {
+        display: block;
+        margin-bottom: 6px;
+        color: #754657;
+        font-size: 13px;
+    }
+
+    .lf-admin-proof-info p {
+        margin: 0;
+        color: #927d87;
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .lf-admin-no-proof {
+        padding: 12px 14px;
+        border: 1px dashed #ead6df;
+        border-radius: 10px;
+        color: #9b8791;
+        font-size: 12px;
+    }
+
+    .lf-admin-review-note {
+        padding: 13px 14px;
+        border-left: 3px solid #c65e87;
+        border-radius: 0 9px 9px 0;
+        background: #fff5f8;
+        color: #765b68;
+        font-size: 12px;
+        line-height: 1.65;
+        white-space: pre-wrap;
+    }
+
+    .lf-admin-meta {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-top: 18px;
+        padding-top: 14px;
+        border-top: 1px solid #f3e7ec;
+        color: #9a8490;
+        font-size: 11px;
+    }
+
+    .lf-admin-meta strong {
+        color: #765766;
+    }
+
+    .lf-admin-card-footer {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 9px;
+        padding: 13px 20px;
+        border-top: 1px solid #f4e7ec;
+        background: #fffafd;
+    }
+
+    .lf-admin-empty {
+        padding: 45px 20px;
+        border: 1px dashed #e8ccd8;
+        border-radius: 15px;
+        background: #fffafd;
+        text-align: center;
+    }
+
+    .lf-admin-empty h2 {
+        margin: 0 0 8px;
+        color: #754657;
+        font-size: 19px;
+        font-weight: 800;
+    }
+
+    .lf-admin-empty p {
+        margin: 0;
+        color: #927d87;
+        font-size: 13px;
+        line-height: 1.6;
+    }
+
+    @@media (max-width: 850px) {
+        .lf-admin-summary {
+            grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+    }
+
+    @@media (max-width: 600px) {
+        .lf-admin-claims {
+            padding: 20px 12px 35px;
         }
 
-        .lf-admin-claims-page * {
-            box-sizing: border-box;
+        .lf-admin-heading {
+            align-items: flex-start;
+            flex-direction: column;
         }
 
-        .lf-ac-heading {
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 15px;
-            margin-bottom: 23px;
+        .lf-admin-heading .lf-admin-btn {
+            width: 100%;
         }
 
-        .lf-ac-heading h1 {
-            color: #573b4b;
-            font-size: 27px;
-            font-weight: 800;
-            margin: 0 0 7px;
+        .lf-admin-grid {
+            grid-template-columns: 1fr;
         }
 
-        .lf-ac-heading p {
-            color: var(--lf-muted);
-            font-size: 13px;
-            margin: 0;
-            line-height: 1.6;
+        .lf-admin-section-full {
+            grid-column: auto;
         }
 
-        .lf-ac-btn {
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            gap: 7px;
-            min-height: 39px;
-            padding: 9px 14px;
-            border-radius: 10px;
-            font-size: 11px;
-            font-weight: 800;
-            text-decoration: none;
-            border: 1px solid transparent;
-            transition: .18s ease;
-            white-space: nowrap;
-        }
-
-        .lf-ac-btn-primary {
-            background: linear-gradient(125deg, #cd6c94, #b75b82);
-            border-color: #b75b82;
-            color: #fff !important;
-            box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
-        }
-
-        .lf-ac-btn-primary:hover {
-            filter: brightness(.97);
-            color: #fff !important;
-            transform: translateY(-1px);
-        }
-
-        .lf-ac-btn-secondary {
-            background: #fff0f5;
-            border-color: #f0d7e2;
-            color: #a45374 !important;
-        }
-
-        .lf-ac-btn-secondary:hover {
-            background: #fae5ed;
-            color: #a45374 !important;
-        }
-
-        .lf-ac-stats {
-            display: grid;
-            grid-template-columns: repeat(4, minmax(0, 1fr));
-            gap: 13px;
-            margin-bottom: 22px;
-        }
-
-        .lf-ac-stat {
-            background: #fff;
-            border: 1px solid var(--lf-border);
-            border-radius: 13px;
+        .lf-admin-card-header,
+        .lf-admin-card-body {
             padding: 16px;
-            box-shadow: 0 5px 18px rgba(130, 67, 97, .035);
         }
 
-        .lf-ac-stat-label {
-            color: var(--lf-muted);
-            font-size: 11px;
-            font-weight: 700;
-            margin-bottom: 8px;
+        .lf-admin-card-footer {
+            padding: 13px 16px;
         }
 
-        .lf-ac-stat-value {
-            color: #68465a;
-            font-size: 25px;
-            line-height: 1.2;
-            font-weight: 800;
-        }
-
-        .lf-ac-stat-total {
-            background: linear-gradient(130deg, #fff5f8, #fff);
-        }
-
-        .lf-ac-stat-pending {
-            background: #fffaf0;
-            border-color: #f1e5c9;
-        }
-
-        .lf-ac-stat-approved {
-            background: #f4fbf6;
-            border-color: #dceee1;
-        }
-
-        .lf-ac-stat-rejected {
-            background: #fff6f6;
-            border-color: #f1dddd;
-        }
-
-        .lf-ac-panel {
-            background: #fff;
-            border: 1px solid var(--lf-border);
-            border-radius: 16px;
-            box-shadow: 0 8px 24px rgba(130, 67, 97, .045);
-            overflow: hidden;
-        }
-
-        .lf-ac-panel-header {
-            padding: 18px 21px;
-            background: linear-gradient(100deg, #fff5f8, #fffafd);
-            border-bottom: 1px solid var(--lf-border);
-        }
-
-        .lf-ac-panel-header h2 {
-            color: #573b4b;
-            font-size: 15px;
-            font-weight: 800;
-            margin: 0 0 4px;
-        }
-
-        .lf-ac-panel-header p {
-            color: var(--lf-muted);
-            font-size: 11px;
-            margin: 0;
-        }
-
-        .lf-ac-table-wrap {
+        .lf-admin-card-footer .lf-admin-btn {
             width: 100%;
-            overflow-x: auto;
         }
 
-        .lf-ac-table {
+        .lf-admin-proof img {
             width: 100%;
-            min-width: 1050px;
-            border-collapse: collapse;
-            margin: 0;
+            height: 190px;
         }
+    }
+</style>
 
-        .lf-ac-table thead th {
-            background: #fffafd;
-            color: #8c687a;
-            font-size: 10px;
-            font-weight: 800;
-            text-transform: uppercase;
-            letter-spacing: .45px;
-            padding: 14px 15px;
-            border-bottom: 1px solid #f1e3e9;
-            white-space: nowrap;
-            text-align: left;
-        }
+<div class="lf-admin-claims">
 
-        .lf-ac-table tbody td {
-            padding: 15px;
-            color: #674e5d;
-            font-size: 12px;
-            border-bottom: 1px solid #f5eaf0;
-            vertical-align: middle;
-        }
+    <nav class="lf-admin-breadcrumb" aria-label="Breadcrumb">
+        <a asp-controller="LostFound" asp-action="Index">
+            Lost &amp; Found
+        </a>
+        <span>/</span>
+        <span>Manage Claims</span>
+    </nav>
 
-        .lf-ac-table tbody tr:last-child td {
-            border-bottom: 0;
-        }
-
-        .lf-ac-table tbody tr:hover {
-            background: #fffafd;
-        }
-
-        .lf-ac-id {
-            color: #a45374;
-            font-weight: 800;
-            white-space: nowrap;
-        }
-
-        .lf-ac-item {
-            color: #5d4051;
-            font-weight: 800;
-        }
-
-        .lf-ac-claimant {
-            color: #795166;
-            font-weight: 700;
-        }
-
-        .lf-ac-details {
-            max-width: 280px;
-            min-width: 200px;
-            color: #8d7782;
-            line-height: 1.6;
-        }
-
-        .lf-ac-date {
-            white-space: nowrap;
-            color: #806a77;
-        }
-
-        .lf-ac-status {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 6px 10px;
-            border-radius: 30px;
-            font-size: 10px;
-            font-weight: 800;
-            white-space: nowrap;
-        }
-
-        .lf-ac-status::before {
-            content: "";
-            width: 6px;
-            height: 6px;
-            border-radius: 50%;
-            background: currentColor;
-        }
-
-        .lf-ac-status-pending {
-            background: #fff4dc;
-            color: #a87821;
-        }
-
-        .lf-ac-status-approved {
-            background: #eaf7ee;
-            color: #43865b;
-        }
-
-        .lf-ac-status-rejected {
-            background: #fff0f0;
-            color: #bd5a62;
-        }
-
-        .lf-ac-status-other {
-            background: #f3edf5;
-            color: #85658e;
-        }
-
-        .lf-ac-empty {
-            padding: 55px 20px;
-            text-align: center;
-        }
-
-        .lf-ac-empty-icon {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            width: 58px;
-            height: 58px;
-            margin: 0 auto 15px;
-            border-radius: 18px;
-            background: #fff0f5;
-            color: #b75b82;
-            font-size: 25px;
-        }
-
-        .lf-ac-empty h3 {
-            color: #68465a;
-            font-size: 16px;
-            font-weight: 800;
-            margin: 0 0 7px;
-        }
-
-        .lf-ac-empty p {
-            color: var(--lf-muted);
-            font-size: 12px;
-            margin: 0;
-        }
-
-        @@media(max-width: 760px) {
-            .lf-ac-stats {
-                grid-template-columns: repeat(2, minmax(0, 1fr));
-            }
-
-            .lf-ac-heading h1 {
-                font-size: 22px;
-            }
-
-            .lf-ac-heading {
-                align-items: flex-start;
-            }
-        }
-
-        @@media(max-width: 480px) {
-            .lf-ac-heading {
-                flex-direction: column;
-                align-items: stretch;
-            }
-
-            .lf-ac-heading .lf-ac-btn {
-                width: 100%;
-            }
-
-            .lf-ac-stats {
-                gap: 9px;
-            }
-
-            .lf-ac-stat {
-                padding: 13px;
-            }
-
-            .lf-ac-stat-value {
-                font-size: 22px;
-            }
-        }
-    </style>
-
-    <div class="lf-ac-heading">
+    <header class="lf-admin-heading">
         <div>
-            <h1>Manage Claim Applications</h1>
+            <span class="lf-admin-eyebrow">Administrator Panel</span>
+            <h1>Manage Claims</h1>
             <p>
-                Review and manage all Lost &amp; Found claim applications.
+                Review ownership claims, inspect supporting evidence
+                and record administrator decisions.
             </p>
         </div>
 
-        <a asp-action="Index" class="lf-ac-btn lf-ac-btn-secondary">
-            ← Back to Lost &amp; Found
+        <a asp-controller="LostFound"
+           asp-action="Index"
+           class="lf-admin-btn lf-admin-btn-secondary">
+            Back to Lost &amp; Found
         </a>
-    </div>
+    </header>
 
-    <div class="lf-ac-stats">
-        <div class="lf-ac-stat lf-ac-stat-total">
-            <div class="lf-ac-stat-label">Total Applications</div>
-            <div class="lf-ac-stat-value">@totalClaims</div>
+    @{
+        int totalClaims = Model?.Count ?? 0;
+        int pendingCount = Model?.Count(x => x.Status == "Pending") ?? 0;
+        int approvedCount = Model?.Count(x => x.Status == "Approved") ?? 0;
+        int rejectedCount = Model?.Count(x => x.Status == "Rejected") ?? 0;
+    }
+
+    <section class="lf-admin-summary">
+
+        <div class="lf-admin-stat">
+            <div class="lf-admin-stat-label">Displayed Claims</div>
+            <div class="lf-admin-stat-value">@totalClaims</div>
         </div>
 
-        <div class="lf-ac-stat lf-ac-stat-pending">
-            <div class="lf-ac-stat-label">Pending Review</div>
-            <div class="lf-ac-stat-value">@pendingClaims</div>
+        <div class="lf-admin-stat">
+            <div class="lf-admin-stat-label">Pending Review</div>
+            <div class="lf-admin-stat-value">@pendingCount</div>
         </div>
 
-        <div class="lf-ac-stat lf-ac-stat-approved">
-            <div class="lf-ac-stat-label">Approved</div>
-            <div class="lf-ac-stat-value">@approvedClaims</div>
+        <div class="lf-admin-stat">
+            <div class="lf-admin-stat-label">Approved</div>
+            <div class="lf-admin-stat-value">@approvedCount</div>
         </div>
 
-        <div class="lf-ac-stat lf-ac-stat-rejected">
-            <div class="lf-ac-stat-label">Rejected</div>
-            <div class="lf-ac-stat-value">@rejectedClaims</div>
-        </div>
-    </div>
-
-    <div class="lf-ac-panel">
-        <div class="lf-ac-panel-header">
-            <h2>Claim Application Records</h2>
-            <p>Review submitted claims and take the appropriate administrative action</p>
+        <div class="lf-admin-stat">
+            <div class="lf-admin-stat-label">Rejected</div>
+            <div class="lf-admin-stat-value">@rejectedCount</div>
         </div>
 
-        @if (claims.Count == 0)
-        {
-            <div class="lf-ac-empty">
-                <div class="lf-ac-empty-icon">♡</div>
-                <h3>No Claim Applications</h3>
-                <p>
-                    There are currently no claim applications to review.
-                </p>
-            </div>
-        }
-        else
-        {
-            <div class="lf-ac-table-wrap">
-                <table class="lf-ac-table">
-                    <thead>
-                        <tr>
-                            <th>Claim ID</th>
-                            <th>Item</th>
-                            <th>Claimant</th>
-                            <th>Claim Details</th>
-                            <th>Status</th>
-                            <th>Submitted On</th>
-                            <th>Action</th>
-                        </tr>
-                    </thead>
+    </section>
 
-                    <tbody>
-                        @foreach (var claim in claims)
-                        {
-                            var statusClass = claim.Status switch
+    <form asp-controller="LostFound"
+          asp-action="AdminClaims"
+          method="get"
+          class="lf-admin-filter">
+
+        <div class="lf-admin-filter-field">
+            <label for="status">Filter by claim status</label>
+
+            <select id="status"
+                    name="status"
+                    class="lf-admin-select">
+
+                <option value=""
+                        selected="@(string.IsNullOrEmpty(currentStatus))">
+                    All statuses
+                </option>
+
+                <option value="Pending"
+                        selected="@(currentStatus == "Pending")">
+                    Pending
+                </option>
+
+                <option value="Approved"
+                        selected="@(currentStatus == "Approved")">
+                    Approved
+                </option>
+
+                <option value="Rejected"
+                        selected="@(currentStatus == "Rejected")">
+                    Rejected
+                </option>
+
+            </select>
+        </div>
+
+        <button type="submit"
+                class="lf-admin-btn lf-admin-btn-primary">
+            Apply Filter
+        </button>
+
+        <a asp-controller="LostFound"
+           asp-action="AdminClaims"
+           class="lf-admin-btn lf-admin-btn-secondary">
+            Clear Filter
+        </a>
+
+    </form>
+
+    @if (Model is null || Model.Count == 0)
+    {
+        <section class="lf-admin-empty">
+            <h2>No Claims Found</h2>
+            <p>
+                There are no claims matching the selected status.
+                New claims will appear here when users submit them.
+            </p>
+        </section>
+    }
+    else
+    {
+        <section class="lf-admin-list">
+
+            @foreach (var claim in Model)
+            {
+                <article class="lf-admin-card">
+
+                    <header class="lf-admin-card-header">
+
+                        <div>
+                            <h2 class="lf-admin-item-name">
+                                @claim.ItemName
+                            </h2>
+
+                            <div class="lf-admin-reference">
+                                Claim #@claim.Id
+                                <span> · </span>
+                                Report #@claim.ReportId
+                            </div>
+                        </div>
+
+                        <span class="lf-admin-status @StatusClass(claim.Status)">
+                            @(string.IsNullOrWhiteSpace(claim.Status)
+                                ? "Unknown"
+                                : claim.Status)
+                        </span>
+
+                    </header>
+
+                    <div class="lf-admin-card-body">
+
+                        <div class="lf-admin-grid">
+
+                            <div class="lf-admin-section">
+                                <div class="lf-admin-label">
+                                    Claimant
+                                </div>
+
+                                <div class="lf-admin-value">
+                                    @claim.ClaimantName
+                                </div>
+                            </div>
+
+                            <div class="lf-admin-section">
+                                <div class="lf-admin-label">
+                                    Claimant User ID
+                                </div>
+
+                                <div class="lf-admin-value">
+                                    @claim.ClaimantId
+                                </div>
+                            </div>
+
+                            <div class="lf-admin-section lf-admin-section-full">
+                                <div class="lf-admin-label">
+                                    Claim Explanation
+                                </div>
+
+                                <div class="lf-admin-value">
+                                    @claim.ClaimDetails
+                                </div>
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(claim.ProofDetails))
                             {
-                                "Approved" => "lf-ac-status-approved",
-                                "Rejected" => "lf-ac-status-rejected",
-                                "Pending" => "lf-ac-status-pending",
-                                _ => "lf-ac-status-other"
-                            };
-
-                            var claimDetails = claim.ClaimDetails ?? "";
-
-                            <tr>
-                                <td>
-                                    <span class="lf-ac-id">#@claim.Id</span>
-                                </td>
-
-                                <td>
-                                    <span class="lf-ac-item">@claim.ItemName</span>
-                                </td>
-
-                                <td>
-                                    <span class="lf-ac-claimant">@claim.ClaimantName</span>
-                                </td>
-
-                                <td>
-                                    <div class="lf-ac-details">
-                                        @(claimDetails.Length > 100
-                                            ? claimDetails.Substring(0, 100) + "..."
-                                            : claimDetails)
+                                <div class="lf-admin-section lf-admin-section-full">
+                                    <div class="lf-admin-label">
+                                        Additional Identifying Details
                                     </div>
-                                </td>
 
-                                <td>
-                                    <span class="lf-ac-status @statusClass">
-                                        @claim.Status
-                                    </span>
-                                </td>
+                                    <div class="lf-admin-value">
+                                        @claim.ProofDetails
+                                    </div>
+                                </div>
+                            }
 
-                                <td>
-                                    <span class="lf-ac-date">
-                                        @claim.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")
-                                    </span>
-                                </td>
+                            <div class="lf-admin-section lf-admin-section-full">
+                                <div class="lf-admin-label">
+                                    Supporting Photo
+                                </div>
 
-                                <td>
-                                    @if (claim.Status == "Pending")
-                                    {
-                                        <a asp-action="ReviewClaim"
+                                @if (claim.HasProofImage)
+                                {
+                                    <div class="lf-admin-proof">
+
+                                        <a asp-controller="LostFound"
+                                           asp-action="ClaimProofImage"
                                            asp-route-id="@claim.Id"
-                                           class="lf-ac-btn lf-ac-btn-primary">
-                                            Review →
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           aria-label="Open proof photo for claim @claim.Id">
+
+                                            <img src="@Url.Action(
+                                                     "ClaimProofImage",
+                                                     "LostFound",
+                                                     new { id = claim.Id })"
+                                                 alt="Claim proof photo for @claim.ItemName"
+                                                 loading="lazy" />
+
                                         </a>
-                                    }
-                                    else
-                                    {
-                                        <a asp-action="Details"
-                                           asp-route-id="@claim.ReportId"
-                                           class="lf-ac-btn lf-ac-btn-secondary">
-                                            View Report →
-                                        </a>
-                                    }
-                                </td>
-                            </tr>
+
+                                        <div class="lf-admin-proof-info">
+                                            <strong>Proof photo provided</strong>
+                                            <p>
+                                                Open the image to inspect the
+                                                claimant's supporting evidence.
+                                                Verify that it is relevant before
+                                                making a decision.
+                                            </p>
+                                        </div>
+
+                                    </div>
+                                }
+                                else
+                                {
+                                    <div class="lf-admin-no-proof">
+                                        The claimant did not upload a supporting photo.
+                                    </div>
+                                }
+                            </div>
+
+                            @if (!string.IsNullOrWhiteSpace(claim.ReviewNote))
+                            {
+                                <div class="lf-admin-section lf-admin-section-full">
+                                    <div class="lf-admin-label">
+                                        Administrator Review Note
+                                    </div>
+
+                                    <div class="lf-admin-review-note">
+                                        @claim.ReviewNote
+                                    </div>
+                                </div>
+                            }
+
+                        </div>
+
+                        <div class="lf-admin-meta">
+
+                            <span>
+                                Submitted:
+                                <strong>
+                                    @claim.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                                </strong>
+                            </span>
+
+                            @if (claim.ReviewedAt.HasValue)
+                            {
+                                <span>
+                                    Reviewed:
+                                    <strong>
+                                        @claim.ReviewedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
+                                    </strong>
+                                </span>
+                            }
+
+                            @if (claim.UpdatedAt.HasValue)
+                            {
+                                <span>
+                                    Updated:
+                                    <strong>
+                                        @claim.UpdatedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
+                                    </strong>
+                                </span>
+                            }
+
+                        </div>
+
+                    </div>
+
+                    <footer class="lf-admin-card-footer">
+
+                        <a asp-controller="LostFound"
+                           asp-action="Details"
+                           asp-route-id="@claim.ReportId"
+                           class="lf-admin-btn lf-admin-btn-secondary">
+                            View Report
+                        </a>
+
+                        @if (claim.Status == "Pending")
+                        {
+                            <a asp-controller="LostFound"
+                               asp-action="ReviewClaim"
+                               asp-route-id="@claim.Id"
+                               class="lf-admin-btn lf-admin-btn-review">
+                                Review Claim
+                            </a>
                         }
-                    </tbody>
-                </table>
-            </div>
-        }
-    </div>
+                        else if (claim.Status == "Approved")
+                        {
+                            <a asp-controller="LostFound"
+                               asp-action="ScheduleHandover"
+                               asp-route-claimId="@claim.Id"
+                               class="lf-admin-btn lf-admin-btn-primary">
+                                Schedule Handover
+                            </a>
+                        }
+
+                    </footer>
+
+                </article>
+            }
+
+        </section>
+    }
+
 </div>

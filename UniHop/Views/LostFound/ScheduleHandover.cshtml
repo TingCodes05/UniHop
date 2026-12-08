@@ -87,6 +87,16 @@
         font-weight: 700;
     }
 
+    .lf-schedule-required {
+        color: #bd4567;
+    }
+
+    .lf-schedule-optional {
+        color: var(--lf-muted);
+        font-size: 12px;
+        font-weight: 500;
+    }
+
     .lf-schedule-control {
         display: block;
         width: 100%;
@@ -110,11 +120,28 @@
         background: #fff7fa;
         color: var(--lf-pink-dark);
         font-weight: 700;
+        cursor: default;
     }
 
     textarea.lf-schedule-control {
         min-height: 115px;
         resize: vertical;
+    }
+
+    .lf-schedule-hint {
+        display: block;
+        margin-top: 6px;
+        color: var(--lf-muted);
+        font-size: 12px;
+        line-height: 1.6;
+    }
+
+    .lf-schedule-counter {
+        display: block;
+        margin-top: 6px;
+        color: var(--lf-muted);
+        font-size: 12px;
+        text-align: right;
     }
 
     .lf-schedule-validation {
@@ -149,6 +176,13 @@
         color: #87576b;
         font-size: 13px;
         line-height: 1.7;
+    }
+
+    .lf-schedule-notice-icon {
+        flex: 0 0 24px;
+        color: var(--lf-pink);
+        font-size: 19px;
+        font-weight: 800;
     }
 
     .lf-schedule-notice strong {
@@ -197,6 +231,13 @@
         box-shadow: 0 7px 17px rgba(170, 74, 115, .23);
     }
 
+    .lf-schedule-btn-primary:disabled {
+        opacity: .65;
+        cursor: not-allowed;
+        transform: none;
+        box-shadow: none;
+    }
+
     .lf-schedule-btn-secondary {
         background: #fff0f5;
         border-color: #f0d7e2;
@@ -215,6 +256,10 @@
 
         .lf-schedule-form {
             padding: 18px;
+        }
+
+        .lf-schedule-card-header {
+            padding: 17px 18px;
         }
 
         .lf-schedule-actions {
@@ -237,7 +282,8 @@
     <div class="lf-schedule-heading">
         <h2>Schedule Item Handover</h2>
         <p>
-            Arrange a suitable date, time and location for returning the item.
+            Arrange a suitable date, time and location for returning the item
+            to its rightful owner.
         </p>
     </div>
 
@@ -249,14 +295,16 @@
 
         <form asp-action="ScheduleHandover"
               method="post"
-              class="lf-schedule-form">
+              class="lf-schedule-form"
+              id="scheduleHandoverForm">
 
             @Html.AntiForgeryToken()
 
             <input type="hidden" asp-for="ClaimId" />
 
             <div asp-validation-summary="ModelOnly"
-                 class="lf-schedule-validation-summary"></div>
+                 class="lf-schedule-validation-summary"
+                 role="alert"></div>
 
             <div class="lf-schedule-field">
                 <label class="lf-schedule-label">
@@ -265,17 +313,29 @@
 
                 <input class="lf-schedule-control"
                        value="@Model.ClaimId"
-                       readonly />
+                       readonly
+                       aria-label="Claim ID" />
+
+                <small class="lf-schedule-hint">
+                    This handover will be linked to the approved claim above.
+                </small>
             </div>
 
             <div class="lf-schedule-field">
                 <label asp-for="ScheduledAt" class="lf-schedule-label">
                     Handover Date and Time
+                    <span class="lf-schedule-required">*</span>
                 </label>
 
                 <input asp-for="ScheduledAt"
                        type="datetime-local"
-                       class="lf-schedule-control" />
+                       class="lf-schedule-control"
+                       id="ScheduledAt"
+                       required />
+
+                <small class="lf-schedule-hint">
+                    Select a future date and time agreed by both parties.
+                </small>
 
                 <span asp-validation-for="ScheduledAt"
                       class="lf-schedule-validation"></span>
@@ -284,11 +344,19 @@
             <div class="lf-schedule-field">
                 <label asp-for="Location" class="lf-schedule-label">
                     Handover Location
+                    <span class="lf-schedule-required">*</span>
                 </label>
 
                 <input asp-for="Location"
                        class="lf-schedule-control"
+                       maxlength="200"
+                       required
                        placeholder="e.g. University Main Library" />
+
+                <small class="lf-schedule-hint">
+                    Enter a clear and safe public meeting location.
+                    Maximum 200 characters.
+                </small>
 
                 <span asp-validation-for="Location"
                       class="lf-schedule-validation"></span>
@@ -296,29 +364,42 @@
 
             <div class="lf-schedule-field">
                 <label asp-for="Notes" class="lf-schedule-label">
-                    Additional Notes (Optional)
+                    Additional Notes
+                    <span class="lf-schedule-optional">(Optional)</span>
                 </label>
 
                 <textarea asp-for="Notes"
                           class="lf-schedule-control"
+                          id="handoverNotes"
                           rows="4"
-                          placeholder="Enter any additional handover instructions."></textarea>
+                          maxlength="600"
+                          placeholder="Enter any additional handover instructions, meeting arrangements or reminders."></textarea>
+
+                <div class="lf-schedule-counter">
+                    <span id="notesCount">0</span> / 600 characters
+                </div>
 
                 <span asp-validation-for="Notes"
                       class="lf-schedule-validation"></span>
             </div>
 
             <div class="lf-schedule-notice">
+                <div class="lf-schedule-notice-icon">!</div>
+
                 <div>
-                    <strong>Important: Both Parties Must Confirm</strong>
-                    Both the reporter and claimant must confirm the handover
-                    before the report can be marked as returned.
+                    <strong>Both Parties Must Confirm</strong>
+                    Scheduling this handover does not automatically mark the
+                    item as returned. Both the reporter and claimant must
+                    separately confirm that the item has been handed over.
+                    The report will only be marked as returned after both
+                    confirmations are recorded.
                 </div>
             </div>
 
             <div class="lf-schedule-actions">
                 <button type="submit"
-                        class="lf-schedule-btn lf-schedule-btn-primary">
+                        class="lf-schedule-btn lf-schedule-btn-primary"
+                        id="scheduleSubmitButton">
                     Schedule Handover
                 </button>
 
@@ -330,6 +411,94 @@
 
         </form>
     </section>
-
 </div>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        (() => {
+            const form = document.getElementById("scheduleHandoverForm");
+            const dateInput = document.getElementById("ScheduledAt");
+            const notesInput = document.getElementById("handoverNotes");
+            const notesCount = document.getElementById("notesCount");
+            const submitButton = document.getElementById("scheduleSubmitButton");
+
+            if (!form || !dateInput || !notesInput || !notesCount) {
+                return;
+            }
+
+            function toLocalDateTimeValue(date) {
+                const year = date.getFullYear();
+                const month = String(date.getMonth() + 1).padStart(2, "0");
+                const day = String(date.getDate()).padStart(2, "0");
+                const hours = String(date.getHours()).padStart(2, "0");
+                const minutes = String(date.getMinutes()).padStart(2, "0");
+
+                return `${year}-${month}-${day}T${hours}:${minutes}`;
+            }
+
+            function updateMinimumDate() {
+                dateInput.min = toLocalDateTimeValue(new Date());
+            }
+
+            function updateNotesCount() {
+                notesCount.textContent = notesInput.value.length;
+            }
+
+            updateMinimumDate();
+            updateNotesCount();
+
+            notesInput.addEventListener("input", updateNotesCount);
+
+            dateInput.addEventListener("focus", updateMinimumDate);
+
+            form.addEventListener("submit", function (event) {
+                updateMinimumDate();
+
+                const selectedDate = new Date(dateInput.value);
+                const now = new Date();
+
+                if (!dateInput.value || isNaN(selectedDate.getTime())) {
+                    event.preventDefault();
+                    alert("Please select a valid handover date and time.");
+                    dateInput.focus();
+                    return;
+                }
+
+                if (selectedDate <= now) {
+                    event.preventDefault();
+                    alert("The handover date and time must be in the future.");
+                    dateInput.focus();
+                    return;
+                }
+
+                if (!document.getElementById("Location").value.trim()) {
+                    event.preventDefault();
+                    alert("Please enter a handover location.");
+                    document.getElementById("Location").focus();
+                    return;
+                }
+
+                if (document.getElementById("Location").value.trim().length > 200) {
+                    event.preventDefault();
+                    alert("The handover location cannot exceed 200 characters.");
+                    document.getElementById("Location").focus();
+                    return;
+                }
+
+                if (notesInput.value.length > 600) {
+                    event.preventDefault();
+                    alert("Additional notes cannot exceed 600 characters.");
+                    notesInput.focus();
+                    return;
+                }
+
+                if (submitButton) {
+                    submitButton.disabled = true;
+                    submitButton.textContent = "Scheduling...";
+                }
+            });
+        })();
+    </script>
 }
