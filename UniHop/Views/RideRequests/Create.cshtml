@@ -19,7 +19,7 @@
 
 <div class="form-group"><label>Departure date and time *</label><input name="departure" type="datetime-local" value="@ViewBag.Departure" required /></div>
 <div class="form-group"><label>Passenger seats *</label><input id="requestSeats" name="seats" type="number" min="1" max="7" value="@(ViewBag.Seats == null ? 1 : ViewBag.Seats)" required /></div>
-<div class="highlight-bar" style="margin:12px 0 16px"><div><strong>Estimated fare</strong><span id="requestFareResult" role="status" aria-live="polite">Select your pickup and destination to see the estimated fare.</span></div><button class="btn subtle" id="requestRecalculate" type="button">Calculate Fare</button></div>
+<div class="highlight-bar" style="margin:12px 0 16px"><div><strong>Estimated distance &amp; fare</strong><span id="requestDistanceResult" style="display:block;font-weight:750;font-size:1.05rem" role="status" aria-live="polite">Distance: —</span><span id="requestFareResult" role="status" aria-live="polite">Select your pickup and destination to see the estimated fare.</span></div><button class="btn subtle" id="requestRecalculate" type="button">Calculate Fare</button></div>
 
 <button class="btn primary" type="submit">@(editId.HasValue ? "Save Changes" : "Submit Ride Request")</button> <a class="btn subtle" href="/ride-requests">Cancel</a>
 </form></div>
@@ -56,6 +56,7 @@
  const searchResults=document.getElementById('requestMapResults');
  let searching=false,lastSearchAt=0,openVersion=0;
  const fareResult=document.getElementById('requestFareResult');
+ const distanceResult=document.getElementById('requestDistanceResult');
  const fareButton=document.getElementById('requestRecalculate');
  const seats=document.getElementById('requestSeats');
  const inputs={origin:document.getElementById('requestOrigin'),destination:document.getElementById('requestDestination')};
@@ -64,24 +65,27 @@
  async function quoteFare(){
   const origin=pins.origin.value||inputs.origin.value.trim(),destination=pins.destination.value||inputs.destination.value.trim();
   const count=Number(seats.value); const n=++requestNumber;
-  if(!origin||!destination||!Number.isInteger(count)||count<1||count>7){fareResult.textContent='Choose two locations and a valid seat count to calculate the fare.';return;}
-  fareResult.textContent='Calculating road distance and fare…';fareButton.disabled=true;
+  if(!origin||!destination||!Number.isInteger(count)||count<1||count>7){distanceResult.textContent='Distance: —';fareButton.disabled=false;fareResult.textContent='Choose two locations and a valid seat count to calculate the fare.';return;}
+  distanceResult.textContent='Distance: calculating…';fareResult.textContent='Calculating road distance and fare…';fareButton.disabled=true;
   try{
    const data=new FormData();data.set('origin',origin);data.set('destination',destination);data.set('payers',String(count));
    data.set('__RequestVerificationToken',form.querySelector('[name="__RequestVerificationToken"]').value);
    const response=await fetch('/FareQuote',{method:'POST',credentials:'same-origin',body:data});
    const q=await response.json();if(!response.ok)throw new Error(q.error||'Unable to calculate fare');
    if(n!==requestNumber)return;
+   const km=Number(q.kilometres);if(!Number.isFinite(km)||km<0)throw new Error('Route distance unavailable.');
+   distanceResult.textContent=`Distance: ${km.toFixed(2)} km`;
    fareResult.textContent=`Total Fare: RM ${Number(q.totalFare).toFixed(2)}${Number(q.payingSeats)>1 ? ` · RM ${Number(q.farePerSeat).toFixed(2)} per seat` : ''}`;
-  }catch(err){if(n===requestNumber)fareResult.textContent=err.message||'Fare unavailable. Please retry.';}
+  }catch(err){if(n===requestNumber){distanceResult.textContent='Distance: unavailable';fareResult.textContent=err.message||'Fare unavailable. Please retry.';}}
   finally{if(n===requestNumber)fareButton.disabled=false;}
  }
- function scheduleFare(){clearTimeout(fareTimer);requestNumber++;fareResult.textContent='Calculating fare when locations are ready…';
-  if(inputs.origin.value.trim()&&inputs.destination.value.trim()&&Number(seats.value)>0)fareTimer=setTimeout(quoteFare,850);
+ function scheduleFare(){clearTimeout(fareTimer);requestNumber++;fareButton.disabled=false;distanceResult.textContent='Distance: —';fareResult.textContent='Select both locations to calculate distance and fare.';
+  if(inputs.origin.value.trim()&&inputs.destination.value.trim()&&Number(seats.value)>0){distanceResult.textContent='Distance: calculating…';fareResult.textContent='Calculating fare…';fareTimer=setTimeout(quoteFare,850);}
  }
  fareButton.addEventListener('click',()=>{clearTimeout(fareTimer);quoteFare();});
  for(const side of ['origin','destination']) inputs[side].addEventListener('input',()=>{pins[side].value='';});
- [...Object.values(inputs),seats].forEach(input=>{input.addEventListener('change',scheduleFare);input.addEventListener('input',()=>{clearTimeout(fareTimer);requestNumber++;fareResult.textContent='Click Calculate Fare, or finish selecting the location to see the price.';});input.addEventListener('blur',scheduleFare);});
+ [...Object.values(inputs),seats].forEach(input=>{input.addEventListener('change',scheduleFare);input.addEventListener('input',()=>{clearTimeout(fareTimer);requestNumber++;fareButton.disabled=false;distanceResult.textContent='Distance: —';fareResult.textContent='Finish selecting the location to see distance and fare.';});input.addEventListener('blur',scheduleFare);});
+ scheduleFare();
  async function searchLocation(){
   const opened=openVersion;
   const q=searchInput.value.trim();if(q.length<3){searchFeedback.textContent='Enter at least 3 characters.';return;}

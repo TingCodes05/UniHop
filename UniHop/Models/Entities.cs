@@ -253,6 +253,8 @@ public class PassengerRideRequest
     public DateTime Departure { get; set; }
     [Range(1,7)] public int Seats { get; set; } = 1;
     public decimal TotalFare { get; set; }
+    // Server-quoted road distance, in metres (rounded by the quote to 10 m). Null for older requests.
+    public int? DistanceMetres { get; set; }
     public string Status { get; set; } = "Open";
     public int? AcceptedDriverId { get; set; }
     public int? BookingId { get; set; }

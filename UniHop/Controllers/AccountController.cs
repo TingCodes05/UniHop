@@ -57,11 +57,12 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     }
     [HttpGet] [AllowAnonymous] public IActionResult Register()=>View();
     [HttpPost] [AllowAnonymous] [ValidateAntiForgeryToken]
+    [RequestSizeLimit(40L * 1024 * 1024)]
     public async Task<IActionResult> Register(string fullName,string email,string password,string confirmPassword,
         string role,string? studentId,string? phone,string? referralCode,IFormFile? studentIdPicture,
         string? vehicleMake,string? vehicleModel,string? plateNumber,string? vehicleColour,int passengerCapacity,
         DateTime? insuranceExpiry,DateTime? roadTaxExpiry,string? licenceNumber,DateTime? licenceExpiry,
-        IFormFile? vehiclePhoto,IFormFile? drivingLicencePhoto,IFormFile? insuranceDocument,IFormFile? roadTaxDocument,IFormFile? profilePicture)
+        IFormFile? vehiclePhoto,IFormFile? drivingLicencePhoto,IFormFile? insuranceDocument,IFormFile? roadTaxDocument,IFormFile? profilePicture,IFormFile? vehicleRegistrationCard)
     {
         email=(email??"").Trim().ToLowerInvariant();fullName=(fullName??"").Trim();
         role=(role??"").Trim();password=password??"";confirmPassword=confirmPassword??"";
@@ -152,12 +153,13 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
                 ("CarPhoto",vehiclePhoto,true),
                 ("DrivingLicence",drivingLicencePhoto,false),
                 ("Insurance",insuranceDocument,false),
-                ("RoadTax",roadTaxDocument,false)})
+                ("RoadTax",roadTaxDocument,false),
+                ("VehicleRegistrationCard",vehicleRegistrationCard,false)})
             {
                 var result=await driverStore.ValidateAsync(item.Upload,item.PhotoOnly);
                 if(result.Error!=null || result.Bytes==null || result.Extension==null || result.Mime==null)
                 {
-                    RememberInput(item.Kind+": "+(result.Error??"Document upload is required."));return View();
+                    RememberInput((item.Kind=="VehicleRegistrationCard" ? "Vehicle Registration Card (VOC)" : item.Kind)+": "+(result.Error??"Document upload is required."));return View();
                 }
                 driverFiles.Add((item.Kind,result.Bytes,result.Extension,result.Mime));
             }
@@ -371,7 +373,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         if(!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var viewerId)) return Challenge();
         if(!User.IsInRole("Admin") && (viewerId!=userId || !User.IsInRole("Driver"))) return Forbid();
         bool isExistingDriverDocument =
-            kind is "CarPhoto" or "DrivingLicence" or "Insurance" or "RoadTax";
+            kind is "CarPhoto" or "DrivingLicence" or "Insurance" or "RoadTax" or "VehicleRegistrationCard";
 
         bool isVehicleInsurance =
             kind.StartsWith("VehicleInsurance_", StringComparison.Ordinal);

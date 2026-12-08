@@ -153,7 +153,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             var quote=await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
             var request = new PassengerRideRequest { PassengerId=Uid, Origin=origin, Destination=destination,
                 OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, Departure=departure, Seats=seats,
-                TotalFare=quote.TotalFare, Status="Open" };
+                TotalFare=quote.TotalFare, DistanceMetres=(int)(quote.Kilometres*1000m), Status="Open" };
             await using var tx = await db.Database.BeginTransactionAsync();
             db.PassengerRideRequests.Add(request);
             await db.SaveChangesAsync();
@@ -236,7 +236,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                     .SetProperty(r => r.Origin, origin).SetProperty(r => r.Destination, destination)
                     .SetProperty(r => r.OriginPin, quote.OriginPin).SetProperty(r => r.DestinationPin, quote.DestinationPin)
                     .SetProperty(r => r.Departure, departure).SetProperty(r => r.Seats, seats)
-                    .SetProperty(r => r.TotalFare, quote.TotalFare));
+                    .SetProperty(r => r.TotalFare, quote.TotalFare)
+                    .SetProperty(r => r.DistanceMetres, (int?)(int)(quote.Kilometres*1000m)));
             if (updated == 0)
             {
                 TempData["Error"] = "This request was accepted or closed before the changes could be saved.";
