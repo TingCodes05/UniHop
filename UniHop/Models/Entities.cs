@@ -17,6 +17,8 @@ public class AppUser
     public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastActivityAt { get; set; }
     public bool AcceptingRideRequests { get; set; } = true;
+    public int? DefaultVehicleId { get; set; }
+    public string? FavouritePlacesJson { get; set; }
     public string EmergencyContactName { get; set; } = "";
     public string EmergencyContactPhone { get; set; } = "";
 }
@@ -87,6 +89,8 @@ public class Booking
     [StringLength(110)] public string PickupPoint { get; set; } = "";
     public string Status { get; set; } = "Confirmed";
     public DateTime BookedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? BoardedUtc { get; set; }
+    public DateTime? CompletedUtc { get; set; }
     public decimal TotalFare { get; set; }
 }
 public class PaymentRecord
@@ -258,6 +262,7 @@ public class PassengerRideRequest
     public int? DistanceMetres { get; set; }
     // Route service estimate in seconds; null for historical requests.
     public int? EstimatedDurationSeconds { get; set; }
+    public bool IsImmediate { get; set; }
     public string Status { get; set; } = "Open";
     public int? AcceptedDriverId { get; set; }
     public int? BookingId { get; set; }

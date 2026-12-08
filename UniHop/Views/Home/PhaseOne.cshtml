@@ -5,7 +5,7 @@
     ViewData["PhaseOneEmbedded"]=true;
     var next=Model.Next;
 }
-<main class="phase-one uh-dashboard">
+<main class="phase-one uh-dashboard" data-live-requests="@(Model.IsDriver?"true":"false")">
  <header class="phase-head">
   <div><span class="uh-kicker">UniHop / @(Model.IsDriver ? "Driver" : "Passenger")</span>
    <h1>@(Model.IsDriver ? "Driver overview" : $"Welcome, {Model.Name}")</h1>
@@ -44,10 +44,10 @@
       var r=item.Request;
       var eligible=Model.Vehicles.Where(v=>v.PassengerCapacity>=r.Seats).ToList();
       <article class="phase-request">
-       <div class="phase-section-head"><div><strong>@item.PassengerName</strong><p>@r.Seats seat(s) · @r.Departure.ToString("dd MMM · h:mm tt")</p></div><strong class="phase-fare">RM @r.TotalFare.ToString("0.00")</strong></div>
+       <div class="phase-section-head"><div><strong>@item.PassengerName</strong><p>@r.Seats seat(s) · @(r.IsImmediate ? "⚡ Ride Now" : "Scheduled · "+r.Departure.ToString("dd MMM · h:mm tt"))</p></div><strong class="phase-fare">RM @r.TotalFare.ToString("0.00")</strong></div>
        <div class="phase-route"><div><span class="phase-dot pickup"></span><div><small>Pickup</small><partial name="_RidePlace" model="r.Origin" /></div></div><div><span class="phase-dot dropoff"></span><div><small>Destination</small><partial name="_RidePlace" model="r.Destination" /></div></div></div>
        <div class="phase-request-facts"><span>Distance: <strong>@(r.DistanceMetres.HasValue ? (r.DistanceMetres.Value/1000m).ToString("0.00")+" km" : "Unavailable")</strong></span><partial name="_EstimatedTripTime" model="r" /><span>Net earnings: <strong>RM @CommissionCalculator.DriverShare(r.TotalFare).ToString("0.00")</strong></span></div>
-       @if(eligible.Count>0){<form class="phase-accept" method="post" action="/ride-requests/accept/@r.Id">@Html.AntiForgeryToken()<label for="phase-vehicle-@r.Id">Vehicle</label><select id="phase-vehicle-@r.Id" name="vehicleId" required>@if(eligible.Count!=1){<option value="">Select vehicle</option>}@foreach(var v in eligible){<option value="@v.Id">@v.PlateNumber · @v.PassengerCapacity seats</option>}</select><button class="btn primary" type="submit">Accept request</button></form>}
+       @if(eligible.Count>0){<form class="phase-accept" method="post" action="/ride-requests/accept/@r.Id">@Html.AntiForgeryToken()<label for="phase-vehicle-@r.Id">Vehicle</label><select id="phase-vehicle-@r.Id" name="vehicleId" required>@if(eligible.Count!=1){<option value="">Select vehicle</option>}@foreach(var v in eligible){<option value="@v.Id" selected="@(v.Id==Model.DefaultVehicleId)">@v.PlateNumber · @v.PassengerCapacity seats</option>}</select><button class="btn primary" type="submit">Accept request</button></form>}
        else{<p class="phase-muted">No eligible vehicle for this request. <a href="/m/vehicles">Check your vehicles</a>.</p>}
       </article>
      }
@@ -62,19 +62,21 @@
      <div class="phase-person"><img class="smart-avatar" src="/SmartRide/Photo/@next.Peer.Id" alt=""/><div><strong>@next.Peer.FullName</strong><small>@(Model.IsDriver ? "Passenger" : next.Vehicle.Make+" "+next.Vehicle.Model+" · "+next.Vehicle.PlateNumber)</small></div></div>
      <div class="phase-route"><div><span class="phase-dot pickup"></span><div><small>Pickup</small><partial name="_RidePlace" model="@(string.IsNullOrWhiteSpace(next.Booking.PickupPoint) ? next.Ride.Origin : next.Booking.PickupPoint)" /></div></div><div><span class="phase-dot dropoff"></span><div><small>Destination</small><partial name="_RidePlace" model="next.Ride.Destination" /></div></div></div>
      <div class="phase-request-facts"><span>@next.Ride.Departure.ToString("dd MMM · h:mm tt")</span><strong>@next.Booking.Status</strong>@if(next.Request!=null){<partial name="_EstimatedTripTime" model="next.Request" />}</div>
-     @if(next.Request!=null){<button class="btn subtle" type="button" onclick="openUniHopChat(@next.Request.Id)">Message or call</button> <a class="btn primary" href="/ride-requests?requestId=@next.Request.Id">View trip</a>}
-     else{<a class="btn primary" href="/m/bookings">View bookings</a>}
+     @if(next.Request!=null){<button class="btn subtle" type="button" onclick="openUniHopChat(@next.Request.Id)">Message or call</button> <a class="btn primary" href="/live-trip/@next.Booking.Id">Live Trip Centre</a>}
+     else{<a class="btn primary" href="/live-trip/@next.Booking.Id">Live Trip Centre</a>}
     }
    </section>
    @if(Model.IsDriver){
     <section class="phase-panel phase-wallet"><small>Available withdrawal balance</small><h2>@(Model.WalletBalance.HasValue ? "RM "+Model.WalletBalance.Value.ToString("0.00") : "Unavailable")</h2><p>Confirmed platform QR earnings, less recorded or reserved withdrawals.</p><a class="btn primary" href="/DriverPayout">Open driver wallet</a></section>
    }
    <section class="phase-panel phase-quick"><h2>Quick access</h2>
-    @if(Model.IsDriver){<a href="/m/payments">Payment confirmations <span>→</span></a><a href="/DriverEarnings">Earnings report <span>→</span></a><a href="/m/vehicles">My vehicles <span>→</span></a>}
-    else{<a href="/m/payments">Payment history <span>→</span></a><a href="/m/rewards">Rewards · @Model.Points pts <span>→</span></a><a href="/ride-requests">My ride requests <span>→</span></a>}
+    @if(Model.IsDriver){<a href="/m/payments">Payment confirmations <span>→</span></a><a href="/DriverEarnings">Earnings report <span>→</span></a><a href="/m/vehicles">My vehicles <span>→</span></a><a href="/ride-preferences/vehicle">Default vehicle <span>→</span></a>}
+    else{<a href="/m/payments">Payment history <span>→</span></a><a href="/ride-preferences/places">Favourite places <span>→</span></a><a href="/m/rewards">Rewards · @Model.Points pts <span>→</span></a><a href="/ride-requests">My ride requests <span>→</span></a>}
     <button type="button" data-phase-alerts>Notifications <span>→</span></button><a href="/Features/Safety">Safety &amp; reports <span>→</span></a><a href="/lostfound">Lost &amp; found <span>→</span></a>
    </section>
   </aside>
  </div>
  @if(!Model.IsDriver){<div class="phase-metrics phase-bottom-metrics"><a href="/ride-requests"><small>Open requests</small><strong>@Model.OpenCount</strong></a><a href="/m/bookings"><small>Upcoming rides</small><strong>@Model.UpcomingCount</strong></a><a href="/m/bookings"><small>Completed rides</small><strong>@Model.CompletedCount</strong></a></div>}
 </main>
+
+<script defer src="~/js/unihop-request-refresh.js" asp-append-version="true"></script>

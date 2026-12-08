@@ -27,7 +27,7 @@ public class HomeController(UniHopDb db, WalletWithdrawalService withdrawals):Co
         ViewBag.Role=role;
         if(role is "Driver" or "Passenger")
             return View("PhaseOne", await BuildDashboard(uid, role == "Driver"));
-        var now = DateTime.Now;
+        var now = RideTiming.Now;
         var scheduled = db.RideOffers.Where(ride => ride.Status == "Scheduled");
         var upcoming = scheduled.Where(ride => ride.Departure > now);
         if (role == "Driver")
@@ -72,16 +72,16 @@ public class HomeController(UniHopDb db, WalletWithdrawalService withdrawals):Co
     {
         var user = await db.Users.AsNoTracking().FirstAsync(u=>u.Id==uid);
         // Departure times in the existing project are campus-local. Payment timestamps are UTC.
-        var now = DateTime.Now;
+        var now = RideTiming.Now;
         var localDay = DateTime.UtcNow.AddHours(8).Date;
         var vm = new PhaseOneDashboardVm { Name=user.FullName, IsDriver=driver, Points=user.Points,
-            Online=driver && user.Status=="Active" && user.AcceptingRideRequests };
+            Online=driver && user.Status=="Active" && user.AcceptingRideRequests, DefaultVehicleId=user.DefaultVehicleId };
         var trips = from b in db.Bookings.AsNoTracking()
                     join r in db.RideOffers.AsNoTracking() on b.RideOfferId equals r.Id
                     where driver ? r.DriverId==uid : b.PassengerId==uid
                     select new { Booking=b, Ride=r };
         var upcoming = trips.Where(x=>x.Booking.Status=="Boarded" ||
-            (x.Booking.Status=="Confirmed" && x.Ride.Departure>=now));
+            (x.Booking.Status=="Confirmed" && (x.Ride.Departure>=now || db.PassengerRideRequests.Any(q=>q.BookingId==x.Booking.Id && q.IsImmediate && q.Status=="Accepted"))));
         vm.UpcomingCount=await upcoming.CountAsync();
         vm.CompletedCount=await trips.CountAsync(x=>x.Booking.Status=="Completed" && (!driver ||
             (x.Ride.Departure>=localDay && x.Ride.Departure<localDay.AddDays(1))));
@@ -95,7 +95,8 @@ public class HomeController(UniHopDb db, WalletWithdrawalService withdrawals):Co
         vm.Next=next;
         if(!driver)
         {
-            vm.OpenCount=await db.PassengerRideRequests.CountAsync(q=>q.PassengerId==uid && q.Status=="Open" && q.Departure>now);
+            var cutoff=now.AddMinutes(-RideTiming.ImmediateMinutes);
+            vm.OpenCount=await db.PassengerRideRequests.CountAsync(q=>q.PassengerId==uid && q.Status=="Open" && (q.IsImmediate?q.Departure>=cutoff:q.Departure>now));
             // Only the current passenger's history; no other users' places are exposed.
             var recent=await db.PassengerRideRequests.AsNoTracking().Where(q=>q.PassengerId==uid)
                 .OrderByDescending(q=>q.CreatedAt).ThenByDescending(q=>q.Id).Take(40).ToListAsync();
@@ -110,10 +111,11 @@ public class HomeController(UniHopDb db, WalletWithdrawalService withdrawals):Co
                 db.DriverApplications.Any(a=>a.DriverId==uid && a.VehicleId==v.Id && a.LicenceExpiry<=threshold)));
             if(vm.Online)
             {
-                var open=db.PassengerRideRequests.AsNoTracking().Where(q=>q.Status=="Open" && q.Departure>now && q.PassengerId!=uid);
+                var cutoff=now.AddMinutes(-RideTiming.ImmediateMinutes);
+                var open=db.PassengerRideRequests.AsNoTracking().Where(q=>q.Status=="Open" && (q.IsImmediate?q.Departure>=cutoff:q.Departure>now) && q.PassengerId!=uid);
                 vm.OpenCount=await open.CountAsync();
                 vm.Requests=await (from q in open join u in db.Users.AsNoTracking() on q.PassengerId equals u.Id
-                    orderby q.Departure, q.Id select new PhaseOneRequestVm { Request=q, PassengerName=u.FullName }).Take(5).ToListAsync();
+                    orderby q.IsImmediate descending, q.Departure, q.Id select new PhaseOneRequestVm { Request=q, PassengerName=u.FullName }).Take(5).ToListAsync();
             }
             var paid=await withdrawals.PaidRowsAsync(uid);
             vm.TodayEarnings=paid.Where(row=>row.RecordedAt.AddHours(8).Date==localDay).Sum(row=>row.DriverShare);

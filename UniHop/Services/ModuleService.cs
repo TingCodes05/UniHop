@@ -882,6 +882,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         {
             if(b.Status!="Confirmed")return(false,"Accept the booking before marking boarding.");
             b.Status="Boarded";
+            b.BoardedUtc ??= DateTime.UtcNow;
         }
         else return(false,"Invalid booking action.");
         await db.SaveChangesAsync();
@@ -900,6 +901,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         var ride=await db.RideOffers.FindAsync(booking.RideOfferId);
         if(ride==null || ride.DriverId!=uid || ride.Status!="Scheduled")return(false,"Ride not found or not assigned to you.");
         booking.Status="Completed";
+        booking.CompletedUtc ??= DateTime.UtcNow;
         await AwardFarePointsIfEligible(booking);
         // Do not issue paid-trip loyalty points until payment is separately confirmed.
         // Do not modify existing payment records or create a new payment.
@@ -930,6 +932,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         foreach(var booking in linked.Where(x=>x.Status=="Boarded"))
         {
             booking.Status="Completed";
+        booking.CompletedUtc ??= DateTime.UtcNow;
             await AwardFarePointsIfEligible(booking);
         }
         await db.SaveChangesAsync();

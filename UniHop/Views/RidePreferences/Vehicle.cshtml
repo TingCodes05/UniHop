@@ -1,0 +1,5 @@
+@model List<UniHop.Models.Vehicle>
+@{ViewData["Title"]="Default Vehicle"; int? selected=(int?)ViewBag.Default;}
+<main class="phase-two"><section class="phase-panel"><h1>Default Vehicle</h1><p>Your preferred eligible vehicle will be selected when accepting a ride, if it has sufficient seats.</p>
+@if(TempData["Toast"]!=null){<div class="alert success">@TempData["Toast"]</div>}
+<form method="post" action="/ride-preferences/vehicle">@Html.AntiForgeryToken()<div class="form-group"><label for="defaultVehicle">Preferred vehicle</label><select id="defaultVehicle" name="vehicleId"><option value="">No default</option>@foreach(var v in Model){<option value="@v.Id" selected="@(v.Id==selected)">@v.Make @v.Model · @v.PlateNumber · @v.PassengerCapacity seats</option>}</select></div><button class="btn primary">Save preference</button> <a class="btn subtle" href="/m/vehicles">My vehicles</a></form></section></main>

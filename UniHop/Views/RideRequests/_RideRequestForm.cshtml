@@ -1,4 +1,4 @@
-@{ var editId = (int?)ViewBag.EditId; bool embedded = ViewData["PhaseOneEmbedded"] is true; }
+@{ var editId = (int?)ViewBag.EditId; bool embedded = ViewData["PhaseOneEmbedded"] is true; bool schedule = (string?)ViewBag.DepartureMode == "scheduled"; }
 <div class="@(embedded ? "phase-one-form" : "panel ride-request-panel")" style="@(embedded ? "line-height:1.5" : "max-width:780px;margin:20px auto;padding:24px 28px 28px;line-height:1.6")">
     @if(embedded){<h2>Book your next ride</h2>}else{<h1 style="margin:0 0 10px">
         @(editId.HasValue ? "Edit Ride Request" : "Request a Ride")
@@ -17,7 +17,12 @@
 <div class="form-group"><label for="requestDestination">Destination *</label><input id="requestDestination" name="destination" maxlength="110" value="@ViewBag.Destination" required placeholder="Exact destination or selected map pin" />
 <button class="btn subtle small" type="button" data-request-map="destination">Choose Destination on Map</button> <button class="btn subtle small" type="button" data-campus="destination">Use TAR UMT</button></div>
 
-<div class="form-group"><label for="requestDeparture">Departure date and time *</label><input id="requestDeparture" name="departure" type="datetime-local" value="@ViewBag.Departure" required /></div>
+<fieldset class="phase-mode"><legend>Departure date and time *</legend><div class="phase-mode-options">
+<label><input type="radio" name="departureMode" value="now" checked="@(!schedule)"/><span><strong>⚡ Ride Now</strong><small>Request a ride as soon as possible</small></span></label>
+<label><input type="radio" name="departureMode" value="scheduled" checked="@schedule"/><span><strong>Schedule Ride</strong><small>Choose a future date and time</small></span></label></div>
+<p id="rideNowHelp" hidden="@schedule">Find a driver now. Open immediate requests expire after 30 minutes.</p>
+<div id="scheduledFields" hidden="@(!schedule)"><label for="requestDeparture">Departure date and time (Malaysia time)</label><input id="requestDeparture" name="departure" type="datetime-local" value="@ViewBag.Departure" required="@schedule" disabled="@(!schedule)" /></div></fieldset>
+<a class="btn subtle small" href="/ride-preferences/places">Favourite places</a>
 <div class="form-group"><label for="requestSeats">Passenger seats *</label><input id="requestSeats" name="seats" type="number" min="1" max="7" value="@(ViewBag.Seats == null ? 1 : ViewBag.Seats)" required /></div>
 <div class="phase-quote" aria-live="polite">
  <div><small>Estimated distance</small><strong id="requestDistanceResult">—</strong></div>
@@ -69,16 +74,20 @@
  const inputs={origin:document.getElementById('requestOrigin'),destination:document.getElementById('requestDestination')};
  const form=document.getElementById('rideRequestForm');
  const departure=document.getElementById('requestDeparture');
+ const mode=()=>form.querySelector('[name="departureMode"]:checked')?.value||'now';
+ function updateMode(){const scheduled=mode()==='scheduled';departure.disabled=!scheduled;departure.required=scheduled;document.getElementById('scheduledFields').hidden=!scheduled;document.getElementById('rideNowHelp').hidden=scheduled;const submit=form.querySelector('button[type="submit"]');if(!form.action.includes("/edit/")){submit.textContent=scheduled?'Schedule Ride':'Request Ride Now';submit.dataset.label=submit.textContent;}arrival();}
+ form.querySelectorAll('[name="departureMode"]').forEach(r=>r.addEventListener('change',updateMode));
  const durationResult=document.getElementById('requestDurationResult');
  const arrivalResult=document.getElementById('requestArrivalResult');
  const quoteStatus=document.getElementById('requestQuoteStatus');
  let fareTimer=null,requestNumber=0,quoteAbort=null,minutes=null;
  function arrival(){
-  const start=new Date(departure.value);
+  if(mode()==='now'){arrivalResult.textContent=minutes===null?'—':'After pickup + '+Math.ceil(minutes)+' min';return;}
+  const start=new Date(departure.value+'+08:00');
   if(minutes===null||!Number.isFinite(start.getTime())){arrivalResult.textContent='—';return;}
   const end=new Date(start.getTime()+Math.ceil(minutes)*60000);
-  const sameDay=end.toDateString()===start.toDateString();
-  arrivalResult.textContent=end.toLocaleTimeString('en-MY',{hour:'numeric',minute:'2-digit'})+(sameDay?'':' · '+end.toLocaleDateString('en-MY',{day:'numeric',month:'short',year:'numeric'}));
+  const day=d=>d.toLocaleDateString('en-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',year:'numeric'});const sameDay=day(end)===day(start);
+  arrivalResult.textContent=end.toLocaleTimeString('en-MY',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kuala_Lumpur'})+(sameDay?'':' · '+day(end));
  }
  function clearQuote(message){minutes=null;distanceResult.textContent='—';durationResult.textContent='—';arrivalResult.textContent='—';fareResult.textContent='—';quoteStatus.textContent=message;}
  async function quoteFare(){
@@ -110,11 +119,12 @@
  [...Object.values(inputs),seats].forEach(input=>{input.addEventListener('change',scheduleFare);input.addEventListener('input',()=>{clearTimeout(fareTimer);requestNumber++;quoteAbort?.abort();fareButton.disabled=false;clearQuote('Finish selecting the location to calculate the route.');});input.addEventListener('blur',scheduleFare);});
  departure.addEventListener('input',arrival);departure.addEventListener('change',arrival);
  // Fill a previous route, but always require a new departure and a new confirmation.
- document.addEventListener('click',e=>{const b=e.target.closest('[data-phase-rebook]');if(!b)return;inputs.origin.value=b.dataset.origin;inputs.destination.value=b.dataset.destination;pins.origin.value=b.dataset.originPin||'';pins.destination.value=b.dataset.destinationPin||'';seats.value=b.dataset.seats||'1';departure.value='';scheduleFare();form.scrollIntoView({block:'start',behavior:'smooth'});departure.focus({preventScroll:true});});
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-phase-rebook]');if(!b)return;inputs.origin.value=b.dataset.origin;inputs.destination.value=b.dataset.destination;pins.origin.value=b.dataset.originPin||'';pins.destination.value=b.dataset.destinationPin||'';seats.value=b.dataset.seats||'1';departure.value='';scheduleFare();form.scrollIntoView({block:'start',behavior:'smooth'});if(mode()==='scheduled')departure.focus({preventScroll:true});});
  form.addEventListener('submit',()=>{const submit=form.querySelector('button[type="submit"]');if(submit){submit.disabled=true;submit.textContent='Submitting…';}});
  window.addEventListener('pageshow',()=>{const submit=form.querySelector('button[type="submit"]');if(submit&&submit.disabled){submit.disabled=false;submit.textContent=submit.dataset.label||'Submit Ride Request';}});
  const submit=form.querySelector('button[type="submit"]');if(submit)submit.dataset.label=submit.textContent;
- scheduleFare();
+ const params=new URLSearchParams(location.search);if(!form.action.includes('/edit/')&&params.has('favourite')){inputs.destination.value=params.get('favourite').slice(0,110);pins.destination.value=(params.get('pin')||'').slice(0,52);}
+ updateMode();scheduleFare();
  async function searchLocation(){
   const opened=openVersion;
   const q=searchInput.value.trim();if(q.length<3){searchFeedback.textContent='Enter at least 3 characters.';return;}

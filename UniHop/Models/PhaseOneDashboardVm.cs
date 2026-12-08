@@ -5,6 +5,7 @@ public sealed class PhaseOneDashboardVm
     public string Name { get; set; } = "";
     public bool IsDriver { get; set; }
     public bool Online { get; set; }
+    public int? DefaultVehicleId { get; set; }
     public int Points { get; set; }
     public int UpcomingCount { get; set; }
     public int CompletedCount { get; set; }

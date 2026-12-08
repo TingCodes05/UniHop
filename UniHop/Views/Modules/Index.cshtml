@@ -110,6 +110,7 @@
      }
  }
  else if(row.AllowDelete && Model.CanManage && !(role=="Admin" && (Model.Slug=="vehicles" || Model.Slug=="reviews")) && !(Model.Slug=="rides" && role=="Driver")){<a class="link-action danger" href="/m/@Model.Slug/delete/@row.Id">@(Model.Slug=="bookings"&&role=="Passenger"?"Cancel Booking":Model.Slug=="bookings"?"Cancel / Delete":Model.Slug=="rides"?"Cancel / Delete":Model.Slug=="payments"?"Void Payment":Model.Slug=="rewards"?"Deactivate":Model.Slug=="lostfound"?"Close Record":"Change Status")</a>}
+ @if(Model.Slug=="bookings" && (role=="Driver" || role=="Passenger") && (bookingStatus is "Confirmed" or "Boarded" or "Completed")){<a class="link-action" href="/live-trip/@row.Id">Live Trip Centre</a>}
  @if (Model.Slug == "bookings" && row.RideRequestId is int chatRequest)
  {<button class="link-action button-link" type="button" onclick="openUniHopChat(@chatRequest)">Message or call @(role == "Driver" ? "passenger" : "driver")</button>}
  @if(Model.Slug=="bookings"&&role=="Passenger"&&row.CanRecordPayment) {<a class="link-action" href="/m/payments">Payment History</a>}

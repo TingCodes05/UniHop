@@ -15,7 +15,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     private string Role => User.FindFirstValue(ClaimTypes.Role)??"";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public async Task<IActionResult> Index(int? requestId)
+    public async Task<IActionResult> Index(int? requestId, string? mode)
     {
         if(Role is not ("Passenger" or "Driver" or "Admin"))return Denied();
         var requests=db.PassengerRideRequests.AsNoTracking().AsQueryable();
@@ -24,10 +24,15 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         {
             var available = await db.Users.AnyAsync(u=>u.Id==Uid && u.Status=="Active" && u.AcceptingRideRequests);
             ViewBag.AcceptingRideRequests = available;
-            requests=requests.Where(x=>(available && x.Status=="Open") || x.AcceptedDriverId==Uid);
+            var now=RideTiming.Now; var cutoff=now.AddMinutes(-RideTiming.ImmediateMinutes);
+            requests=requests.Where(x=>(available && x.Status=="Open" && (x.IsImmediate ? x.Departure>=cutoff : x.Departure>now)) || x.AcceptedDriverId==Uid);
+            ViewBag.DefaultVehicleId=await db.Users.Where(u=>u.Id==Uid).Select(u=>u.DefaultVehicleId).SingleOrDefaultAsync();
+            if(mode=="now") requests=requests.Where(x=>x.IsImmediate);
+            if(mode=="scheduled") requests=requests.Where(x=>!x.IsImmediate);
+            ViewBag.Mode=mode;
         }
         ViewBag.Role=Role;
-        ViewBag.Vehicles=Role=="Driver"?await db.Vehicles.Where(v=>v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today).ToListAsync():new List<Vehicle>();
+        ViewBag.Vehicles=Role=="Driver"?await db.Vehicles.Where(v=>v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today && db.DriverApplications.Any(a=>a.DriverId==Uid && a.VehicleId==v.Id && a.LicenceExpiry.Date>=DateTime.Today)).ToListAsync():new List<Vehicle>();
         ViewBag.Passengers=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.FullName);
         var bookings = db.Bookings.AsNoTracking();
         ViewBag.BookingStatuses = Role switch
@@ -37,7 +42,16 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             "Passenger" => await bookings.Where(b => b.PassengerId == Uid).ToDictionaryAsync(b => b.Id, b => b.Status),
             _ => new Dictionary<int, string>()
         };
-        return View(await requests.OrderByDescending(x=>x.Id == requestId).ThenByDescending(x=>x.CreatedAt).Take(200).ToListAsync());
+        return View(await requests.OrderByDescending(x=>x.Id == requestId).ThenByDescending(x=>x.Status=="Open" && x.IsImmediate).ThenByDescending(x=>x.CreatedAt).Take(200).ToListAsync());
+    }
+    [Authorize(Roles="Driver")][HttpGet("open-version")][ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> OpenVersion()
+    {
+        var now=RideTiming.Now;var cutoff=now.AddMinutes(-RideTiming.ImmediateMinutes);
+        var online=await db.Users.AnyAsync(u=>u.Id==Uid && u.Status=="Active" && u.AcceptingRideRequests);
+        var rows=online?await db.PassengerRideRequests.AsNoTracking().Where(q=>q.Status=="Open" && q.PassengerId!=Uid && (q.IsImmediate?q.Departure>=cutoff:q.Departure>now)).OrderBy(q=>q.Id).Select(q=>new {q.Id,q.Origin,q.Destination,q.OriginPin,q.DestinationPin,q.Departure,q.Seats,q.TotalFare,q.IsImmediate,q.DistanceMetres,q.EstimatedDurationSeconds}).ToListAsync():null;
+        var version=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(rows)));
+        return Json(new {version,count=rows?.Count??0});
     }
     [Authorize(Roles = "Driver,Passenger")]
     [HttpGet("navigate/{id:int}")]
@@ -130,12 +144,15 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         return x*x + y*y <= 350d*350d;
     }
     [HttpPost("new")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(string origin,string destination,DateTime departure,int seats, string? originPin, string? destinationPin)
+    public async Task<IActionResult> Create(string origin,string destination,DateTime departure,int seats, string? originPin, string? destinationPin, string? departureMode)
     {
         if(Role!="Passenger")return Denied();
         origin=(origin??"").Trim();destination=(destination??"").Trim();
         ViewBag.Origin = origin;
         ViewBag.Destination = destination;
+        var immediate = departureMode=="now";
+        if(immediate) departure=RideTiming.Now;
+        ViewBag.DepartureMode=immediate?"now":"scheduled";
         ViewBag.Departure = departure == default ? "" : departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = seats;
         ViewBag.OriginPin = originPin; ViewBag.DestinationPin = destinationPin;
@@ -150,14 +167,15 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         else if ((start?.Coordinates ?? origin).Equals(end?.Coordinates ?? destination, StringComparison.OrdinalIgnoreCase)) error = "Pickup and destination must be different locations.";
         else if (!IsCampus(start?.Coordinates ?? origin) && !IsCampus(end?.Coordinates ?? destination)) error = "Pickup or destination must be TAR UMT Sabah Branch.";
         else if (departure == default) error = "Please select a departure date and time.";
-        else if (departure <= DateTime.Now) error = "Please select a future departure date and time.";
+        else if (!immediate && departure <= RideTiming.Now) error = "Please select a future departure date and time.";
         else if (seats is < 1 or > 7) error = "Passenger seats must be between 1 and 7.";
         if (error != null) { ViewBag.Error=error; return View(); }
         try
         {
             var quote=await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
+            if(!immediate && departure<=RideTiming.Now){ViewBag.Error="Departure has passed. Choose a future time.";return View();}
             var request = new PassengerRideRequest { PassengerId=Uid, Origin=origin, Destination=destination,
-                OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, Departure=departure, Seats=seats,
+                OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, Departure=immediate?RideTiming.Now:departure, IsImmediate=immediate, Seats=seats,
                 TotalFare=quote.TotalFare, DistanceMetres=(int)(quote.Kilometres*1000m), EstimatedDurationSeconds=((int)decimal.Ceiling(quote.Minutes)*60), Status="Open" };
             await using var tx = await db.Database.BeginTransactionAsync();
             db.PassengerRideRequests.Add(request);
@@ -165,7 +183,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             var drivers = await db.Users.Where(u => u.Role == "Driver" && u.Status == "Active" && u.AcceptingRideRequests && u.Id != Uid)
                 .Select(u => u.Id).ToListAsync();
             db.RideAlerts.AddRange(drivers.Select(d => RideAlertDelivery.New(d, request.Id, "Request",
-                User.Identity?.Name ?? "Passenger", origin + " → " + destination)));
+                User.Identity?.Name ?? "Passenger", (immediate?"Ride Now: ":"Scheduled ride: ") + origin + " → " + destination)));
             await db.SaveChangesAsync();
             await tx.CommitAsync();
             await delivery.Changed(drivers);
@@ -196,12 +214,13 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.Origin = labels[0]; ViewBag.Destination = labels[1];
         ViewBag.OriginPin = request.OriginPin ?? MapPin.Parse(request.Origin)?.Coordinates;
         ViewBag.DestinationPin = request.DestinationPin ?? MapPin.Parse(request.Destination)?.Coordinates;
+        ViewBag.DepartureMode=request.IsImmediate?"now":"scheduled";
         ViewBag.Departure = request.Departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = request.Seats;
         return View("Create");
     }
     [HttpPost("edit/{id:int}")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, string origin, string destination, DateTime departure, int seats, string? originPin, string? destinationPin)
+    public async Task<IActionResult> Edit(int id, string origin, string destination, DateTime departure, int seats, string? originPin, string? destinationPin, string? departureMode)
     {
         if (Role != "Passenger") return Denied();
         var request = await db.PassengerRideRequests
@@ -215,6 +234,9 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         origin = (origin ?? "").Trim(); destination = (destination ?? "").Trim();
         ViewBag.EditId = id;
         ViewBag.Origin = origin; ViewBag.Destination = destination;
+        var immediate = departureMode=="now";
+        if(immediate) departure=RideTiming.Now;
+        ViewBag.DepartureMode=immediate?"now":"scheduled";
         ViewBag.Departure = departure == default ? "" : departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = seats;
         ViewBag.OriginPin = originPin; ViewBag.DestinationPin = destinationPin;
@@ -228,19 +250,21 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         else if (destination.Length is < 3 or > 110) error = "Please select a valid destination.";
         else if ((start?.Coordinates ?? origin).Equals(end?.Coordinates ?? destination, StringComparison.OrdinalIgnoreCase)) error = "Pickup and destination must be different.";
         else if (!IsCampus(start?.Coordinates ?? origin) && !IsCampus(end?.Coordinates ?? destination)) error = "Pickup or destination must be TAR UMT Sabah Branch.";
-        else if (departure <= DateTime.Now) error = "Please select a future departure time.";
+        else if (!immediate && departure <= RideTiming.Now) error = "Please select a future departure time.";
         else if (seats is < 1 or > 7) error = "Passenger seats must be between 1 and 7.";
         if (error != null) { ViewBag.Error = error; return View("Create"); }
         try
         {
             var quote = await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
+            if(!immediate && departure<=RideTiming.Now){ViewBag.Error="Departure has passed. Choose a future time.";return View("Create");}
+            var savedDeparture=immediate?RideTiming.Now:departure;
             // An acceptance and an edit cannot commit competing stop information.
             var updated = await db.PassengerRideRequests
                 .Where(r => r.Id == id && r.PassengerId == Uid && r.Status == "Open")
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(r => r.Origin, origin).SetProperty(r => r.Destination, destination)
                     .SetProperty(r => r.OriginPin, quote.OriginPin).SetProperty(r => r.DestinationPin, quote.DestinationPin)
-                    .SetProperty(r => r.Departure, departure).SetProperty(r => r.Seats, seats)
+                    .SetProperty(r => r.Departure, savedDeparture).SetProperty(r => r.IsImmediate, immediate).SetProperty(r => r.Seats, seats)
                     .SetProperty(r => r.TotalFare, quote.TotalFare)
                     .SetProperty(r => r.DistanceMetres, (int?)(int)(quote.Kilometres*1000m))
                     .SetProperty(r => r.EstimatedDurationSeconds, (int?)((int)decimal.Ceiling(quote.Minutes)*60)));
@@ -287,25 +311,31 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             {
                 var ownBooking = await db.PassengerRideRequests.AsNoTracking()
                     .Where(r => r.Id == id && r.Status == "Accepted" && r.AcceptedDriverId == Uid).Select(r => r.BookingId).SingleOrDefaultAsync();
-                if (ownBooking.HasValue) return RedirectToAction(nameof(BookingNavigation), new { bookingId=ownBooking.Value, launch=true });
+                if (ownBooking.HasValue) return Redirect($"/live-trip/{ownBooking.Value}");
             }
-            if(request==null || request.PassengerId==Uid || request.Departure<=DateTime.Now || request.Seats>vehicle.PassengerCapacity){TempData["Error"]="Request unavailable or your vehicle has insufficient seats.";return RedirectToAction(nameof(Index));}
-            // Reject overlapping commitments for this driver/vehicle.
-            var min=request.Departure.AddHours(-2);var max=request.Departure.AddHours(2);
-            if(await db.RideOffers.AnyAsync(x=>x.Status=="Scheduled" && (x.DriverId==Uid || x.VehicleId==vehicleId) && x.Departure>=min && x.Departure<=max))
-            {TempData["Error"]="Driver or vehicle already has a ride near this departure time.";return RedirectToAction(nameof(Index));}
-            var ride=new RideOffer{DriverId=Uid,VehicleId=vehicleId,Origin=request.Origin,Destination=request.Destination,Departure=request.Departure,SeatsOffered=request.Seats,EstimatedTripCost=request.TotalFare,Status="Scheduled"};
+            var now=RideTiming.Now;
+            if(request==null || request.PassengerId==Uid || (request.IsImmediate ? request.Departure<now.AddMinutes(-RideTiming.ImmediateMinutes) : request.Departure<=now) || request.Seats>vehicle.PassengerCapacity){TempData["Error"]="Request unavailable or your vehicle has insufficient seats.";return RedirectToAction(nameof(Index));}
+            // Use actual route estimates and a 15 minute pickup buffer; don't accept another overlapping commitment.
+            var departure = request.IsImmediate ? now : request.Departure;
+            var existing = await (from b in db.Bookings.AsNoTracking() join r in db.RideOffers on b.RideOfferId equals r.Id
+                where r.Status=="Scheduled" && (r.DriverId==Uid || r.VehicleId==vehicleId || b.PassengerId==request.PassengerId)
+                && (b.Status=="Confirmed" || b.Status=="Boarded" || b.Status=="Requested")
+                select new {r.Departure,b.Status, Duration=db.PassengerRideRequests.Where(q=>q.BookingId==b.Id).Select(q=>q.EstimatedDurationSeconds).FirstOrDefault()}).ToListAsync();
+            var unbooked=await db.RideOffers.AsNoTracking().Where(r=>r.Status=="Scheduled" && (r.DriverId==Uid || r.VehicleId==vehicleId) && !db.Bookings.Any(b=>b.RideOfferId==r.Id && b.Status!="Cancelled")).Select(r=>r.Departure).ToListAsync();
+            if(unbooked.Any(d=>RideTiming.Overlaps(departure,request.EstimatedDurationSeconds,d,null)) || existing.Any(x=>(x.Status=="Boarded" && departure<=now.AddMinutes(RideTiming.BufferMinutes)) || RideTiming.Overlaps(departure,request.EstimatedDurationSeconds,x.Departure,x.Duration)))
+            {TempData["Error"]="This ride overlaps an existing driver, vehicle or passenger booking (including pickup buffer).";return RedirectToAction(nameof(Index));}
+            var ride=new RideOffer{DriverId=Uid,VehicleId=vehicleId,Origin=request.Origin,Destination=request.Destination,Departure=departure,SeatsOffered=request.Seats,EstimatedTripCost=request.TotalFare,Status="Scheduled"};
             db.RideOffers.Add(ride);await db.SaveChangesAsync();
             var booking=new Booking{RideOfferId=ride.Id,PassengerId=request.PassengerId,Seats=request.Seats,PickupPoint=request.Origin,Status="Confirmed",TotalFare=request.TotalFare};
             db.Bookings.Add(booking);await db.SaveChangesAsync();
-            request.Status="Accepted";request.AcceptedDriverId=Uid;request.BookingId=booking.Id;
+            request.Departure=departure;request.Status="Accepted";request.AcceptedDriverId=Uid;request.BookingId=booking.Id;
             db.RideAlerts.Add(RideAlertDelivery.New(request.PassengerId, id, "Accepted", user.FullName, "Your driver accepted your ride request."));
             await db.SaveChangesAsync();
             var recipients = await db.RideAlerts.Where(a => a.RideRequestId == id && a.ReadUtc == null)
                 .Select(a => a.RecipientId).Distinct().ToListAsync();
             await transaction.CommitAsync();
             await delivery.Changed(recipients);
-            return RedirectToAction(nameof(BookingNavigation), new { bookingId=booking.Id, launch=true });
+            return Redirect($"/live-trip/{booking.Id}");
         }
         catch(DbUpdateException){TempData["Error"]="The request has already been accepted or could not be saved. Please refresh.";}
         catch(Microsoft.Data.Sqlite.SqliteException){TempData["Error"]="Another driver may have accepted this request. Please refresh.";}

@@ -26,6 +26,9 @@ namespace UniHop.Migrations
                     b.Property<bool>("AcceptingRideRequests")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("DefaultVehicleId").HasColumnType("INTEGER");
+                    b.Property<string>("FavouritePlacesJson").HasColumnType("TEXT");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(140)
@@ -98,6 +101,8 @@ namespace UniHop.Migrations
 
                     b.Property<DateTime>("BookedAt")
                         .HasColumnType("TEXT");
+                    b.Property<DateTime?>("BoardedUtc").HasColumnType("TEXT");
+                    b.Property<DateTime?>("CompletedUtc").HasColumnType("TEXT");
 
                     b.Property<int>("PassengerId")
                         .HasColumnType("INTEGER");
@@ -503,6 +508,7 @@ namespace UniHop.Migrations
 
                     b.Property<int?>("EstimatedDurationSeconds")
                         .HasColumnType("INTEGER");
+                    b.Property<bool>("IsImmediate").HasColumnType("INTEGER");
 
                     b.Property<string>("Origin")
                         .IsRequired()

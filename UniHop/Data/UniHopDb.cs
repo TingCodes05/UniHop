@@ -32,7 +32,7 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
         from booking in Bookings.AsNoTracking()
         join ride in RideOffers on booking.RideOfferId equals ride.Id
         where ride.DriverId == driverId && ride.Status == "Scheduled" &&
-            (booking.Status == "Boarded" || (booking.Status == "Confirmed" && ride.Departure >= now))
+            (booking.Status == "Boarded" || (booking.Status == "Confirmed" && (ride.Departure >= now || PassengerRideRequests.Any(q=>q.BookingId==booking.Id && q.IsImmediate && q.Status=="Accepted"))))
         orderby ride.Departure, booking.Id
         select booking;
 
