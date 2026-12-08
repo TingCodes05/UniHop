@@ -3,11 +3,11 @@ window.createUniHopVoice = function (hub, connect, refresh, background) {
     const el=id=>document.getElementById(id), panel=el('ra-call'), audio=el('ra-audio');
     const finished=new Set();
     let active=null, peer=null, stream=null, queued=[], timer, version=0, sound, ringtoneBuffer, ringSource, testTimer;
-    const testButton=el('ra-test-ringtone'), enableButton=el('ra-enable-ringtone');
+    const testButton=el('ra-test-ringtone'), enableButton=el('ra-enable-ringtone'), ringStatus=el('ra-ringtone-status');
     const soundKey='unihop.sound.'+(el('ride-alerts')?.dataset.user||'guest');
     const soundEnabled=()=>{try{return localStorage.getItem(soundKey)!=='off';}catch{return true;}};
     const ringtone=el('ra-ringtone-audio'), speaker=el('ra-speaker'), output=el('ra-output'), device=el('ra-output-device'), picker=el('ra-output-picker'), outputStatus=el('ra-output-status');
-    let mediaAttempt=null, ringEpoch=0;
+    let mediaAttempt=null, ringEpoch=0, ringRetry=null, resumeAttempt=null, mediaPlaying=false;
     const wanted=()=>soundEnabled()&&(active?.state==='ringing'||!!testTimer);
     function showPanel(){panel.hidden=false;if(!panel.open)panel.showModal();}
     function hidePanel(){if(panel.open)panel.close();panel.hidden=true;}
@@ -26,12 +26,14 @@ window.createUniHopVoice = function (hub, connect, refresh, background) {
         showPanel();
     }
     function stopSynth(){if(ringSource){try{ringSource.stop();}catch{}ringSource.disconnect();ringSource=null;}}
-    function stopAudio(){ringEpoch++;mediaAttempt=null;ringtone.pause();try{ringtone.currentTime=0;}catch{}stopSynth();}
+    function stopAudio(){clearInterval(ringRetry);ringRetry=null;ringEpoch++;mediaAttempt=null;mediaPlaying=false;ringtone.pause();try{ringtone.currentTime=0;}catch{}stopSynth();}
     function updateRingtoneButton(){
-        enableButton.hidden=active?.state!=='ringing'||(soundEnabled()&&((!ringtone.paused&&!mediaAttempt)||!!ringSource));
+        const playing=(mediaPlaying&&!ringtone.paused)||(!!ringSource&&sound?.state==='running');
+        enableButton.hidden=active?.state!=='ringing'||(soundEnabled()&&playing);
+        if(ringStatus&&wanted())ringStatus.textContent=playing?'Ringtone playing.': 'Waiting for sound. Click Test ringtone or Enable ringtone if silent.';
         enableButton.textContent=soundEnabled()?'Enable ringtone / sound':'Unmute ringtone';
     }
-    function stopTest(){clearTimeout(testTimer);testTimer=null;testButton.textContent='Test ringtone';if(active?.state!=='ringing')stopAudio();}
+    function stopTest(){clearTimeout(testTimer);testTimer=null;if(ringStatus)ringStatus.textContent='';testButton.textContent='Test ringtone';if(active?.state!=='ringing')stopAudio();}
     function stopRing(){clearTimeout(timer);stopTest();stopAudio();enableButton.hidden=true;}
     function buildRingtone(){
         const rate=sound.sampleRate,length=Math.round(rate*2.4),buffer=sound.createBuffer(1,length,rate),data=buffer.getChannelData(0);
@@ -39,26 +41,28 @@ window.createUniHopVoice = function (hub, connect, refresh, background) {
         return buffer;
     }
     function fallback(){
-        if(!wanted()||!ringtone.paused||sound?.state!=='running'){updateRingtoneButton();return;}
+        if(!wanted()||(mediaPlaying&&!ringtone.paused)||sound?.state!=='running'){updateRingtoneButton();return;}
         if(!ringSource){try{ringtoneBuffer ||= buildRingtone();const source=sound.createBufferSource();source.buffer=ringtoneBuffer;source.loop=true;source.connect(sound.destination);source.start();ringSource=source;}catch{stopSynth();}}
         updateRingtoneButton();
     }
     function syncRing(){
         if(!wanted()){stopAudio();updateRingtoneButton();return;}
-        if(!ringtone.paused){stopSynth();updateRingtoneButton();return;}
+        if(!ringRetry)ringRetry=setInterval(()=>{if(wanted())unlockSound();else stopAudio();},1500);
+        if(mediaPlaying&&!ringtone.paused){stopSynth();updateRingtoneButton();return;}
         if(mediaAttempt){updateRingtoneButton();return;}
         const epoch=ringEpoch;
         try{
             ringtone.volume=1;ringtone.muted=false;
             const attempt=Promise.resolve(ringtone.play());mediaAttempt=attempt;
-            attempt.then(()=>{if(epoch!==ringEpoch){if(!wanted())ringtone.pause();return;}if(!wanted()){stopAudio();return;}stopSynth();}).catch(()=>{if(epoch===ringEpoch)fallback();}).finally(()=>{if(mediaAttempt===attempt)mediaAttempt=null;updateRingtoneButton();});
+            const timeout=setTimeout(()=>{if(mediaAttempt===attempt){mediaAttempt=null;ringEpoch++;mediaPlaying=false;ringtone.pause();fallback();}},1800);
+            attempt.then(()=>{if(epoch!==ringEpoch){if(!wanted())ringtone.pause();return;}if(!wanted()){stopAudio();return;}mediaPlaying=true;stopSynth();}).catch(()=>{if(epoch===ringEpoch)fallback();}).finally(()=>{clearTimeout(timeout);if(mediaAttempt===attempt)mediaAttempt=null;updateRingtoneButton();});
         }catch{fallback();}
         updateRingtoneButton();
     }
     function unlockSound(){
         if(!soundEnabled()){syncRing();return;}
         const Device=window.AudioContext||window.webkitAudioContext;
-        try{if(Device){if(!sound){sound=new Device();sound.addEventListener('statechange',()=>{if(wanted())fallback();});}if(sound.state!=='running')sound.resume().then(()=>{if(wanted())fallback();}).catch(()=>{});}}catch{}
+        try{if(Device){if(!sound){sound=new Device();sound.addEventListener('statechange',()=>{if(wanted())fallback();});}if(sound.state!=='running'&&!resumeAttempt){const p=sound.resume();resumeAttempt=p;p.then(()=>{if(wanted())fallback();}).catch(()=>{}).finally(()=>{if(resumeAttempt===p)resumeAttempt=null;});}}}catch{}
         if(wanted())syncRing();
     }
     function enableSound(){try{localStorage.setItem(soundKey,'on');}catch{}document.querySelectorAll('[data-smart-sound-toggle]').forEach(x=>x.checked=true);unlockSound();syncRing();}
@@ -67,9 +71,11 @@ window.createUniHopVoice = function (hub, connect, refresh, background) {
     frame?.addEventListener('load',()=>{try{for(const event of ['pointerdown','click','touchend','keydown'])frame.contentDocument?.addEventListener(event,unlockSound,true);}catch{}});
     document.addEventListener('change',e=>{if(e.target.matches?.('[data-smart-sound-toggle]')){if(!soundEnabled())stopTest();syncRing();}});
     window.addEventListener('storage',e=>{if(e.key===soundKey||e.key===null){if(!soundEnabled())stopTest();syncRing();}});
-    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&wanted())syncRing();});
-    ringtone.addEventListener('playing',()=>{if(!wanted())stopAudio();else{stopSynth();updateRingtoneButton();}});
-    ringtone.addEventListener('error',fallback);
+    document.addEventListener('visibilitychange',()=>{if(!document.hidden&&wanted())unlockSound();});
+    window.addEventListener('focus',()=>{if(wanted())unlockSound();});
+    window.addEventListener('pageshow',()=>{if(wanted())unlockSound();});
+    ringtone.addEventListener('playing',()=>{if(!wanted())stopAudio();else{mediaPlaying=true;stopSynth();updateRingtoneButton();}});
+    for(const e of ['pause','waiting','error'])ringtone.addEventListener(e,()=>{mediaPlaying=false;if(wanted()){fallback();updateRingtoneButton();}});
     enableButton.onclick=enableSound;
     testButton.onclick=()=>{if(active?.state==='ringing'){enableSound();return;}if(testTimer){stopTest();return;}if(active)return;testTimer=setTimeout(stopTest,4800);testButton.textContent='Stop ringtone';enableSound();};
     // Use the real browser audio sink API; never imply a speaker switch succeeded if unavailable.
