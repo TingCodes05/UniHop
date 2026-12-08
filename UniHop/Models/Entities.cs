@@ -16,6 +16,7 @@ public class AppUser
     public int Points { get; set; }
     public DateTime JoinedAt { get; set; } = DateTime.UtcNow;
     public DateTime? LastActivityAt { get; set; }
+    public bool AcceptingRideRequests { get; set; } = true;
     public string EmergencyContactName { get; set; } = "";
     public string EmergencyContactPhone { get; set; } = "";
 }
@@ -255,6 +256,8 @@ public class PassengerRideRequest
     public decimal TotalFare { get; set; }
     // Server-quoted road distance, in metres (rounded by the quote to 10 m). Null for older requests.
     public int? DistanceMetres { get; set; }
+    // Route service estimate in seconds; null for historical requests.
+    public int? EstimatedDurationSeconds { get; set; }
     public string Status { get; set; } = "Open";
     public int? AcceptedDriverId { get; set; }
     public int? BookingId { get; set; }

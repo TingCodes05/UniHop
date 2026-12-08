@@ -23,6 +23,9 @@ namespace UniHop.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<bool>("AcceptingRideRequests")
+                        .HasColumnType("INTEGER");
+
                     b.Property<string>("Email")
                         .IsRequired()
                         .HasMaxLength(140)
@@ -496,6 +499,9 @@ namespace UniHop.Migrations
                         .HasColumnType("TEXT");
 
                     b.Property<int?>("DistanceMetres")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("EstimatedDurationSeconds")
                         .HasColumnType("INTEGER");
 
                     b.Property<string>("Origin")

@@ -3,9 +3,11 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UniHop.Data;
 using UniHop.Models;
+using UniHop.Services;
+using Microsoft.EntityFrameworkCore;
 
 namespace UniHop.Controllers;
-public class HomeController(UniHopDb db):Controller
+public class HomeController(UniHopDb db, WalletWithdrawalService withdrawals):Controller
 {
     [AllowAnonymous]
     public IActionResult Landing()
@@ -18,11 +20,13 @@ public class HomeController(UniHopDb db):Controller
         return View();
     }
     private int Id=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var x)?x:0;
-    [Authorize] public IActionResult Index()
+    [Authorize] public async Task<IActionResult> Index()
     {
         var role=User.FindFirstValue(ClaimTypes.Role)??"Passenger";
         var uid=Id;
         ViewBag.Role=role;
+        if(role is "Driver" or "Passenger")
+            return View("PhaseOne", await BuildDashboard(uid, role == "Driver"));
         var now = DateTime.Now;
         var scheduled = db.RideOffers.Where(ride => ride.Status == "Scheduled");
         var upcoming = scheduled.Where(ride => ride.Departure > now);
@@ -52,6 +56,79 @@ public class HomeController(UniHopDb db):Controller
         ViewBag.PendingDrivers=role=="Admin"?db.Users.Count(x=>x.Role=="Driver"&&x.Status=="Pending"):0;
         ViewBag.TotalPassengers=role=="Admin"?db.Users.Count(x=>x.Role=="Passenger"):0;
         return View(upcoming.OrderBy(ride => ride.Departure).ThenBy(ride => ride.Id).Take(5).ToList());
+    }
+    [Authorize(Roles="Driver")]
+    [HttpPost][ValidateAntiForgeryToken]
+    public async Task<IActionResult> Availability(bool online)
+    {
+        if(!ModelState.IsValid) return BadRequest();
+        var updated = await db.Users.Where(u=>u.Id==Id && u.Role=="Driver" && u.Status=="Active")
+            .ExecuteUpdateAsync(s=>s.SetProperty(u=>u.AcceptingRideRequests,online));
+        if(updated==0) TempData["Error"]="Only active drivers can change availability.";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private async Task<PhaseOneDashboardVm> BuildDashboard(int uid, bool driver)
+    {
+        var user = await db.Users.AsNoTracking().FirstAsync(u=>u.Id==uid);
+        // Departure times in the existing project are campus-local. Payment timestamps are UTC.
+        var now = DateTime.Now;
+        var localDay = DateTime.UtcNow.AddHours(8).Date;
+        var vm = new PhaseOneDashboardVm { Name=user.FullName, IsDriver=driver, Points=user.Points,
+            Online=driver && user.Status=="Active" && user.AcceptingRideRequests };
+        var trips = from b in db.Bookings.AsNoTracking()
+                    join r in db.RideOffers.AsNoTracking() on b.RideOfferId equals r.Id
+                    where driver ? r.DriverId==uid : b.PassengerId==uid
+                    select new { Booking=b, Ride=r };
+        var upcoming = trips.Where(x=>x.Booking.Status=="Boarded" ||
+            (x.Booking.Status=="Confirmed" && x.Ride.Departure>=now));
+        vm.UpcomingCount=await upcoming.CountAsync();
+        vm.CompletedCount=await trips.CountAsync(x=>x.Booking.Status=="Completed" && (!driver ||
+            (x.Ride.Departure>=localDay && x.Ride.Departure<localDay.AddDays(1))));
+        var next=await (from t in upcoming
+            join peer in db.Users.AsNoTracking() on (driver ? t.Booking.PassengerId : t.Ride.DriverId) equals peer.Id
+            join v in db.Vehicles.AsNoTracking() on t.Ride.VehicleId equals v.Id
+            orderby t.Booking.Status=="Boarded" descending, t.Ride.Departure, t.Booking.Id
+            select new PhaseOneTripVm { Booking=t.Booking, Ride=t.Ride, Peer=peer, Vehicle=v }).FirstOrDefaultAsync();
+        if(next!=null)
+            next.Request=await db.PassengerRideRequests.AsNoTracking().FirstOrDefaultAsync(q=>q.BookingId==next.Booking.Id && q.Status=="Accepted");
+        vm.Next=next;
+        if(!driver)
+        {
+            vm.OpenCount=await db.PassengerRideRequests.CountAsync(q=>q.PassengerId==uid && q.Status=="Open" && q.Departure>now);
+            // Only the current passenger's history; no other users' places are exposed.
+            var recent=await db.PassengerRideRequests.AsNoTracking().Where(q=>q.PassengerId==uid)
+                .OrderByDescending(q=>q.CreatedAt).ThenByDescending(q=>q.Id).Take(40).ToListAsync();
+            vm.Recent=recent.DistinctBy(q=>(q.Origin,q.Destination,q.OriginPin,q.DestinationPin)).Take(3).ToList();
+        }
+        else
+        {
+            vm.Vehicles=await db.Vehicles.AsNoTracking().Where(v=>v.OwnerId==uid && v.InsuranceExpiry.Date>=now.Date && v.RoadTaxExpiry.Date>=now.Date &&
+                db.DriverApplications.Any(a=>a.DriverId==uid && a.VehicleId==v.Id && a.LicenceExpiry.Date>=now.Date)).ToListAsync();
+            var threshold=now.Date.AddDays(30);
+            vm.Alerts=await db.Vehicles.CountAsync(v=>v.OwnerId==uid && (v.InsuranceExpiry<=threshold || v.RoadTaxExpiry<=threshold ||
+                db.DriverApplications.Any(a=>a.DriverId==uid && a.VehicleId==v.Id && a.LicenceExpiry<=threshold)));
+            if(vm.Online)
+            {
+                var open=db.PassengerRideRequests.AsNoTracking().Where(q=>q.Status=="Open" && q.Departure>now && q.PassengerId!=uid);
+                vm.OpenCount=await open.CountAsync();
+                vm.Requests=await (from q in open join u in db.Users.AsNoTracking() on q.PassengerId equals u.Id
+                    orderby q.Departure, q.Id select new PhaseOneRequestVm { Request=q, PassengerName=u.FullName }).Take(5).ToListAsync();
+            }
+            var paid=await withdrawals.PaidRowsAsync(uid);
+            vm.TodayEarnings=paid.Where(row=>row.RecordedAt.AddHours(8).Date==localDay).Sum(row=>row.DriverShare);
+            if(db.Database.IsSqlite() || db.Database.IsSqlServer())
+            {
+                try
+                {
+                    var cents=paid.Where(row=>row.Method=="UniHop QR").Sum(row=>(long)decimal.Round(row.DriverShare*100m,0,MidpointRounding.AwayFromZero));
+                    var reserved=withdrawals.GetRequests(uid).Where(w=>w.Status is "Pending" or "Approved" or "Transferred").Sum(w=>w.AmountCents);
+                    vm.WalletBalance=Math.Max(0m,(cents-reserved)/100m);
+                }
+                catch(System.Data.Common.DbException) { vm.WalletBalance=null; }
+            }
+        }
+        return vm;
     }
     [Authorize] public IActionResult Explore(string? origin,string? destination,DateTime? date)
     {

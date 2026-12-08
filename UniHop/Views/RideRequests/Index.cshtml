@@ -36,6 +36,7 @@
  </div>
  @if(TempData["Error"]!=null){<div class="alert error">@TempData["Error"]</div>}
  @if(TempData["Toast"]!=null){<div class="alert success">@TempData["Toast"]</div>}
+ @if(role=="Driver" && ViewBag.AcceptingRideRequests is false){<p class="alert">You are offline for new requests. <a href="/Home/Index">Go online on your dashboard</a>. Existing rides remain accessible.</p>}
  @if(Model.Count==0){<div class="ur-empty">@(role=="Driver"?"No passenger requests are available right now.":"No ride requests yet.")</div>}
  else{<div class="ur-grid">
  @foreach(var r in Model){
@@ -45,6 +46,7 @@
  <div class="ur-route"><div><span class="ur-route-label">Pickup</span>@if(role=="Admin"){<text>@r.Origin</text>}else{<partial name="_RidePlace" model="r.Origin" />}</div><div><span class="ur-route-label">Destination</span>@if(role=="Admin"){<text>@r.Destination</text>}else{<partial name="_RidePlace" model="r.Destination" />}</div></div>
  <div class="ur-detail"><span>Departure: @r.Departure.ToString("dd MMM yyyy · h:mm tt")</span><span>@r.Seats seat(s)</span></div>
  <div class="ur-detail"><strong>Distance: @if(r.DistanceMetres.HasValue){<text>@((r.DistanceMetres.Value / 1000m).ToString("0.00")) km</text>}else if(r.TotalFare>0){<text>~@((r.TotalFare / 1.50m).ToString("0.00")) km</text>}else{<text>Unavailable</text>}</strong>@if(!r.DistanceMetres.HasValue && r.TotalFare>0){<small title="Estimated from the saved fare at RM 1.50 per km; older records have no saved route distance.">Estimated from fare</small>}</div>
+ <div class="ur-detail"><partial name="_EstimatedTripTime" model="r" /></div>
  <div class="ur-fare">RM @r.TotalFare.ToString("0.00")</div>
  @if(r.BookingId.HasValue && (role=="Passenger" || role=="Driver")){<div class="smart-trip" data-smart-booking="@r.BookingId.Value"></div>}
  <div class="ur-actions">

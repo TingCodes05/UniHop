@@ -21,10 +21,11 @@ public sealed class RideAlertsController(UniHopDb db, RideAlertDelivery delivery
         var id = Uid;
         var driver = User.IsInRole("Driver");
         var now = DateTime.Now;
+        var accepting = driver && await db.Users.AnyAsync(u=>u.Id==id && u.Status=="Active" && u.AcceptingRideRequests);
         SmartRideAlerts.Touch(id);
         var own=db.RideAlerts.AsNoTracking().Where(a=>a.RecipientId==id);
         var unread=own.Where(a=>a.ReadUtc==null && (a.RideRequestId<=0 || db.PassengerRideRequests.Any(r=>r.Id==a.RideRequestId &&
-             (a.Kind=="Request" ? driver && r.Status=="Open" && r.Departure>now : r.Status=="Accepted" && (driver?r.AcceptedDriverId==id:r.PassengerId==id)))));
+             (a.Kind=="Request" ? accepting && r.Status=="Open" && r.Departure>now : r.Status=="Accepted" && (driver?r.AcceptedDriverId==id:r.PassengerId==id)))));
         var count=await unread.CountAsync();
         var messageCount=await unread.CountAsync(a=>(a.Kind=="Message" || a.Kind=="LostFoundMessage"));
         var items=await unread.OrderByDescending(a=>a.Id).Take(40).Select(a=>new {a.Id,a.RideRequestId,a.Kind,a.SenderName,a.Detail,a.CreatedUtc,a.ReadUtc}).ToListAsync();

@@ -1,0 +1,10 @@
+@model UniHop.Models.PassengerRideRequest
+@if(Model.EstimatedDurationSeconds is int seconds && seconds >= 0)
+{
+    <span>Estimated travel: <strong>@((int)Math.Ceiling(seconds / 60d)) min</strong></span>
+    <span>Estimated arrival: <strong>@Model.Departure.AddSeconds(seconds).ToString("dd MMM · h:mm tt")</strong></span>
+}
+else
+{
+    <span>Estimated travel / arrival: unavailable (older request)</span>
+}

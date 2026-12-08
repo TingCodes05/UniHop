@@ -28,8 +28,9 @@
     <link rel="stylesheet" href="~/css/unihop-dark-contrast-fix.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/unihop-auth-dark-fix.css" asp-append-version="true" />
 
+  <link rel="stylesheet" href="~/css/unihop-phase-one.css" asp-append-version="true" />
 </head>
-<body class="@(renderAppLayout ? "app-layout" : "guest-layout")">
+<body class="@(renderAppLayout ? "app-layout" : "guest-layout") @(renderAppLayout && (role is "Driver" or "Passenger") ? "phase-mobile-app" : "")">
 @if(renderAppLayout)
 {
   <div class="unihop-horizontal-app">
@@ -38,7 +39,7 @@
         <a class="unihop-top-brand" href="/" aria-label="UniHop dashboard"><img src="~/images/unihop-logo.jpg" alt="UniHop" /></a>
         <span class="unihop-brand-tag">Carpool · Share · Save</span>
       </div>
-      <nav class="unihop-primary-nav" aria-label="Workspace navigation">
+      <nav id="phaseWorkspaceNav" class="unihop-primary-nav" aria-label="Workspace navigation">
         @if(role=="Passenger")
         {
           <a class="@(path=="/"||path.Equals("/Home/Index", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/">Overview</a>
@@ -109,6 +110,7 @@
         }
       </nav>
       <div class="unihop-header-actions">
+        @if(role is "Passenger" or "Driver") { <button class="phase-menu-toggle" type="button" aria-expanded="false" aria-controls="phaseWorkspaceNav" aria-label="All menu items">☰ Menu</button> }
         @if (role == "Driver" || role == "Passenger")
         {
           <partial name="_RideAlertToggle" />
@@ -126,6 +128,18 @@
       @RenderBody()
     </main>
     <footer class="site-footer">UniHop Campus Carpooling</footer>
+    @if(role is "Driver" or "Passenger"){
+      var homeActive=path=="/"||path.Equals("/Home/Index",StringComparison.OrdinalIgnoreCase);
+      var tripActive=path.StartsWith("/ride-requests",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/m/bookings",StringComparison.OrdinalIgnoreCase);
+      var financeActive=path.StartsWith("/m/payments",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/TripPayment",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/DriverPayout",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/DriverEarnings",StringComparison.OrdinalIgnoreCase);
+      var profileActive=path.StartsWith("/Account/Profile",StringComparison.OrdinalIgnoreCase);
+      <nav class="phase-bottom-nav" aria-label="Mobile navigation">
+        <a href="/Home/Index" class="@(homeActive?"active":"")"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></svg>Home</a>
+        <a href="@(role=="Driver"?"/ride-requests":"/m/bookings")" class="@(tripActive?"active":"")"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 17h14l1-5-3-5H7l-3 5zM5 17v3m14-3v3M6 13h12"/></svg>@(role=="Driver"?"Requests":"Trips")</a>
+        <a href="@(role=="Driver"?"/DriverPayout":"/m/payments")" class="@(financeActive?"active":"")"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18m-5 5h2"/></svg>@(role=="Driver"?"Wallet":"Payments")</a>
+        <a href="/Account/Profile" class="@(profileActive?"active":"")"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2z"/></svg>Profile</a>
+      </nav>
+    }
     </div>
   </div>
 }
@@ -138,6 +152,7 @@ else
 <script src="~/js/unihop-theme.js" asp-append-version="true"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
     <script src="~/js/unihop-maps.js" asp-append-version="true"></script>
+<script src="~/js/unihop-phase-one.js" asp-append-version="true" defer></script>
 @await RenderSectionAsync("Scripts",required:false)
 </body>
 </html>

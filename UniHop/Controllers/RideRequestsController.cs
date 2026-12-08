@@ -20,7 +20,12 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         if(Role is not ("Passenger" or "Driver" or "Admin"))return Denied();
         var requests=db.PassengerRideRequests.AsNoTracking().AsQueryable();
         if(Role=="Passenger")requests=requests.Where(x=>x.PassengerId==Uid);
-        else if(Role=="Driver")requests=requests.Where(x=>x.Status=="Open" || x.AcceptedDriverId==Uid);
+        else if(Role=="Driver")
+        {
+            var available = await db.Users.AnyAsync(u=>u.Id==Uid && u.Status=="Active" && u.AcceptingRideRequests);
+            ViewBag.AcceptingRideRequests = available;
+            requests=requests.Where(x=>(available && x.Status=="Open") || x.AcceptedDriverId==Uid);
+        }
         ViewBag.Role=Role;
         ViewBag.Vehicles=Role=="Driver"?await db.Vehicles.Where(v=>v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today).ToListAsync():new List<Vehicle>();
         ViewBag.Passengers=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.FullName);
@@ -153,11 +158,11 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             var quote=await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
             var request = new PassengerRideRequest { PassengerId=Uid, Origin=origin, Destination=destination,
                 OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, Departure=departure, Seats=seats,
-                TotalFare=quote.TotalFare, DistanceMetres=(int)(quote.Kilometres*1000m), Status="Open" };
+                TotalFare=quote.TotalFare, DistanceMetres=(int)(quote.Kilometres*1000m), EstimatedDurationSeconds=((int)decimal.Ceiling(quote.Minutes)*60), Status="Open" };
             await using var tx = await db.Database.BeginTransactionAsync();
             db.PassengerRideRequests.Add(request);
             await db.SaveChangesAsync();
-            var drivers = await db.Users.Where(u => u.Role == "Driver" && u.Status == "Active" && u.Id != Uid)
+            var drivers = await db.Users.Where(u => u.Role == "Driver" && u.Status == "Active" && u.AcceptingRideRequests && u.Id != Uid)
                 .Select(u => u.Id).ToListAsync();
             db.RideAlerts.AddRange(drivers.Select(d => RideAlertDelivery.New(d, request.Id, "Request",
                 User.Identity?.Name ?? "Passenger", origin + " → " + destination)));
@@ -237,7 +242,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                     .SetProperty(r => r.OriginPin, quote.OriginPin).SetProperty(r => r.DestinationPin, quote.DestinationPin)
                     .SetProperty(r => r.Departure, departure).SetProperty(r => r.Seats, seats)
                     .SetProperty(r => r.TotalFare, quote.TotalFare)
-                    .SetProperty(r => r.DistanceMetres, (int?)(int)(quote.Kilometres*1000m)));
+                    .SetProperty(r => r.DistanceMetres, (int?)(int)(quote.Kilometres*1000m))
+                    .SetProperty(r => r.EstimatedDurationSeconds, (int?)((int)decimal.Ceiling(quote.Minutes)*60)));
             if (updated == 0)
             {
                 TempData["Error"] = "This request was accepted or closed before the changes could be saved.";
@@ -267,13 +273,15 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     public async Task<IActionResult> Accept(int id,int vehicleId)
     {
         if(Role!="Driver")return Denied();
-        var user=await db.Users.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==Uid && x.Status=="Active" && x.Role=="Driver");
+        var user=await db.Users.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==Uid && x.Status=="Active" && x.Role=="Driver" && x.AcceptingRideRequests);
         var vehicle=await db.Vehicles.AsNoTracking().FirstOrDefaultAsync(v=>v.Id==vehicleId && v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today);
-        if(user==null||vehicle==null){TempData["Error"]="An active driver with valid vehicle documents is required.";return RedirectToAction(nameof(Index));}
+        if(user==null||vehicle==null){TempData["Error"]="Switch Online on your dashboard and select a vehicle with valid documents.";return RedirectToAction(nameof(Index));}
         if(!await db.DriverApplications.AnyAsync(a=>a.DriverId==Uid && a.VehicleId==vehicleId && a.LicenceExpiry.Date>=DateTime.Today)) {TempData["Error"]="Driver application approval is required.";return RedirectToAction(nameof(Index));}
         await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         try
         {
+            if (!await db.Users.AnyAsync(u=>u.Id==Uid && u.Status=="Active" && u.AcceptingRideRequests))
+            { TempData["Error"]="You are offline for new requests."; return RedirectToAction(nameof(Index)); }
             var request=await db.PassengerRideRequests.FirstOrDefaultAsync(x=>x.Id==id && x.Status=="Open");
             if (request == null)
             {
