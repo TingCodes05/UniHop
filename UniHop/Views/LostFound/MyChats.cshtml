@@ -1,0 +1,186 @@
+@model List<UniHop.Models.LostFoundChatItemVm>
+
+@{
+    ViewData["Title"] = "My Chats";
+}
+
+<style>
+    .lf-chats-page {
+        max-width: 1100px;
+        margin: 0 auto;
+        padding: 30px 20px 50px;
+        color: #55364a;
+    }
+
+    .lf-chats-breadcrumb {
+        color: #98758a;
+        font-size: 13px;
+        margin-bottom: 12px;
+    }
+
+    .lf-chats-breadcrumb a {
+        color: #b75b82;
+        text-decoration: none;
+        font-weight: 600;
+    }
+
+    .lf-chats-heading {
+        margin-bottom: 25px;
+    }
+
+    .lf-chats-heading h1 {
+        margin: 0 0 8px;
+        font-size: 30px;
+        color: #55364a;
+    }
+
+    .lf-chats-heading p {
+        margin: 0;
+        color: #98758a;
+    }
+
+    .lf-chat-card {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 20px;
+        padding: 20px;
+        margin-bottom: 14px;
+        background: white;
+        border: 1px solid #efd9e3;
+        border-radius: 15px;
+        box-shadow: 0 4px 14px rgba(120, 65, 91, .05);
+    }
+
+    .lf-chat-info {
+        min-width: 0;
+    }
+
+    .lf-chat-info h3 {
+        margin: 0 0 8px;
+        color: #754657;
+        font-size: 18px;
+    }
+
+    .lf-chat-info p {
+        margin: 5px 0;
+        color: #856b7b;
+        font-size: 13px;
+    }
+
+    .lf-chat-role {
+        display: inline-block;
+        padding: 5px 10px;
+        margin-bottom: 8px;
+        background: #f8e5ed;
+        color: #a34e75;
+        border-radius: 20px;
+        font-size: 11px;
+        font-weight: 700;
+    }
+
+    .lf-open-chat {
+        display: inline-block;
+        flex-shrink: 0;
+        padding: 11px 18px;
+        background: #b75b82;
+        color: white;
+        text-decoration: none;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 700;
+    }
+
+    .lf-open-chat:hover {
+        background: #984767;
+        color: white;
+    }
+
+    .lf-chat-empty {
+        padding: 45px 20px;
+        text-align: center;
+        background: white;
+        border: 1px dashed #dfbfd0;
+        border-radius: 15px;
+        color: #98758a;
+    }
+
+    .lf-chat-back {
+        display: inline-block;
+        margin-top: 20px;
+        color: #b75b82;
+        text-decoration: none;
+        font-weight: 600;
+        font-size: 14px;
+    }
+
+    @@media (max-width: 600px) {
+        .lf-chat-card {
+            align-items: flex-start;
+            flex-direction: column;
+        }
+
+        .lf-open-chat {
+            width: 100%;
+            text-align: center;
+        }
+
+        .lf-chats-heading h1 {
+            font-size: 25px;
+        }
+    }
+</style>
+
+<div class="lf-chats-page">
+
+    <div class="lf-chats-breadcrumb">
+        <a asp-controller="LostFound" asp-action="Index">Lost & Found</a>
+        / My Chats
+    </div>
+
+    <div class="lf-chats-heading">
+        <h1>My Chats</h1>
+        <p>View and continue your existing Lost & Found conversations.</p>
+    </div>
+
+    @if (Model.Count == 0)
+    {
+        <div class="lf-chat-empty">
+            <h3>No conversations yet</h3>
+            <p>Your existing Lost & Found chats will appear here.</p>
+        </div>
+    }
+    else
+    {
+        foreach (var chat in Model)
+        {
+            <div class="lf-chat-card">
+                <div class="lf-chat-info">
+                    <span class="lf-chat-role">
+                        You are the @chat.CurrentUserRole
+                    </span>
+
+                    <h3>@chat.ItemName</h3>
+
+                    <p>Category: @chat.Category</p>
+                    <p>Location: @chat.Location</p>
+                    <p>Conversation with: @chat.OtherPartyName</p>
+                    <p>Recovery status: @chat.RecoveryStatus</p>
+                    <p>Created: @chat.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</p>
+                </div>
+
+                <a href="/lost-found-chat/@chat.RecoveryId"
+                   class="lf-open-chat">
+                    Open Chat
+                </a>
+            </div>
+        }
+    }
+
+    <a asp-controller="LostFound"
+       asp-action="Index"
+       class="lf-chat-back">
+        Back to Lost & Found
+    </a>
+
+</div>

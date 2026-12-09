@@ -307,3 +307,29 @@ public class LostFoundRecoveryVm
     [Required(ErrorMessage = "Please upload a photo.")]
     public IFormFile? ProofImage { get; set; }
 }
+
+// =====================================================
+// MY CHATS
+// Displays existing Lost & Found recovery conversations.
+// =====================================================
+
+public class LostFoundChatItemVm
+{
+    public int RecoveryId { get; set; }
+
+    public int ReportId { get; set; }
+
+    public string ItemName { get; set; } = "";
+
+    public string Category { get; set; } = "";
+
+    public string Location { get; set; } = "";
+
+    public string RecoveryStatus { get; set; } = "";
+
+    public DateTime CreatedAt { get; set; }
+
+    public string OtherPartyName { get; set; } = "";
+
+    public string CurrentUserRole { get; set; } = "";
+}

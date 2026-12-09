@@ -777,6 +777,13 @@
             My Claims
         </a>
 
+        @if (User.IsInRole("Passenger") || User.IsInRole("Driver"))
+    {
+        <a asp-action="MyChats" class="lf-tab">
+        My Chats
+        </a>
+    }
+
         @if (isAdmin)
         {
             <a asp-action="AdminClaims" class="lf-tab">

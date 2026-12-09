@@ -139,6 +139,24 @@
             color: #b42350;
             padding: 5px 15px;
         }
+
+        .back-to-lostfound {
+            display: inline-block;
+            margin-bottom: 12px;
+            padding: 8px 13px;
+            background: white;
+            color: #b75b82;
+            border: 1px solid #f0d4e1;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 13px;
+            font-weight: 600;
+        }
+
+        .back-to-lostfound:hover {
+            background: #fff0f6;
+            color: #984767;
+        }
     </style>
 </head>
 
@@ -146,6 +164,10 @@
 
 <header>
     @if (hasRideAlerts) { <div style="float:right"><partial name="_RideAlertToggle" /></div> }
+    <a href="/LostFound" class="back-to-lostfound">
+    ← Back to Lost & Found
+    </a>
+
     <h2>Lost & Found Chat</h2>
     <p>@item · Conversation with @other</p>
 </header>

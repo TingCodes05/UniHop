@@ -529,6 +529,64 @@ public class LostFoundController(
     }
 
     // =========================================================
+// MY CHATS
+// Displays existing recovery conversations for the user.
+// =========================================================
+
+[HttpGet]
+public async Task<IActionResult> MyChats()
+{
+    if (!IsPassengerOrDriver)
+    {
+        return Forbid();
+    }
+
+    if (CurrentUserId is not int userId)
+    {
+        return Challenge();
+    }
+
+    var chats = await (
+        from recovery in db.LostFoundRecoveries.AsNoTracking()
+
+        join report in db.LostFound.AsNoTracking()
+            on recovery.ReportId equals report.Id
+
+        join finder in db.Users.AsNoTracking()
+            on recovery.FinderId equals finder.Id
+
+        join owner in db.Users.AsNoTracking()
+            on recovery.OwnerId equals owner.Id
+
+        where recovery.FinderId == userId
+           || recovery.OwnerId == userId
+
+        orderby recovery.CreatedAt descending
+
+        select new LostFoundChatItemVm
+        {
+            RecoveryId = recovery.Id,
+            ReportId = report.Id,
+            ItemName = report.ItemName,
+            Category = report.Category,
+            Location = report.Location,
+            RecoveryStatus = recovery.Status,
+            CreatedAt = recovery.CreatedAt,
+
+            OtherPartyName = recovery.FinderId == userId
+                ? owner.FullName
+                : finder.FullName,
+
+            CurrentUserRole = recovery.FinderId == userId
+                ? "Finder"
+                : "Owner"
+        }
+    ).ToListAsync();
+
+    return View(chats);
+}
+
+    // =========================================================
     // ADMIN: ALL CLAIMS
     // =========================================================
 
