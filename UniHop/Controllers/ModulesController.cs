@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using UniHop.Services;
 using UniHop.Data;
+using UniHop.Models;
 using Microsoft.EntityFrameworkCore;
 
 namespace UniHop.Controllers;
@@ -15,14 +16,59 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public IActionResult Index(string module, bool upcoming = false, bool legacy = false)
+    public async Task<IActionResult> Index(string module, bool upcoming = false, bool legacy = false, string? tab = null, string? q = null, string? method = null, int page = 1)
     {
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase) && (!legacy || Role!="Driver"))return Redirect("/ride-ratings");
         // Older driver dashboards and bookmarks pointed at the management list.
         if (Role == "Driver" && string.Equals(module, "rides", StringComparison.OrdinalIgnoreCase))
             return RedirectToAction(nameof(Index), new { module = "bookings", upcoming = true });
         if (!ModuleService.CanSee(module, Role)) return Denied();
+        if (Role == "Driver" && module.Equals("payments", StringComparison.OrdinalIgnoreCase))
+            return await DriverPayments(tab, q, method, page);
         return View("~/Views/Modules/Index.cshtml", service.List(module, Uid, Role, upcoming));
+    }
+    private async Task<IActionResult> DriverPayments(string? tab, string? q, string? method, int page)
+    {
+        if (Uid <= 0) return Forbid();
+        Response.Headers["Cache-Control"] = "private, no-store";
+        var uid = Uid;
+        // Scope at the database before exposing passenger or financial information.
+        var records = await (from p in db.Payments.AsNoTracking()
+                             join b in db.Bookings.AsNoTracking() on p.BookingId equals b.Id
+                             join r in db.RideOffers.AsNoTracking() on b.RideOfferId equals r.Id
+                             join u in db.Users.AsNoTracking() on b.PassengerId equals u.Id
+                             where r.DriverId == uid
+                             select new DriverPaymentConfirmationRow
+                             {
+                                 Id = p.Id, BookingId = b.Id, PassengerId = u.Id, Passenger = u.FullName,
+                                 Pickup = b.PickupPoint == "" ? r.Origin : b.PickupPoint, Destination = r.Destination,
+                                 BookingStatus = b.Status, Fare = b.TotalFare, Amount = p.Amount,
+                                 Method = p.Method, Status = p.Status, RecordedAt = p.RecordedAt,
+                                 HasReference = p.Reference != null && p.Reference.Trim() != "",
+                                 OtherPaid = db.Payments.Any(other => other.BookingId == b.Id && other.Id != p.Id && other.Status == "Paid")
+                             }).ToListAsync();
+        var pending = records.Where(x => x.Status == "Pending").ToList();
+        var paid = records.Where(x => x.Status == "Paid").ToList();
+        var history = records.Where(x => x.Status != "Pending").ToList();
+        tab = tab == "history" ? "history" : "pending";
+        method = method is "Cash" or "UniHop QR" or "Other" ? method : "All";
+        q = (q ?? "").Trim();
+        if (q.Length > 150) q = q[..150];
+        var filtered = (tab == "history" ? history : pending)
+            .Where(x => (method == "All" || (method == "Other" ? x.Method is not ("Cash" or "UniHop QR") : x.Method == method)) &&
+                (q.Length == 0 || $"P-{x.Id} B-{x.BookingId} {x.Passenger} {x.Pickup} {x.Destination} {x.Method} {x.Status}".Contains(q, StringComparison.OrdinalIgnoreCase)))
+            .OrderByDescending(x => x.RecordedAt).ThenByDescending(x => x.Id).ToList();
+        const int pageSize = 8;
+        var pageCount = Math.Max(1, (int)Math.Ceiling(filtered.Count / (double)pageSize));
+        page = Math.Clamp(page, 1, pageCount);
+        return View("~/Views/Modules/DriverPayments.cshtml", new DriverPaymentConfirmationVm
+        {
+            Rows = filtered.Skip((page - 1) * pageSize).Take(pageSize).ToList(), Tab = tab, Search = q, Method = method,
+            Page = page, PageCount = pageCount, MatchingCount = filtered.Count,
+            PendingCount = pending.Count, ReadyCount = pending.Count(x => x.CanConfirm), HistoryCount = history.Count,
+            PendingAmount = pending.Sum(x => x.Amount), PaidCash = paid.Where(x => x.Method == "Cash").Sum(x => x.Amount),
+            PaidQrShare = paid.Where(x => x.Method == "UniHop QR").Sum(x => CommissionCalculator.DriverShare(x.Amount))
+        });
     }
     [HttpGet("export")]
     public IActionResult Export(string module, bool upcoming = false)

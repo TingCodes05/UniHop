@@ -1,0 +1,88 @@
+@model DriverPaymentConfirmationVm
+@using UniHop.Services
+@{
+    ViewData["Title"] = "Payment Confirmations";
+    string Money(decimal amount) => "RM " + amount.ToString("N2", System.Globalization.CultureInfo.InvariantCulture);
+    string PageUrl(string tab, int page = 1) => "/m/payments?tab=" + tab + "&page=" + page + "&method=" + System.Uri.EscapeDataString(Model.Method) + "&q=" + System.Uri.EscapeDataString(Model.Search);
+}
+<link rel="stylesheet" href="~/css/unihop-phase-nine-payments.css" asp-append-version="true" />
+<div class="p9-payments" id="p9-payments">
+    <header class="p9-heading">
+        <div><span class="p9-eyebrow">UNIHOP / FINANCE</span><h1>Payment Confirmations</h1><p>Review passenger payments and keep your earnings up to date.</p></div>
+        <div class="p9-actions"><a class="btn subtle" href="/m/payments/export">Export CSV</a><a class="btn primary" href="/DriverPayout">Driver Wallet &rarr;</a></div>
+    </header>
+    <section class="p9-metrics" aria-label="All-time payment overview">
+        <div class="p9-card p9-metric"><span class="p9-icon" aria-hidden="true">&#9201;</span><small>Pending confirmations</small><strong>@Model.PendingCount</strong><p>@Model.ReadyCount ready to confirm</p></div>
+        <div class="p9-card p9-metric"><span class="p9-icon" aria-hidden="true">RM</span><small>Pending payment amount</small><strong>@Money(Model.PendingAmount)</strong><p>Not yet confirmed</p></div>
+        <div class="p9-card p9-metric"><span class="p9-icon" aria-hidden="true">&#10003;</span><small>Cash received</small><strong>@Money(Model.PaidCash)</strong><p>All-time confirmed cash, gross</p></div>
+        <div class="p9-card p9-metric"><span class="p9-icon" aria-hidden="true">QR</span><small>QR wallet credits</small><strong>@Money(Model.PaidQrShare)</strong><p>All-time credits, not current balance</p></div>
+    </section>
+    <section class="p9-card p9-workspace">
+        <div class="p9-heading"><div><h2>Manage payments</h2><p>Only payments for your assigned rides are shown.</p></div><a class="p9-link" href="@PageUrl(Model.Tab, Model.Page)">Refresh &orarr;</a></div>
+        <nav class="p9-tabs" aria-label="Payment views">
+            <a class="@(Model.Tab == "pending" ? "active" : "")" aria-current="@(Model.Tab == "pending" ? "page" : null)" href="/m/payments?tab=pending">Pending confirmations <span>@Model.PendingCount</span></a>
+            <a class="@(Model.Tab == "history" ? "active" : "")" aria-current="@(Model.Tab == "history" ? "page" : null)" href="/m/payments?tab=history">Payment history <span>@Model.HistoryCount</span></a>
+        </nav>
+        <form class="p9-filters" method="get" action="/m/payments">
+            <input type="hidden" name="tab" value="@Model.Tab" />
+            <label>Search records<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Passenger, booking or location" /></label>
+            <label>Payment method<select name="method">@foreach(var choice in new[]{"All", "Cash", "UniHop QR", "Other"}){<option value="@choice" selected="@(Model.Method == choice)">@choice</option>}</select></label>
+            <button class="btn primary" type="submit">Filter</button><a class="btn subtle" href="/m/payments?tab=@Model.Tab">Clear</a>
+        </form>
+        @if(Model.Rows.Count == 0)
+        {
+            <div class="p9-empty"><span class="p9-icon" aria-hidden="true">&#10003;</span><h3>@(Model.MatchingCount == 0 && Model.Tab == "pending" && Model.PendingCount == 0 ? "You're all caught up" : "No matching payments")</h3><p>@(Model.Tab == "pending" ? "New passenger payment requests will appear here." : "Confirmed and other closed payment records will appear here.")</p></div>
+        }
+        else
+        {
+            <div class="p9-records">
+            @foreach(var r in Model.Rows)
+            {
+                var qr = r.Method == "UniHop QR";
+                var cash = r.Method == "Cash";
+                var paid = r.Status == "Paid";
+                var message = cash ? "Confirm only after personally receiving the full cash amount." : qr ? "Review the receipt and confirm the correct booking and full amount. This records payment inside UniHop; bank settlement is not verified." : "Check your actual bank account for the full amount. A screenshot alone is not proof of receipt.";
+                <article class="p9-record">
+                    <div class="p9-record-head">
+                        <img class="p9-avatar" src="/SmartRide/Photo/@r.PassengerId" alt="" loading="lazy" />
+                        <div class="p9-person"><strong>@r.Passenger</strong><small>Booking B-@r.BookingId &middot; Payment P-@r.Id</small><small>Recorded @FinancePeriod.Local(r.RecordedAt).ToString("dd MMM yyyy, hh:mm tt") (MYT)</small></div>
+                        <span class="p9-status @(paid ? "paid" : r.Status == "Pending" ? "pending" : "closed")">@r.Status</span>
+                    </div>
+                    <div class="p9-route"><div><span aria-hidden="true">&#9673;</span><div><small>Pickup</small><strong>@r.Pickup</strong></div></div><div><span aria-hidden="true">&#9679;</span><div><small>Destination</small><strong>@r.Destination</strong></div></div></div>
+                    <div class="p9-payment-detail"><div><small>Payment method</small><strong>@r.Method</strong></div><div><small>Passenger fare</small><strong>@Money(r.Amount)</strong></div></div>
+                    @if(r.Status == "Pending" || paid)
+                    {
+                        <div class="p9-breakdown">
+                            <div><small>Platform commission (@CommissionCalculator.CommissionPercent%)</small><strong>@Money(CommissionCalculator.Commission(r.Amount))</strong></div>
+                            <div><small>@(qr && paid ? "Recorded QR wallet credit" : "Driver share after commission")</small><strong class="p9-accent">@Money(CommissionCalculator.DriverShare(r.Amount))</strong></div>
+                            <p>@(cash ? "Cash is received directly by you; it does not credit the withdrawable QR wallet." : qr ? "QR credits are recorded in the internal wallet after confirmation. Bank settlement is not connected." : "Direct transfer records do not credit the platform QR wallet.")</p>
+                        </div>
+                    }
+                    @if(r.IsTransfer && r.HasReference)
+                    {
+                        <details class="p9-proof"><summary>View payment receipt</summary><img src="/TripPayment/Proof/@r.Id" alt="Uploaded payment receipt for payment P-@r.Id" loading="lazy" data-p9-proof /><p class="p9-proof-error" hidden>Receipt preview unavailable. Open the original receipt or check with the passenger before confirming.</p><a class="p9-link" href="/TripPayment/Proof/@r.Id" target="_blank" rel="noopener">Open full-size receipt &nearr;</a></details>
+                    }
+                    <div class="p9-actions p9-record-actions">
+                        <a class="btn subtle" href="/PaymentCenter/Receipt/@r.Id">View details</a>
+                        @if(paid){<a class="btn subtle" href="/PaymentCenter/Download/@r.Id">Download receipt</a>}
+                        @if(r.CanConfirm)
+                        {
+                            <form method="post" action="/m/payments/@(cash ? "confirmcash" : "confirmtransfer")/@r.Id" class="p9-confirm-form" data-message="@message" data-amount="@Money(r.Amount)" data-method="@r.Method" data-booking="B-@r.BookingId" onsubmit="return this.dataset.enhanced === 'true' || confirm(this.dataset.message);">
+                                @Html.AntiForgeryToken()
+                                <button class="btn primary" type="submit">@(cash ? "Confirm cash received" : qr ? "Confirm QR payment" : "Confirm funds received")</button>
+                            </form>
+                        }
+                    </div>
+                    @if(r.Status == "Pending" && !r.CanConfirm){<p class="p9-hold"><strong>Cannot confirm yet:</strong> @r.HoldReason</p>}
+                </article>
+            }
+            </div>
+        }
+        <div class="p9-pagination"><small>@Model.MatchingCount matching record(s) &middot; Page @Model.Page of @Model.PageCount</small><div class="p9-actions">@if(Model.Page > 1){<a class="btn subtle" href="@PageUrl(Model.Tab, Model.Page-1)">Previous</a>}@if(Model.Page < Model.PageCount){<a class="btn subtle" href="@PageUrl(Model.Tab, Model.Page+1)">Next</a>}</div></div>
+    </section>
+    <aside class="p9-card p9-notice"><div><h3>Payment information</h3><p>Confirm only the correct booking and full fare. UniHop does not connect to a real banking gateway. QR wallet credits are internal records, not bank settlement.</p></div><a class="p9-link" href="/PaymentCenter">Full payment center &rarr;</a></aside>
+    <dialog id="p9-confirm" class="p9-dialog" aria-labelledby="p9-confirm-title">
+        <div class="p9-dialog-content"><span class="p9-icon" aria-hidden="true">&#10003;</span><h2 id="p9-confirm-title">Confirm payment?</h2><p id="p9-confirm-summary"></p><strong id="p9-confirm-amount" class="p9-dialog-amount"></strong><p id="p9-confirm-message"></p><label class="p9-check"><input type="checkbox" id="p9-verified" /> I have verified this payment.</label><div class="p9-actions"><button type="button" class="btn subtle" id="p9-cancel">Cancel</button><button type="button" class="btn primary" id="p9-submit" disabled>Confirm payment</button></div></div>
+    </dialog>
+</div>
+<script src="~/js/unihop-phase-nine-payments.js" asp-append-version="true" defer></script>
