@@ -30,6 +30,8 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
             Response.Headers["Cache-Control"]="private, no-store";
             return View("~/Views/RideRequests/PassengerCentre.cshtml", await PassengerRideCentre.Load(db,Uid,true,tab,q,type,sort,from,to,page));
         }
+        if (Role == "Passenger" && module.Equals("payments", StringComparison.OrdinalIgnoreCase))
+            return RedirectToAction("Index", "PassengerPayments", new { q, method, status = tab, from, to, page });
         if (Role == "Driver" && module.Equals("payments", StringComparison.OrdinalIgnoreCase))
             return await DriverPayments(tab, q, method, page);
         return View("~/Views/Modules/Index.cshtml", service.List(module, Uid, Role, upcoming));
@@ -80,6 +82,8 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("export")]
     public IActionResult Export(string module, bool upcoming = false)
     {
+        if (Role == "Passenger" && module.Equals("payments", StringComparison.OrdinalIgnoreCase))
+            return RedirectToAction("Export", "PassengerPayments");
         // Export the same role-scoped rows visible in the module list.
         // Reviews remain an administrator-only export to protect private feedback.
         if ((module.Equals("reviews", StringComparison.OrdinalIgnoreCase) && Role != "Admin")
@@ -181,6 +185,8 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     public IActionResult Details(string module,int id)
     {
         if(module=="vehicles")return Redirect($"/vehicle-centre/details/{id}");
+        if(Role=="Passenger" && module.Equals("payments",StringComparison.OrdinalIgnoreCase))
+            return RedirectToAction("Details", "PassengerPayments", new { id });
         if(!service.CanAccess(module,id,Uid,Role))return Denied();
         return View("~/Views/Modules/Form.cshtml",service.Form(module,id,Uid,Role,true));
     }

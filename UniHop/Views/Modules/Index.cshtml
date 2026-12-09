@@ -173,7 +173,7 @@
  @if(!Model.Rows.Any()){<div class="empty-state">@if (Model.UpcomingOnly) { <span>No upcoming rides. <a class="text-link" asp-controller="RideRequests" asp-action="Index">View passenger requests</a> to find your next trip.</span> } else if(Model.Slug=="bookings"&&role=="Passenger"){<span>You have no accepted trips yet. <a class="text-link" href="/ride-requests/new">Request a Ride</a> to get started.</span>}else{<span>No records yet. @(Model.CanCreate?"Create the first record to get started.":"Check again later.")</span>}</div>}
  <div id="filterEmpty" class="empty-state" hidden>No matching records. Try another search or clear the filters.</div>
  </div>
-@if(Model.Slug=="payments"){<div class="demo-note"><b>Payment status</b> · Cash and UniHop QR are confirmed by the assigned driver. Confirmed UniHop QR payments automatically update the internal wallet after the 10% commission.</div>}
+@if(Model.Slug=="payments"){<div class="demo-note"><b>Payment status</b> · Cash and UniHop QR are confirmed by the assigned driver. @if(role!="Passenger"){<text> Confirmed UniHop QR payments automatically update the internal wallet after the 10% commission.</text>}</div>}
 @if(Model.Slug=="rewards" && role=="Passenger")
 {
  <section class="panel padded-table" style="margin-top:24px">

@@ -1,0 +1,46 @@
+@model PassengerPaymentHistoryVm
+@using UniHop.Services
+@using System.Globalization
+@{
+    ViewData["Title"]="My Payment History";
+    string Money(decimal n)=>"RM "+n.ToString("N2",CultureInfo.InvariantCulture);
+    string DateValue(DateTime? d)=>d?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)??"";
+    string E(string? s)=>Uri.EscapeDataString(s??"");
+    string FilterQuery(string status,string method)=>$"status={E(status)}&method={E(method)}&q={E(Model.Search)}&from={E(DateValue(Model.From))}&to={E(DateValue(Model.To))}";
+    string PageUrl(int page)=>"/my-payments?"+FilterQuery(Model.Status,Model.Method)+"&period="+Model.Period+"&page="+page;
+    string StatusUrl(string status)=>"/my-payments?"+FilterQuery(status,Model.Method)+"&period="+Model.Period+"#transactions";
+    string PeriodUrl(string period)=>"/my-payments?"+FilterQuery(Model.Status,Model.Method)+"&period="+period+"&page="+Model.Page+"#spending";
+    var max=Math.Max(1m,Model.Trend.Select(x=>x.Amount).DefaultIfEmpty(0).Max());
+    string Percent(decimal n,decimal total)=> (total>0?Math.Clamp(n/total*100m,0m,100m):0m).ToString("0.##",CultureInfo.InvariantCulture)+"%";
+    var cashPercent=Percent(Model.Cash,Model.TotalPaid);
+    var bothPercent=Percent(Model.Cash+Model.Qr,Model.TotalPaid);
+    var statuses=new[]{("All","All payments",Model.TotalCount),("Paid","Paid",Model.PaidCount),("Pending","Pending",Model.PendingCount),("Unpaid","Unpaid",Model.UnpaidCount),("Void","Void",Model.VoidCount),("Other","Other",Model.TotalCount-Model.PaidCount-Model.PendingCount-Model.UnpaidCount-Model.VoidCount)};
+}
+<link rel="stylesheet" href="~/css/unihop-phase-twelve-payments.css" asp-append-version="true" />
+<div class="p12-shell">
+  <header class="p12-heading"><div><span class="p12-kicker">UNIHOP / PAYMENTS</span><h1>My Payment History</h1><p>Track your ride payments, spending and receipts in one place.</p></div><div class="p12-actions"><a class="btn subtle" href="/m/bookings">My Bookings</a><a class="btn primary" href="@("/my-payments/export?"+FilterQuery(Model.Status,Model.Method))">Export CSV ↓</a></div></header>
+  <section class="p12-overview" aria-label="All-time payment overview">
+    <div class="p12-card p12-total"><span class="p12-kicker">TOTAL AMOUNT PAID</span><strong class="p12-big">@Money(Model.TotalPaid)</strong><p>Across @Model.PaidCount confirmed payment(s)</p><div class="p12-method-totals"><div><small>Cash payments</small><strong>@Money(Model.Cash)</strong></div><div><small>UniHop QR</small><strong>@Money(Model.Qr)</strong></div>@if(Model.Other!=0){<div><small>Other methods</small><strong>@Money(Model.Other)</strong></div>}</div></div>
+    <a class="p12-card p12-metric" href="@StatusUrl("Paid")"><span class="p12-icon">✓</span><small>Successful payments</small><strong>@Model.PaidCount</strong><p>Confirmed in UniHop</p></a>
+    <a class="p12-card p12-metric" href="@StatusUrl("Pending")"><span class="p12-icon">◷</span><small>Pending verification</small><strong>@Model.PendingCount</strong><p>Waiting for driver confirmation</p></a>
+    <a class="p12-card p12-metric" href="@StatusUrl("Unpaid")"><span class="p12-icon">RM</span><small>Payment due</small><strong>@Model.UnpaidCount</strong><p>Eligible bookings without payment</p></a>
+  </section>
+  <div class="p12-analytics" id="spending">
+    <section class="p12-card p12-stack"><header class="p12-heading"><div><h2>Spending Overview</h2><p>Confirmed payments grouped by recorded date</p></div><nav class="p12-tabs" aria-label="Spending period">@foreach(var x in new[]{("week","This Week"),("lastweek","Last Week"),("month","This Month")}){<a href="@PeriodUrl(x.Item1)" class="@(Model.Period==x.Item1?"active":"")" aria-current="@(Model.Period==x.Item1?"page":null)">@x.Item2</a>}</nav></header><strong class="p12-big">@Money(Model.PeriodTotal)</strong>
+    @if(Model.PeriodTotal==0){<p>No confirmed payments in this period.</p>}
+    <div class="p12-chart" role="group" aria-label="Spending by date">@foreach(var x in Model.Trend){<div class="p12-chart-col" title="@x.Label: @Money(x.Amount)"><span class="p12-bar-value">@(x.Amount==0?"":x.Amount.ToString("0.00",CultureInfo.InvariantCulture))</span><div class="p12-bar-track"><div class="p12-bar" style="height:@Percent(x.Amount,max)"></div></div><small>@x.Label</small></div>}</div><p class="p12-note">Malaysia time. The payment recorded date is used because separate confirmation timestamps are not stored. Pending, unpaid and void records are excluded.</p></section>
+    <section class="p12-card p12-stack"><h2>Payment Methods</h2><p>All-time confirmed spending</p><div class="p12-donut-wrap"><div class="p12-donut" style="--cash:@cashPercent;--both:@bothPercent;" data-empty="@(Model.TotalPaid<=0?"true":"false")" aria-hidden="true"><div><strong>@Money(Model.TotalPaid)</strong><small>Total paid</small></div></div></div><div class="p12-legend">@foreach(var x in new[]{("Cash",Model.Cash,"cash"),("UniHop QR",Model.Qr,"qr"),("Other",Model.Other,"other")}){if(x.Item3!="other"||x.Item2!=0){<div><span class="p12-dot @x.Item3"></span><span>@x.Item1</span><strong>@Money(x.Item2)</strong><small>@Percent(x.Item2,Model.TotalPaid)</small></div>}}</div></section>
+  </div>
+  <section class="p12-card p12-stack" id="transactions"><header class="p12-heading"><div><h2>Transactions</h2><p>Only records linked to your own bookings.</p></div><a class="p12-link" href="@PageUrl(Model.Page)">Refresh ↻</a></header>
+    <nav class="p12-tabs" aria-label="Payment status">@foreach(var x in statuses){if(x.Item1!="Other"||x.Item3>0||Model.Status=="Other"){<a class="@(Model.Status==x.Item1?"active":"")" aria-current="@(Model.Status==x.Item1?"page":null)" href="@StatusUrl(x.Item1)">@x.Item2 <small>@x.Item3</small></a>}}</nav>
+    <form class="p12-filters" method="get" action="/my-payments#transactions"><input type="hidden" name="status" value="@Model.Status"/><input type="hidden" name="period" value="@Model.Period"/><label>Search<input name="q" type="search" value="@Model.Search" maxlength="150" placeholder="Payment, booking, driver or location"/></label><label>Method<select name="method">@foreach(var x in new[]{"All","Cash","UniHop QR","Other"}){<option value="@x" selected="@(Model.Method==x)">@x</option>}</select></label><label>From<input name="from" type="date" value="@DateValue(Model.From)"/></label><label>To<input name="to" type="date" value="@DateValue(Model.To)"/></label><button class="btn primary" type="submit">Filter</button><a class="btn subtle" href="/my-payments#transactions">Clear</a></form>
+    <p class="p12-note">@Model.MatchingCount matching record(s). Unpaid bookings use the booking date.</p>
+    @if(Model.Rows.Count==0){<div class="p12-empty"><span class="p12-icon">RM</span><h3>No payments found</h3><p>There are no matching payment records.</p><a class="btn subtle" href="/my-payments#transactions">Clear filters</a></div>}
+    else{<div class="p12-records">@foreach(var r in Model.Rows){<article class="p12-record"><header class="p12-row"><span class="p12-icon">@(r.Method=="Cash"?"RM":r.Method=="UniHop QR"?"QR":"▤")</span><div class="p12-grow"><h3>@(r.Id>0?r.Method+" payment":"Payment due")</h3><small>@r.PaymentNumber · Booking B-@r.BookingId</small></div><div class="p12-end"><strong>@Money(r.Amount)</strong><span class="p12-status @r.Status.ToLowerInvariant()">@r.Status</span></div></header>
+    <div class="p12-route"><div><span class="p12-stop"></span><div><small>Pickup</small><strong><partial name="_RidePlace" model="PassengerRideCentre.English(r.Pickup)" /></strong></div></div><div><span class="p12-stop destination"></span><div><small>Destination</small><strong><partial name="_RidePlace" model="PassengerRideCentre.English(r.Destination)" /></strong></div></div></div>
+    <div class="p12-row p12-wrap"><small>@(r.Id>0?"Recorded":"Booked"): @r.LocalDate</small><small>@r.Driver</small></div><p class="p12-note">@(r.Paid?"Payment confirmed in UniHop":r.Status=="Pending"?"Awaiting payment verification":r.Status=="Unpaid"?"No active payment submitted":r.Status=="Void"?"This payment record is void":"See payment record for status")</p>
+    <div class="p12-actions">@if(r.Id>0){<a class="btn subtle" href="/my-payments/details/@r.Id">@(r.Paid?"View Receipt":"View Details")</a>@if(r.Paid){<a class="btn primary" href="@($"/my-payments/receipt/{r.Id}.pdf")">Download PDF</a>}@if(r.HasProof){<a class="btn subtle" href="/TripPayment/Proof/@r.Id" target="_blank" rel="noopener noreferrer">View Payment Proof</a>}}else{<a class="btn primary" href="/TripPayment/Checkout/@r.BookingId">Pay Now</a>}<a class="btn subtle" href="/m/bookings/view/@r.BookingId">View Booking</a></div></article>}</div>}
+    <div class="p12-pagination">@if(Model.Page>1){<a class="btn subtle" href="@PageUrl(Model.Page-1)#transactions">Previous</a>}else{<span>Previous</span>}<span>Page @Model.Page of @Model.PageCount</span>@if(Model.Page<Model.PageCount){<a class="btn subtle" href="@PageUrl(Model.Page+1)#transactions">Next</a>}else{<span>Next</span>}</div>
+  </section>
+  <p class="p12-note">Cash and UniHop QR payments are confirmed by your assigned driver. A confirmed record is not an independent bank settlement verification.</p>
+</div>

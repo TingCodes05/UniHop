@@ -112,6 +112,7 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
 
     [Authorize(Roles = "Passenger,Driver,Admin")]
     [HttpGet("Proof/{paymentId:int}")]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
     public async Task<IActionResult> Proof(int paymentId)
     {
         var proof = await (from p in db.Payments.AsNoTracking()

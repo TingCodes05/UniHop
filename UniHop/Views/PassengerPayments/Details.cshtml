@@ -1,0 +1,25 @@
+@model PassengerPaymentRow
+@using UniHop.Services
+@using System.Globalization
+@{
+ ViewData["Title"]=Model.Paid?"Payment Receipt":"Payment Details";
+ string Money(decimal n)=>"RM "+n.ToString("N2",CultureInfo.InvariantCulture);
+}
+<link rel="stylesheet" href="~/css/unihop-phase-twelve-payments.css" asp-append-version="true" />
+<div class="p12-shell p12-detail-shell">
+  <header class="p12-heading p12-no-print"><div><span class="p12-kicker">UNIHOP / PAYMENTS</span><h1>Payment Details</h1><p>Track the recorded status of your payment.</p></div><a class="btn subtle" href="/my-payments">← My Payment History</a></header>
+  <div class="p12-detail-grid">
+    <section class="p12-card p12-stack p12-receipt">
+      <header class="p12-receipt-head"><img src="/images/unihop-logo.jpg" alt="UniHop"/><span class="p12-kicker">CARPOOL · SHARE · SAVE</span><span class="p12-status @Model.Status.ToLowerInvariant()">@Model.Status</span><h2>@(Model.Paid?"Payment Receipt":"Payment Record")</h2><strong class="p12-big">@Money(Model.Amount)</strong><p>@Model.PaymentNumber · Booking B-@Model.BookingId</p></header>
+      <dl class="p12-dl"><dt>Passenger</dt><dd>@Model.Passenger</dd><dt>Driver</dt><dd>@Model.Driver</dd><dt>Vehicle</dt><dd>@Model.Vehicle</dd><dt>Registration plate</dt><dd>@(string.IsNullOrWhiteSpace(Model.Plate)?"Unavailable":Model.Plate)</dd><dt>Payment method</dt><dd>@Model.Method</dd><dt>Payment status</dt><dd>@Model.Status</dd><dt>Recorded (Malaysia time)</dt><dd>@Model.LocalDate</dd></dl>
+      <div class="p12-route"><div><span class="p12-stop"></span><div><small>Pickup</small><strong><partial name="_RidePlace" model="PassengerRideCentre.English(Model.Pickup)" /></strong></div></div><div><span class="p12-stop destination"></span><div><small>Destination</small><strong><partial name="_RidePlace" model="PassengerRideCentre.English(Model.Destination)" /></strong></div></div></div>
+      <div class="p12-row p12-wrap"><strong>@(Model.Paid?"Total paid":"Recorded amount")</strong><strong class="p12-big">@Money(Model.Amount)</strong></div>
+      <p class="p12-note">@(Model.Paid?"Confirmed within UniHop. This is not a bank-issued receipt or LHDN-validated e-Invoice.":"This is a payment record, not a confirmed payment receipt.")</p>
+      @if(Model.Paid){<div class="p12-actions p12-no-print"><a class="btn primary" href="@($"/my-payments/receipt/{Model.Id}.pdf")">Download Receipt (PDF)</a><button class="btn subtle" type="button" onclick="window.print()">Print / Save PDF</button></div><small class="p12-no-print">Use Print / Save PDF for names or addresses containing non-Latin characters.</small>}
+    </section>
+    <section class="p12-card p12-stack p12-no-print"><h2>Payment Timeline</h2><p>Based on the available payment record.</p><ol class="p12-timeline"><li class="done"><span>✓</span><div><strong>Payment submitted</strong><small>Recorded @Model.LocalDate</small></div></li>@if(Model.HasProof){<li class="done"><span>✓</span><div><strong>Payment proof recorded</strong><small>A reference to uploaded proof exists.</small></div></li>}
+    @if(Model.Paid){<li class="done"><span>✓</span><div><strong>Payment confirmed</strong><small>Record status: Paid. Separate confirmation time is unavailable.</small></div></li><li class="done"><span>✓</span><div><strong>Receipt available</strong><small>Download your UniHop receipt.</small></div></li>}else if(Model.Status=="Pending"){<li><span>◷</span><div><strong>Awaiting verification</strong><small>Your assigned driver will review the payment.</small></div></li><li><span>○</span><div><strong>Receipt not yet available</strong><small>Available after the payment is confirmed.</small></div></li>}else{<li><span>!</span><div><strong>@Model.Status</strong><small>No confirmed receipt is available.</small></div></li>}</ol>
+    <div class="p12-actions"><a class="btn subtle" href="/m/bookings/view/@Model.BookingId">View Booking</a>@if(Model.HasProof){<a class="btn subtle" href="/TripPayment/Proof/@Model.Id" target="_blank" rel="noopener noreferrer">View Uploaded Payment Proof</a>}@if(Model.Status=="Void" && (Model.BookingStatus is "Boarded" or "Completed")){<a class="btn primary" href="/TripPayment/Checkout/@Model.BookingId">Return to Checkout</a>}</div>
+    </section>
+  </div>
+</div>

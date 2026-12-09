@@ -22,6 +22,7 @@ public sealed class PaymentCenterController(UniHopDb db) : Controller
     public async Task<IActionResult> Index(string? status, string? method, string? q, DateTime? start, DateTime? end)
     {
         if(UserId<=0)return Forbid();
+        if(User.IsInRole("Passenger"))return RedirectToAction("Index","PassengerPayments",new {status,method,q,from=start,to=end});
         var uid=UserId; var admin=IsAdmin; var driver=IsDriver;
         var records = await (from payment in db.Payments.AsNoTracking()
                              join booking in db.Bookings.AsNoTracking() on payment.BookingId equals booking.Id
@@ -66,6 +67,7 @@ public sealed class PaymentCenterController(UniHopDb db) : Controller
     public async Task<IActionResult> Receipt(int id)
     {
         if(UserId<=0)return Forbid();
+        if(User.IsInRole("Passenger"))return RedirectToAction("Details","PassengerPayments",new {id});
         var receipt=await FindReceipt(id); if(receipt==null)return NotFound();
         ViewData["Title"]="Payment Record P-"+receipt.Id;
         return View(receipt);
@@ -74,6 +76,7 @@ public sealed class PaymentCenterController(UniHopDb db) : Controller
     public async Task<IActionResult> Download(int id)
     {
         if(UserId<=0)return Forbid();
+        if(User.IsInRole("Passenger"))return RedirectToAction("Download","PassengerPayments",new {id});
         var r=await FindReceipt(id); if(r==null || r.Status!="Paid")return NotFound();
         string H(string value)=>WebUtility.HtmlEncode(value);
         var html=$"<!doctype html><html lang='en'><meta charset='utf-8'><title>UniHop Receipt P-{r.Id}</title><style>body{{font:16px system-ui;max-width:640px;margin:40px auto;padding:24px}}h1{{color:#98446f}}dt{{font-weight:bold}}dd{{margin:0 0 12px}}</style><h1>UniHop Payment Receipt</h1><h2>P-{r.Id} · Booking B-{r.BookingId}</h2><dl><dt>Passenger</dt><dd>{H(r.Passenger)}</dd><dt>Route</dt><dd>{H(r.Route)}</dd><dt>Payment method</dt><dd>{H(r.Method)}</dd><dt>Amount</dt><dd>RM {r.Amount:0.00}</dd><dt>Recorded (Malaysia time)</dt><dd>{FinancePeriod.Local(r.RecordedAt):yyyy-MM-dd HH:mm}</dd><dt>Status</dt><dd>Paid</dd></dl><p>Confirmed within UniHop. This is not a bank-issued receipt or LHDN-validated e-Invoice.</p></html>";

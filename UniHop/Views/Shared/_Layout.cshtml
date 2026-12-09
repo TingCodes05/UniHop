@@ -51,7 +51,7 @@
           <a class="@(path.StartsWith("/ride-requests", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-requests">Ride Requests</a>
           <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">My Bookings</a>
           <details class="unihop-nav-group"><summary>Payments & Rewards</summary><div class="unihop-nav-menu">
-          <a class="@(path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/payments">My Payment History</a>
+          <a class="@((path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/my-payments",System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/my-payments">My Payment History</a>
           <a class="@(path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rewards">My Rewards</a>
           <a class="@(path.StartsWith("/PointsExpiry", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/PointsExpiry">Points Expiry</a>
           </div></details>
@@ -137,7 +137,7 @@
     @if(role is "Driver" or "Passenger"){
       var homeActive=path=="/"||path.Equals("/Home/Index",StringComparison.OrdinalIgnoreCase);
       var tripActive=path.StartsWith("/ride-requests",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/m/bookings",StringComparison.OrdinalIgnoreCase);
-      var financeActive=path.StartsWith("/m/payments",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/TripPayment",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/DriverPayout",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/DriverEarnings",StringComparison.OrdinalIgnoreCase);
+      var financeActive=path.StartsWith("/my-payments",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/m/payments",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/TripPayment",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/DriverPayout",StringComparison.OrdinalIgnoreCase)||path.StartsWith("/DriverEarnings",StringComparison.OrdinalIgnoreCase);
       var profileActive=path.StartsWith("/Account/Profile",StringComparison.OrdinalIgnoreCase);
       <nav class="phase-bottom-nav" aria-label="Mobile navigation">
         <a href="/Home/Index" class="@(homeActive?"active":"")"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7v10h-6v-6H9v6H3z"/></svg>Home</a>
