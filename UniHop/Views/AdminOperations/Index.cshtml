@@ -6,7 +6,7 @@
  var tick=Math.Max(1,(int)Math.Ceiling(peak/4.0)); var top=tick*4;
  string F(double n)=>n.ToString("0.##",CultureInfo.InvariantCulture);
  var groups=new[]{
- ("Users & verification",new[]{("Users","Manage accounts","users","/m/users"),("Driver Approvals","Review applications","user-check","/Account/DriverApprovals"),("Vehicles","Vehicle records","car","/m/vehicles"),("Document Renewals","Review documents","file","/DocumentRenewal")}),
+ ("Students & verification",new[]{("Student Management","Manage accounts","users","/m/users"),("Driver Approvals","Review applications","user-check","/Account/DriverApprovals"),("Vehicles","Vehicle records","car","/m/vehicles"),("Document Renewals","Review documents","file","/DocumentRenewal")}),
  ("Rides & finance",new[]{("Bookings","Manage bookings","calendar","/m/bookings"),("Payments","Payment records","payment","/m/payments"),("Commission Report","Revenue analysis","chart","/CommissionReport"),("Withdrawals","Withdrawal records","wallet","/AdminWithdrawals")}),
  ("Safety & administration",new[]{("Safety","Safety reports","shield","/Features/Safety"),("Ratings & Reviews","Review passenger feedback","activity","/ride-ratings"),("Lost & Found","Manage lost items","box","/lostfound"),("Referral Approvals","Review referrals","gift","/Features/Referrals"),("Activity Log","Admin history","activity","/AdminOperations/Activity")})};
 }

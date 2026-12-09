@@ -14,7 +14,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     public static readonly string[] Names = ["users","vehicles","rides","bookings","payments","reviews","rewards","lostfound"];
     public static string Title(string mod) => mod switch
     {
-        "users" => "User Management", "vehicles" => "Vehicle Management", "rides" => "Ride Offer Management",
+        "users" => "Student Management", "vehicles" => "Vehicle Management", "rides" => "Ride Offer Management",
         "bookings" => "Booking Management", "payments" => "Payment & Cost Sharing", "reviews" => "Rating, Review & Safety",
         "rewards" => "Rewards & Loyalty Management", "lostfound" => "Lost & Found Management", _ => "Module"
     };
