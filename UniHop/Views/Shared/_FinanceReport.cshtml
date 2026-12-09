@@ -10,11 +10,11 @@
 }
 <link rel="stylesheet" href="~/css/unihop-phase-three.css" asp-append-version="true" />
 <div class="p3-shell">
-<div class="section-head"><div><div class="eyebrow blue">UNIHOP · FINANCE</div><h1>@title</h1><p>Paid, completed trips · Malaysia time · payment record date</p></div>
+<div class="section-head"><div><div class="eyebrow blue">UNIHOP · FINANCE</div><h1>@title</h1><p>Paid, completed trips · Malaysia time · confirmation date (legacy: record date)</p></div>
 <a class="btn subtle" asp-controller="@controller" asp-action="Export" asp-route-period="custom" asp-route-start="@p.Start.ToString("yyyy-MM-dd")" asp-route-end="@p.End.ToString("yyyy-MM-dd")" asp-route-method="@Model.Method">Export CSV ↓</a></div>
 <section class="panel p3-section">
 <div class="p3-tabs" aria-label="Report period">
-@foreach(var x in new[]{("today","Today"),("week","This Week"),("month","This Month")}){
+@foreach(var x in new[]{("today","Today"),("week","This Week"),("lastweek","Last Week"),("month","This Month"),("year","This Year")}){
 <a class="btn @(p.Key==x.Item1?"primary":"subtle")" asp-controller="@controller" asp-action="Index" asp-route-period="@x.Item1" asp-route-method="@Model.Method">@x.Item2</a>}
 </div>
 <form method="get" asp-controller="@controller" asp-action="Index" class="p3-filter">
@@ -38,7 +38,7 @@
 else{<dt>Average net per trip</dt><dd>RM @Model.Average.ToString("N2")</dd><dt>All-time net (all methods)</dt><dd>RM @Model.LifetimeNet.ToString("N2")</dd>}
 </dl><p class="p3-muted">Calculated from UniHop records. Cash commission is not proof of platform collection; no bank settlement is verified.</p></section>
 </div>
-<section class="panel p3-section"><h2>Transaction breakdown</h2><div class="table-scroll"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th>@if(Model.IsAdmin){<th>Driver</th>}<th>Route</th><th>Method</th><th>Gross fare</th><th>Commission</th><th>Driver share</th><th>Recorded</th></tr></thead><tbody>
+<section class="panel p3-section"><h2>Transaction breakdown</h2><div class="table-scroll"><table class="data-table"><thead><tr><th>Payment</th><th>Booking</th>@if(Model.IsAdmin){<th>Driver</th>}<th>Route</th><th>Method</th><th>Gross fare</th><th>Commission</th><th>Driver share</th><th>Confirmation / recorded</th></tr></thead><tbody>
 @foreach(var r in Model.Rows){<tr><td><a href="/PaymentCenter/Receipt/@r.PaymentId">P-@r.PaymentId</a></td><td>B-@r.BookingId</td>@if(Model.IsAdmin){<td>@r.Driver</td>}<td>@r.Route</td><td>@r.Method</td><td>RM @r.Gross.ToString("N2")</td><td>RM @r.Commission.ToString("N2")</td><td>RM @r.Net.ToString("N2")</td><td>@FinancePeriod.Local(r.RecordedAt).ToString("dd MMM yyyy HH:mm")</td></tr>}
 @if(Model.Rows.Count==0){<tr><td colspan="9">No qualifying payments in this period.</td></tr>}
 </tbody></table></div></section>

@@ -46,6 +46,6 @@ public static class PassengerRideCentre
             &&(q.Length==0||English($"R-{r.Request?.Id} B-{r.Booking?.Id} {r.Origin} {r.Destination} {r.DriverName} {r.Vehicle?.PlateNumber} {r.Status}").Contains(q,StringComparison.OrdinalIgnoreCase)));
         filtered=sort switch {"old"=>filtered.OrderBy(r=>r.Created),"high"=>filtered.OrderByDescending(r=>r.Fare),"low"=>filtered.OrderBy(r=>r.Fare),_=>filtered.OrderByDescending(r=>requestId.HasValue&&r.Request?.Id==requestId).ThenByDescending(r=>r.Created)};
         var matching=filtered.ToList();const int size=8;var pages=Math.Max(1,(matching.Count+size-1)/size);page=Math.Clamp(page,1,pages);
-        return new PassengerRideCentreVm{Bookings=bookings,Rows=matching.Skip((page-1)*size).Take(size).ToList(),Counts=counts,Tab=tab,Search=q,Type=type,Sort=sort,From=from,To=to,Page=page,PageCount=pages,MatchingCount=matching.Count};
+        return new PassengerRideCentreVm{CompletedTrips=trips.Count(t=>t.Booking?.Status=="Completed"),CompletedDistanceMetres=trips.Where(t=>t.Booking?.Status=="Completed").Sum(t=>(long)(t.Request?.DistanceMetres??0)),Bookings=bookings,Rows=matching.Skip((page-1)*size).Take(size).ToList(),Counts=counts,Tab=tab,Search=q,Type=type,Sort=sort,From=from,To=to,Page=page,PageCount=pages,MatchingCount=matching.Count};
     }
 }

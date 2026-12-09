@@ -57,7 +57,7 @@
  <form method="post" action="/ride-requests/accept/@r.Id" data-p5-once>@Html.AntiForgeryToken()<select name="vehicleId" required aria-label="Select your vehicle"><option value="">Select vehicle</option>@foreach(var v in vehicles){<option value="@v.Id" selected="@((int?)ViewBag.DefaultVehicleId==v.Id && v.PassengerCapacity>=r.Seats)" disabled="@(v.PassengerCapacity<r.Seats)">@v.PlateNumber (@v.PassengerCapacity seats)</option>}</select><label class="ur-check"><input type="checkbox" checked disabled aria-label="Contact and pickup automatically enabled" /> I can contact and pick up this passenger</label><button class="btn primary small" type="submit">Accept Request</button></form>
  }else if(role=="Passenger"&&r.Status=="Open"){
  <a class="btn subtle small" href="/ride-requests/edit/@r.Id">@(expired?"Edit & re-request":"Edit")</a>
- <form method="post" action="/ride-requests/cancel/@r.Id">@Html.AntiForgeryToken()<button class="btn subtle small" type="submit" onclick="return confirm('Cancel this open ride request?')">Cancel</button></form>
+ <a class="btn subtle small" href="/ride-requests/cancel/@r.Id">Cancel</a>
  }else if(role=="Passenger" && r.Status=="Cancelled" && !r.BookingId.HasValue && !r.AcceptedDriverId.HasValue){
  <form method="post" action="/ride-requests/delete/@r.Id" data-p5-once>@Html.AntiForgeryToken()<button class="btn subtle small p5-danger" type="submit" onclick="return confirm('Permanently delete this cancelled request? This cannot be undone.')">Delete Request</button></form>
  }else if(r.BookingId.HasValue){<a class="btn subtle small" href="/m/bookings">View Booking</a> @if(role is "Driver" or "Passenger"){<a class="btn primary small" href="/live-trip/@r.BookingId">Live Trip Centre</a>}

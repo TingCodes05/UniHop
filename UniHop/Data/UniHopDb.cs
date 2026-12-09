@@ -17,6 +17,8 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
     public DbSet<RideOffer> RideOffers => Set<RideOffer>();
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<PaymentRecord> Payments => Set<PaymentRecord>();
+    public DbSet<SavedEarningsReport> SavedEarningsReports => Set<SavedEarningsReport>();
+    public DbSet<RideRequestActivity> RideRequestActivities => Set<RideRequestActivity>();
     public DbSet<TripReview> Reviews => Set<TripReview>();
     public DbSet<RewardOutlet> RewardOutlets => Set<RewardOutlet>();
     public DbSet<Reward> Rewards => Set<Reward>();
@@ -63,6 +65,9 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
         b.Entity<RideOffer>().HasOne<Vehicle>().WithMany().HasForeignKey(x=>x.VehicleId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Booking>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.PassengerId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Booking>().HasOne<RideOffer>().WithMany().HasForeignKey(x=>x.RideOfferId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<SavedEarningsReport>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.DriverId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<RideRequestActivity>().HasIndex(x=>new {x.PassengerId,x.RequestId});
+        b.Entity<RideRequestActivity>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.PassengerId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<PaymentRecord>().HasOne<Booking>().WithMany().HasForeignKey(x=>x.BookingId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<TripReview>().HasOne<Booking>().WithMany().HasForeignKey(x=>x.BookingId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<TripReview>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.ReviewerId).OnDelete(DeleteBehavior.Restrict);

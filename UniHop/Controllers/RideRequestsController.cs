@@ -225,8 +225,10 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                 TempData["Toast"] = "This ride request already exists. No duplicate request was created.";
                 return RedirectToAction(nameof(Index), new { requestId = duplicate.Value });
             }
+            if(await PassengerBookingConflict.Exists(db,Uid,request.Departure,request.EstimatedDurationSeconds)){ViewBag.Error="This time overlaps another active ride. Choose a different departure.";return View();}
             db.PassengerRideRequests.Add(request);
             await db.SaveChangesAsync();
+            db.RideRequestActivities.Add(new RideRequestActivity{PassengerId=Uid,RequestId=request.Id,Action="Created",Detail=$"Departure: {request.Departure:dd MMM yyyy HH:mm}; {seats} seat(s)."});
             var drivers = await db.Users.Where(u => u.Role == "Driver" && u.Status == "Active" && u.AcceptingRideRequests && u.Id != Uid)
                 .Select(u => u.Id).ToListAsync();
             db.RideAlerts.AddRange(drivers.Select(d => RideAlertDelivery.New(d, request.Id, "Request",
@@ -318,13 +320,14 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                 q.Origin==origin && q.Destination==destination && q.OriginPin==quote.OriginPin && q.DestinationPin==quote.DestinationPin &&
                 (immediate?q.CreatedAt>=replayCutoff:q.Departure==departure));
             if(duplicate){ViewBag.Error="An identical active request already exists. Your changes were not saved.";return View("Create");}
+            if(await PassengerBookingConflict.Exists(db,Uid,savedDeparture,(int)decimal.Ceiling(quote.Minutes)*60,id)){ViewBag.Error="This time overlaps another active ride. Choose a different departure.";return View("Create");}
             // An acceptance and an edit cannot commit competing stop information.
             var updated = await db.PassengerRideRequests
                 .Where(r => r.Id == id && r.PassengerId == Uid && r.Status == "Open")
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(r => r.Origin, origin).SetProperty(r => r.Destination, destination)
                     .SetProperty(r => r.OriginPin, quote.OriginPin).SetProperty(r => r.DestinationPin, quote.DestinationPin)
-                    .SetProperty(r => r.PickupNotes, pickupNotes)
+                    .SetProperty(r => r.PickupNotes, pickupNotes).SetProperty(r=>r.UpdatedAt,(DateTime?)DateTime.UtcNow)
                     .SetProperty(r => r.Departure, savedDeparture).SetProperty(r => r.IsImmediate, immediate).SetProperty(r => r.Seats, seats)
                     .SetProperty(r => r.TotalFare, quote.TotalFare)
                     .SetProperty(r => r.DistanceMetres, (int?)(int)(quote.Kilometres*1000m))
@@ -334,7 +337,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                 TempData["Error"] = "This request was accepted or closed before the changes could be saved.";
                 return RedirectToAction(nameof(Index));
             }
-            await tx.CommitAsync();
+            db.RideRequestActivities.Add(new RideRequestActivity{PassengerId=Uid,RequestId=id,Action="Updated",Detail=$"Departure: {savedDeparture:dd MMM yyyy HH:mm}; {seats} seat(s)."});
+            await db.SaveChangesAsync();await tx.CommitAsync();
             TempData["Toast"] = "Your ride request has been updated.";
             return RedirectToAction(nameof(Index));
         }
@@ -342,21 +346,43 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         catch (Exception ex) when (ex is DbUpdateException or System.Data.Common.DbException)
         { ViewBag.Error = "The changes could not be saved. Check My Ride Requests before retrying."; return View("Create"); }
     }
+    [HttpGet("cancel/{id:int}")][Authorize(Roles="Passenger")]
+    public async Task<IActionResult> CancelForm(int id)
+    {
+        var request=await db.PassengerRideRequests.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==id && r.PassengerId==Uid);
+        return request==null?NotFound():View("Cancel",request);
+    }
     [HttpPost("cancel/{id:int}")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Cancel(int id)
+    public async Task<IActionResult> Cancel(int id,string? reason)
     {
         if(Role!="Passenger")return Denied();
-        var request=await db.PassengerRideRequests.FirstOrDefaultAsync(r=>r.Id==id && r.PassengerId==Uid);
+        reason=(reason??"").Trim();if(reason.Length is <1 or >200){TempData["Error"]="Enter a cancellation reason (1–200 characters).";return RedirectToAction(nameof(CancelForm),new{id});}
+        try{
+        await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        var request=await db.PassengerRideRequests.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==id && r.PassengerId==Uid);
         if(request==null)return NotFound();
-        if(request.Status!="Open"){TempData["Error"]="Only open requests may be cancelled.";return RedirectToAction(nameof(Index));}
-        var changed = await db.PassengerRideRequests.Where(r => r.Id == id && r.PassengerId == Uid && r.Status == "Open")
-            .ExecuteUpdateAsync(update => update.SetProperty(r => r.Status, "Cancelled"));
-        if (changed == 0) TempData["Error"] = "This request was already accepted or closed.";
-        var recipients = await db.RideAlerts.Where(a => a.RideRequestId == id && a.Kind == "Request" && a.ReadUtc == null)
-            .Select(a => a.RecipientId).ToListAsync();
-        await delivery.Changed(recipients);
+        if(request.Status=="Accepted" && request.BookingId is int bid){
+            if(db.Database.IsSqlServer())await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Bookings WITH (UPDLOCK) WHERE Id={bid}");
+            var booking=await db.Bookings.AsNoTracking().SingleOrDefaultAsync(b=>b.Id==bid && b.PassengerId==Uid);
+            if(booking==null || booking.Status!="Confirmed" || await db.Payments.AnyAsync(p=>p.BookingId==bid && p.Status!="Void")){
+                TempData["Error"]="Only unboarded rides without payment can be cancelled here.";return RedirectToAction(nameof(Index));}
+            var changedBooking=await db.Bookings.Where(b=>b.Id==bid && b.PassengerId==Uid && b.Status=="Confirmed").ExecuteUpdateAsync(u=>u.SetProperty(b=>b.Status,"Cancelled"));
+            if(changedBooking!=1){TempData["Error"]="The booking status changed.";return RedirectToAction(nameof(Index));}
+            if(!await db.Bookings.AnyAsync(b=>b.RideOfferId==booking.RideOfferId && b.Status!="Cancelled"))
+                await db.RideOffers.Where(r=>r.Id==booking.RideOfferId && r.Status=="Scheduled").ExecuteUpdateAsync(u=>u.SetProperty(r=>r.Status,"Cancelled"));
+        }else if(request.Status!="Open"){TempData["Error"]="This request can no longer be cancelled.";return RedirectToAction(nameof(Index));}
+        var changed=await db.PassengerRideRequests.Where(r=>r.Id==id && r.PassengerId==Uid && r.Status==request.Status).ExecuteUpdateAsync(u=>u.SetProperty(r=>r.Status,"Cancelled").SetProperty(r=>r.CancellationReason,reason).SetProperty(r=>r.CancelledAt,(DateTime?)DateTime.UtcNow));
+        if(changed!=1){TempData["Error"]="This request was already changed.";return RedirectToAction(nameof(Index));}
+        db.RideRequestActivities.Add(new RideRequestActivity{PassengerId=Uid,RequestId=id,Action="Cancelled",Detail=reason});
+        var recipients=await db.RideAlerts.Where(a=>a.RideRequestId==id && a.Kind=="Request" && a.ReadUtc==null).Select(a=>a.RecipientId).ToListAsync();
+        if(request.AcceptedDriverId is int driver){db.RideAlerts.Add(RideAlertDelivery.New(driver,request.BookingId.HasValue?-request.BookingId.Value:id,"RideCancelled",User.Identity?.Name??"Passenger","Passenger cancelled the ride before boarding."));recipients.Add(driver);}
+        await db.SaveChangesAsync();await tx.CommitAsync();await delivery.Changed(recipients.Distinct());
+        TempData["Toast"]="Ride cancelled.";
+        }catch(Exception ex) when(ex is DbUpdateException or System.Data.Common.DbException){TempData["Error"]="The request changed or could not be cancelled. Please refresh.";}
         return RedirectToAction(nameof(Index));
     }
+    [HttpGet("activity")][Authorize(Roles="Passenger")]
+    public async Task<IActionResult> Activity()=>Uid<=0?Forbid():View(await db.RideRequestActivities.AsNoTracking().Where(a=>a.PassengerId==Uid).OrderByDescending(a=>a.Id).ToListAsync());
     // Physical deletion is limited to never-accepted, cancelled requests owned by the passenger.
     [Authorize(Roles="Passenger")][HttpPost("delete/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteCancelled(int id)
@@ -375,6 +401,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             var recipients=await db.RideAlerts.Where(a=>a.RideRequestId==id && a.Kind=="Request").Select(a=>a.RecipientId).Distinct().ToListAsync();
             var removed=await db.PassengerRideRequests.Where(q=>q.Id==id && q.PassengerId==Uid && q.Status=="Cancelled" && q.BookingId==null && q.AcceptedDriverId==null).ExecuteDeleteAsync();
             if(removed!=1){TempData["Error"]="The request changed. Refresh and try again.";return RedirectToAction(nameof(Index));}
+            db.RideRequestActivities.Add(new RideRequestActivity{PassengerId=Uid,RequestId=id,Action="Deleted",Detail="Never-accepted cancelled request removed."});
+            await db.SaveChangesAsync();
             // Keep notification history, but prevent obsolete links to a deleted request.
             var readAt=DateTime.UtcNow;
             await db.RideAlerts.Where(a=>a.RideRequestId==id && a.Kind=="Request")

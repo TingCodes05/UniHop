@@ -32,7 +32,7 @@ public sealed class PassengerPaymentsController(UniHopDb db) : Controller
             Id=p.Id, BookingId=b.Id, Passenger=u.FullName, Driver=d==null?"Unavailable":d.FullName,
             Vehicle=v==null?"Unavailable":v.Make+" "+v.Model, Plate=v==null?"":v.PlateNumber,
             Pickup=b.PickupPoint==null || b.PickupPoint==""?r.Origin:b.PickupPoint, Destination=r.Destination,
-            BookingStatus=b.Status, Method=p.Method, Status=p.Status, Amount=p.Amount, RecordedAt=p.RecordedAt,
+            BookingStatus=b.Status, Method=p.Method, Status=p.Status, Amount=p.Amount, RecordedAt=p.RecordedAt, ConfirmedAt=p.ConfirmedAt,CorrectionNote=p.CorrectionNote,Seats=b.Seats,
             HasProof=p.Reference!=null && p.Reference.Trim()!="" && (p.Method=="UniHop QR" || p.Method=="DuitNow QR" || p.Method=="Bank Transfer")
         };
     private async Task<List<PassengerPaymentRow>> Load(int uid)
@@ -57,10 +57,10 @@ public sealed class PassengerPaymentsController(UniHopDb db) : Controller
     private static List<PassengerPaymentRow> Filter(IEnumerable<PassengerPaymentRow> rows,string status,string method,string q,DateTime? from,DateTime? to) => rows
         .Where(x => (status=="All" || (status=="Other"?x.Status is not ("Paid" or "Pending" or "Unpaid" or "Void"):x.Status==status))
             && (method=="All" || (method=="Other"?OtherMethod(x):x.Method==method))
-            && (!from.HasValue || FinancePeriod.Local(x.RecordedAt).Date>=from.Value.Date)
-            && (!to.HasValue || FinancePeriod.Local(x.RecordedAt).Date<=to.Value.Date)
+            && (!from.HasValue || FinancePeriod.Local(x.EffectiveDate).Date>=from.Value.Date)
+            && (!to.HasValue || FinancePeriod.Local(x.EffectiveDate).Date<=to.Value.Date)
             && (q.Length==0 || PassengerRideCentre.English($"P-{x.Id} B-{x.BookingId} {x.Pickup} {x.Destination} {x.Driver} {x.Method} {x.Status}").Contains(q,StringComparison.OrdinalIgnoreCase)))
-        .OrderByDescending(x=>x.RecordedAt).ThenByDescending(x=>x.Id).ThenByDescending(x=>x.BookingId).ToList();
+        .OrderByDescending(x=>x.EffectiveDate).ThenByDescending(x=>x.Id).ThenByDescending(x=>x.BookingId).ToList();
     private static List<PassengerSpendingPoint> Trend(List<PassengerPaymentRow> paid, string period)
     {
         var today=FinancePeriod.Today;
@@ -73,7 +73,7 @@ public sealed class PassengerPaymentsController(UniHopDb db) : Controller
             var last=period=="month"?date.AddDays(6):date;
             if(last>end)last=end;
             var label=date.ToString("dd MMM",CultureInfo.InvariantCulture)+(last==date?"":"–"+last.ToString("dd MMM",CultureInfo.InvariantCulture));
-            result.Add(new(label,paid.Where(x=>FinancePeriod.Local(x.RecordedAt).Date>=date && FinancePeriod.Local(x.RecordedAt).Date<=last).Sum(x=>x.Amount)));
+            result.Add(new(label,paid.Where(x=>FinancePeriod.Local(x.EffectiveDate).Date>=date && FinancePeriod.Local(x.EffectiveDate).Date<=last).Sum(x=>x.Amount)));
         }
         return result;
     }
@@ -119,8 +119,8 @@ public sealed class PassengerPaymentsController(UniHopDb db) : Controller
             if((trimmed.Length>0 && "=+-@".Contains(trimmed[0])) || value.StartsWith('\t') || value.StartsWith('\r') || value.StartsWith('\n'))value="'"+value;
             return "\""+value.Replace("\"","\"\"")+"\"";
         }
-        var csv=new StringBuilder("Payment,Booking,Pickup,Destination,Driver,Amount (RM),Method,Status,Recorded (Malaysia time)\r\n");
-        foreach(var x in rows)csv.AppendLine(string.Join(",",new[]{x.PaymentNumber,$"B-{x.BookingId}",PassengerRideCentre.English(x.Pickup),PassengerRideCentre.English(x.Destination),x.Driver,x.Amount.ToString("0.00",CultureInfo.InvariantCulture),x.Method,x.Status,x.LocalDate}.Select(Escape)));
+        var csv=new StringBuilder("Payment,Booking,Pickup,Destination,Driver,Amount (RM),Method,Status,Recorded (Malaysia time),Confirmed (Malaysia time)\r\n");
+        foreach(var x in rows)csv.AppendLine(string.Join(",",new[]{x.PaymentNumber,$"B-{x.BookingId}",PassengerRideCentre.English(x.Pickup),PassengerRideCentre.English(x.Destination),x.Driver,x.Amount.ToString("0.00",CultureInfo.InvariantCulture),x.Method,x.Status,x.LocalDate,x.ConfirmedAt.HasValue?x.ConfirmedLabel:""}.Select(Escape)));
         return File(new UTF8Encoding(true).GetPreamble().Concat(Encoding.UTF8.GetBytes(csv.ToString())).ToArray(),"text/csv; charset=utf-8","UniHop-my-payments.csv");
     }
 }

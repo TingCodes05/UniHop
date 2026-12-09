@@ -116,6 +116,8 @@ public class PaymentRecord
     [StringLength(80)] public string Reference { get; set; } = "";
     public string Status { get; set; } = "Pending";
     public DateTime RecordedAt { get; set; } = DateTime.UtcNow;
+    public DateTime? ConfirmedAt { get; set; }
+    [StringLength(200)] public string? CorrectionNote { get; set; }
 }
 public class TripReview
 {
@@ -292,6 +294,9 @@ public class PassengerRideRequest
     [StringLength(52)] public string? OriginPin { get; set; }
     [StringLength(52)] public string? DestinationPin { get; set; }
     [StringLength(200)] public string? PickupNotes { get; set; }
+    [StringLength(200)] public string? CancellationReason { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+    public DateTime? CancelledAt { get; set; }
     public DateTime Departure { get; set; }
     [Range(1,7)] public int Seats { get; set; } = 1;
     public decimal TotalFare { get; set; }

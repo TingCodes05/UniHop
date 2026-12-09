@@ -17,6 +17,28 @@ namespace UniHop.Migrations
 #pragma warning disable 612, 618
             modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
+            modelBuilder.Entity("UniHop.Models.SavedEarningsReport", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<int>("DriverId").HasColumnType("INTEGER");
+                    b.Property<string>("Title").IsRequired().HasMaxLength(100).HasColumnType("TEXT");
+                    b.Property<DateTime>("Start").HasColumnType("TEXT");
+                    b.Property<DateTime>("End").HasColumnType("TEXT");
+                    b.Property<string>("Method").IsRequired().HasMaxLength(10).HasColumnType("TEXT");
+                    b.Property<DateTime>("CreatedAt").HasColumnType("TEXT");
+                    b.Property<DateTime>("UpdatedAt").HasColumnType("TEXT");
+                    b.HasKey("Id"); b.HasIndex("DriverId"); b.ToTable("SavedEarningsReports");
+                });
+            modelBuilder.Entity("UniHop.Models.RideRequestActivity", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<int>("PassengerId").HasColumnType("INTEGER");
+                    b.Property<int>("RequestId").HasColumnType("INTEGER");
+                    b.Property<string>("Action").IsRequired().HasMaxLength(20).HasColumnType("TEXT");
+                    b.Property<string>("Detail").IsRequired().HasMaxLength(350).HasColumnType("TEXT");
+                    b.Property<DateTime>("At").HasColumnType("TEXT");
+                    b.HasKey("Id"); b.HasIndex("PassengerId", "RequestId"); b.ToTable("RideRequestActivities");
+                });
             modelBuilder.Entity("UniHop.Models.AdminActivity", b =>
                 {
                     b.Property<int>("Id")
@@ -594,6 +616,10 @@ namespace UniHop.Migrations
                     b.Property<decimal>("TotalFare")
                         .HasColumnType("TEXT");
 
+                    b.Property<string>("CancellationReason").HasMaxLength(200).HasColumnType("TEXT");
+                    b.Property<DateTime?>("CancelledAt").HasColumnType("TEXT");
+                    b.Property<DateTime?>("UpdatedAt").HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
                     b.HasIndex("PassengerId");
@@ -663,6 +689,9 @@ namespace UniHop.Migrations
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("ConfirmedAt").HasColumnType("TEXT");
+                    b.Property<string>("CorrectionNote").HasMaxLength(200).HasColumnType("TEXT");
 
                     b.HasKey("Id");
 
@@ -1379,6 +1408,10 @@ namespace UniHop.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });
+            modelBuilder.Entity("UniHop.Models.SavedEarningsReport", b =>
+                { b.HasOne("UniHop.Models.AppUser", null).WithMany().HasForeignKey("DriverId").OnDelete(DeleteBehavior.Restrict).IsRequired(); });
+            modelBuilder.Entity("UniHop.Models.RideRequestActivity", b =>
+                { b.HasOne("UniHop.Models.AppUser", null).WithMany().HasForeignKey("PassengerId").OnDelete(DeleteBehavior.Restrict).IsRequired(); });
 #pragma warning restore 612, 618
         }
     }

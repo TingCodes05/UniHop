@@ -34,6 +34,8 @@ public sealed class PassengerRideCentreRow
 public sealed class PassengerRideCentreVm
 {
     public bool Bookings { get; set; }
+    public int CompletedTrips {get;set;}
+    public long CompletedDistanceMetres {get;set;}
     public List<PassengerRideCentreRow> Rows { get; set; } = new();
     public Dictionary<string,int> Counts { get; set; } = new();
     public string Tab { get; set; } = "all";

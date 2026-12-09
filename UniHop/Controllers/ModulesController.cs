@@ -53,7 +53,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
                                  Id = p.Id, BookingId = b.Id, PassengerId = u.Id, Passenger = u.FullName,
                                  Pickup = b.PickupPoint == "" ? r.Origin : b.PickupPoint, Destination = r.Destination,
                                  BookingStatus = b.Status, Fare = b.TotalFare, Amount = p.Amount,
-                                 Method = p.Method, Status = p.Status, RecordedAt = p.RecordedAt,
+                                 Method = p.Method, Status = p.Status, RecordedAt = p.RecordedAt, ConfirmedAt=p.ConfirmedAt, CorrectionNote=p.CorrectionNote,
                                  HasReference = p.Reference != null && p.Reference.Trim() != "",
                                  OtherPaid = db.Payments.Any(other => other.BookingId == b.Id && other.Id != p.Id && other.Status == "Paid")
                              }).ToListAsync();

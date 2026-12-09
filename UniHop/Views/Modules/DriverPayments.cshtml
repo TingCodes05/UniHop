@@ -58,6 +58,8 @@
                             <p>@(cash ? "Cash is received directly by you; it does not credit the withdrawable QR wallet." : qr ? "QR credits are recorded in the internal wallet after confirmation. Bank settlement is not connected." : "Direct transfer records do not credit the platform QR wallet.")</p>
                         </div>
                     }
+                    @if(r.ConfirmedAt.HasValue){<p>Confirmed @FinancePeriod.Local(r.ConfirmedAt.Value).ToString("dd MMM yyyy, hh:mm tt") (MYT)</p>}
+                    @if(!string.IsNullOrWhiteSpace(r.CorrectionNote)){<p>@r.CorrectionNote</p>}
                     @if(r.IsTransfer && r.HasReference)
                     {
                         <details class="p9-proof"><summary>View payment receipt</summary><img src="/TripPayment/Proof/@r.Id" alt="Uploaded payment receipt for payment P-@r.Id" loading="lazy" data-p9-proof /><p class="p9-proof-error" hidden>Receipt preview unavailable. Open the original receipt or check with the passenger before confirming.</p><a class="p9-link" href="/TripPayment/Proof/@r.Id" target="_blank" rel="noopener">Open full-size receipt &nearr;</a></details>

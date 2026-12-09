@@ -8,6 +8,8 @@ public sealed record FinancePeriod(string Key, DateTime Start, DateTime End)
     public static FinancePeriod Resolve(string? period, DateTime? start, DateTime? end, int? year = null, int? month = null)
     {
         var today = Today;
+        if (period == "year") { var y=year is >= 2020 and <= 2100 ? year.Value : today.Year; return new("year",new DateTime(y,1,1),new DateTime(y,12,31)); }
+        if (period == "lastweek") { var monday=today.AddDays(-(((int)today.DayOfWeek+6)%7));return new("lastweek",monday.AddDays(-7),monday.AddDays(-1)); }
         if (period == "today") return new("today", today, today);
         if (period == "week") return new("week", today.AddDays(-(((int)today.DayOfWeek + 6) % 7)), today);
         if (period == "custom" && start.HasValue && end.HasValue && start.Value.Year >= 2020 && end.Value.Year <= 2100 && end.Value.Date >= start.Value.Date && (end.Value.Date - start.Value.Date).TotalDays <= 366)

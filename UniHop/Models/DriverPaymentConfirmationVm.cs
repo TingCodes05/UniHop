@@ -33,6 +33,8 @@ public sealed class DriverPaymentConfirmationRow
     public bool HasReference { get; init; }
     public bool OtherPaid { get; init; }
     public DateTime RecordedAt { get; init; }
+    public DateTime? ConfirmedAt {get;init;}
+    public string? CorrectionNote {get;init;}
     public bool IsTransfer => Method is "UniHop QR" or "Bank Transfer" or "DuitNow QR";
     public string? HoldReason => Status != "Pending" ? "This payment is no longer pending."
         : BookingStatus is not ("Boarded" or "Completed") ? "The passenger must be marked as boarded first."

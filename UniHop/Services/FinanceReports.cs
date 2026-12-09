@@ -18,7 +18,7 @@ public static class FinanceReports
                          join d in db.Users.AsNoTracking() on r.DriverId equals d.Id
                          where p.Status == "Paid" && b.Status == "Completed" && r.Status == "Completed" &&
                                (isAdmin || r.DriverId == filterDriver)
-                         select new { p.Id, p.BookingId, RideId = r.Id, d.FullName, r.Origin, r.Destination, p.Method, p.Amount, p.RecordedAt }).ToListAsync();
+                         select new { p.Id, p.BookingId, RideId = r.Id, d.FullName, r.Origin, r.Destination, p.Method, p.Amount, RecordedAt = p.ConfirmedAt ?? p.RecordedAt }).ToListAsync();
         // Match the wallet's one paid record per booking, and preserve legacy channels separately.
         var all = raw.Where(p=>p.Amount>0 && p.Method!="UniHop QR (Demo)").GroupBy(p=>p.BookingId)
             .Select(g=>g.OrderByDescending(p=>p.Id).First())
@@ -31,7 +31,7 @@ public static class FinanceReports
     {
         static string Text(string s) { if(s.Length>0 && "=+-@\t\r\n".Contains(s[0])) s="'"+s; return "\""+s.Replace("\"","\"\"")+"\""; }
         static string Money(decimal n) => n.ToString("0.00",CultureInfo.InvariantCulture);
-        var output = new List<string> { "PaymentId,BookingId,RideId,Driver,Route,Method,GrossFareRM,CommissionRM,DriverShareRM,RecordedMalaysiaTime" };
+        var output = new List<string> { "PaymentId,BookingId,RideId,Driver,Route,Method,GrossFareRM,CommissionRM,DriverShareRM,ConfirmationOrRecordedMalaysiaTime" };
         foreach(var r in report.Rows) output.Add(string.Join(",",r.PaymentId,r.BookingId,r.RideId,Text(r.Driver),Text(r.Route),Text(r.Method),Money(r.Gross),Money(r.Commission),Money(r.Net),Text(FinancePeriod.Local(r.RecordedAt).ToString("yyyy-MM-dd HH:mm:ss"))));
         return new UTF8Encoding(true).GetBytes(string.Join("\r\n",output));
     }

@@ -29,6 +29,7 @@ public static class PassengerReceiptPdf
         Text("RM "+row.Amount.ToString("N2",CultureInfo.InvariantCulture),48,669,23,true,"0.65 0.29 0.48");
         Field("Receipt no.",row.PaymentNumber);Field("Booking no.",$"B-{row.BookingId}");Field("Passenger",row.Passenger);Field("Driver",row.Driver);
         Field("Vehicle",row.Vehicle+" / "+row.Plate);Field("Payment method",row.Method);Field("Payment status",row.Status);Field("Recorded (MYT)",FinancePeriod.Local(row.RecordedAt).ToString("dd MMM yyyy HH:mm",CultureInfo.InvariantCulture));
+        if(row.ConfirmedAt.HasValue)Field("Confirmed (MYT)",row.ConfirmedLabel);
         Field("Pickup",PassengerRideCentre.English(row.Pickup));Field("Destination",PassengerRideCentre.English(row.Destination));
         Line(cursor-4);Text("Confirmed within UniHop. Not a bank-issued receipt or validated LHDN e-Invoice.",48,cursor-22,9);
         Text("For original non-Latin names or addresses, print the online receipt.",48,cursor-36,9);

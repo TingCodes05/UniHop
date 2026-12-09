@@ -17,6 +17,11 @@ public sealed class PassengerPaymentRow
     public decimal Amount { get; init; }
     public DateTime RecordedAt { get; init; }
     public bool HasProof { get; init; }
+    public DateTime? ConfirmedAt {get;init;}
+    public string? CorrectionNote {get;init;}
+    public int Seats {get;init;}=1;
+    public DateTime EffectiveDate=>ConfirmedAt??RecordedAt;
+    public string ConfirmedLabel=>ConfirmedAt.HasValue?FinancePeriod.Local(ConfirmedAt.Value).ToString("dd MMM yyyy · hh:mm tt",CultureInfo.InvariantCulture):"Not available for legacy payments";
     public bool Paid => Status == "Paid";
     public string PaymentNumber => Id > 0 ? $"P-{Id}" : "Not submitted";
     public string LocalDate => FinancePeriod.Local(RecordedAt).ToString("dd MMM yyyy · hh:mm tt", CultureInfo.InvariantCulture);

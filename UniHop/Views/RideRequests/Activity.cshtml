@@ -1,0 +1,4 @@
+@model List<RideRequestActivity>
+@{ViewData["Title"]="Booking Activity";}
+<link rel="stylesheet" href="~/css/unihop-phase-eleven-rides.css" asp-append-version="true"/>
+<div class="p11-centre"><header class="p11-heading"><div><h1>Booking Activity</h1><p>Your request changes recorded after Phase 14. Earlier activity is not reconstructed.</p></div><a class="btn subtle" href="/ride-requests">My Ride Requests</a></header>@if(Model.Count==0){<section class="p11-card p11-workspace">No recorded activity yet.</section>}@foreach(var row in Model){<section class="p11-card p11-workspace"><h3>@row.Action · R-@row.RequestId</h3><p>@row.Detail</p><small>@FinancePeriod.Local(row.At).ToString("dd MMM yyyy HH:mm") MYT</small></section>}</div>

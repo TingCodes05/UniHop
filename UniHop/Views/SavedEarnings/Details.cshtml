@@ -1,0 +1,4 @@
+@model FinanceReportVm
+@{var saved=(SavedEarningsReport)ViewBag.SavedReport;ViewData["Title"]=saved.Title;}
+<section class="panel p3-section"><h1>@saved.Title</h1><p>Live report based on your saved filters.</p><div class="form-actions"><a class="btn subtle" href="/earnings-reports">Saved Reports</a><a class="btn subtle" href="/earnings-reports/edit/@saved.Id">Edit Report</a><a class="btn primary" href="/earnings-reports/pdf/@saved.Id">Download PDF</a></div></section>
+<partial name="_FinanceReport" model="Model" />

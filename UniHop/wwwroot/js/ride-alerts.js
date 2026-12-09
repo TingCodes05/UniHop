@@ -109,7 +109,7 @@
     window.openUniHopChat = openChat;
     window.UniHopRide = {openChat, chatThrough, chatSeen, startCall: (id,name) => voice.dial(Number(id),name)};
     const opensRequest = a => a.kind === 'Request' || a.kind === 'Accepted';
-    const labels = {Request:'New ride request', RequestRemoved:'Ride request deleted', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', ScheduledReminder:'Scheduled ride reminder', PointsExpiry:'Reward points expiry', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
+    const labels = {Request:'New ride request', RequestRemoved:'Ride request deleted', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', RideCancelled:'Ride cancelled', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', ScheduledReminder:'Scheduled ride reminder', PointsExpiry:'Reward points expiry', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
     function action(a) {
         if(a.rideRequestId<=0){
             post('read/'+a.id).catch(()=>{});

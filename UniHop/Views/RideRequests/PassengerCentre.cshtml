@@ -15,6 +15,7 @@
     <header class="p11-heading"><div><span class="p11-kicker">UNIHOP / PASSENGER</span><h1>@ViewData["Title"]</h1><p>@(Model.Bookings?"Track accepted journeys, payment records and trip history.":"Manage your requests and track their progress from booking to payment.")</p></div><div class="p11-actions"><a class="btn subtle" href="@(Model.Bookings?"/ride-requests":"/m/bookings")">@(Model.Bookings?"My Ride Requests":"My Bookings")</a>@if(Model.Bookings){<a class="btn subtle" href="/m/bookings/export">Export CSV</a>}<a class="btn primary" href="/ride-requests/new">+ Request a Ride</a></div></header>
     @if(TempData["Error"]!=null){<div class="alert error" role="alert">@TempData["Error"]</div>}
     @if(TempData["Toast"]!=null){<div class="alert success" role="status">@TempData["Toast"]</div>}
+    <section class="p11-card p11-workspace"><div class="p11-heading"><div><h2>Trip Statistics</h2><p>Completed trips: @Model.CompletedTrips · Known distance: @((Model.CompletedDistanceMetres/1000m).ToString("0.00")) km (estimated)</p></div><a class="btn subtle" href="/ride-requests/activity">Booking Activity</a></div></section>
     <section class="p11-metrics" aria-label="Ride overview">
     @foreach(var item in categories.Where(c=>c.Item1 is "pending" or "active" or "completed" or "cancelled"))
     {<a class="p11-card p11-metric @(Model.Tab==item.Item1?"selected":"")" href="@FilterUrl(item.Item1)"><span class="p11-icon"><partial name="_PhaseSixIcon" model="item.Item3" /></span><span>@item.Item2</span><strong>@Count(item.Item1)</strong></a>}
@@ -47,6 +48,7 @@
             <article class="p11-card p11-ride" id="@cardId">
                 <header class="p11-ride-head"><span class="p11-icon"><partial name="_PhaseSixIcon" model="typeIcon" /></span><div><h3>@(row.RideType=="now"?"Ride Now":"Schedule Ride")</h3><small>@(rid.HasValue?$"R-{rid}":"Legacy booking") @(bid.HasValue?$" · B-{bid}":"")</small></div><span class="p11-status @row.Category">@row.Status</span></header>
                 <div class="p11-route"><div><span class="p11-dot"></span><div><small>Pickup</small><strong><partial name="_RidePlace" model="PassengerRideCentre.English(row.Origin)" /></strong></div></div><div><span class="p11-dot destination"></span><div><small>Destination</small><strong><partial name="_RidePlace" model="PassengerRideCentre.English(row.Destination)" /></strong></div></div></div>
+                @if(!string.IsNullOrWhiteSpace(r?.CancellationReason)){<p class="p11-note"><strong>Cancellation reason:</strong> @r.CancellationReason</p>}
                 @if(!string.IsNullOrWhiteSpace(r?.PickupNotes)){<p class="p11-note"><strong>Pickup notes:</strong> @r.PickupNotes</p>}
                 <div class="p11-facts"><div><small>@(row.RideType=="now"?"Requested departure":"Scheduled departure")</small><strong>@DateLabel(row.Departure)</strong></div><div><small>Passengers</small><strong>@row.Seats seat(s)</strong></div><div><small>Distance</small><strong>@(r?.DistanceMetres is int metres?(metres/1000m).ToString("0.00",english)+" km": "Unavailable")</strong></div><div><small>Estimated travel</small><strong>@(r?.EstimatedDurationSeconds is int seconds?Math.Ceiling(seconds/60d).ToString("0",english)+" min":"Unavailable")</strong></div></div>
                 @if(r?.EstimatedDurationSeconds is int duration && duration>=0 && (row.Category is "pending" or "active"))
@@ -65,7 +67,7 @@
                     @if(r!=null && b==null && r.Status=="Open")
                     {
                         if(row.Category=="pending"){<a class="btn primary" href="/ride-requests/edit/@rid">Edit Request</a>}
-                        <form method="post" action="/ride-requests/cancel/@rid" data-p5-once data-p11-confirm="Cancel this open ride request?">@Html.AntiForgeryToken()<button type="submit" class="btn subtle">Cancel Request</button></form>
+                        <a class="btn subtle" href="/ride-requests/cancel/@rid">Cancel Request</a>
                     }
                     @if(bid.HasValue)
                     {
@@ -77,6 +79,7 @@
                             if(r?.Status=="Accepted" && r.AcceptedDriverId.HasValue)
                             {<button class="btn subtle" type="button" data-p11-chat="@rid">Contact Driver</button>}
                         }
+                        if(b!.Status=="Confirmed" && rid.HasValue && payment==null){<a class="btn subtle" href="/ride-requests/cancel/@rid">Cancel Ride</a>}
                         if(b!.Status=="Requested"&&!row.Paid){<a class="btn subtle" href="/m/bookings/edit/@bid">Change Seats</a><a class="btn subtle" href="/m/bookings/delete/@bid">Cancel Booking</a>}
                         if(b.Status is "Boarded" or "Completed")
                         {

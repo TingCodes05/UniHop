@@ -691,7 +691,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     p!.BookingId=bookingId;p.Amount=b.TotalFare;p.Method=method;p.Reference=Get(f,"Reference");
                     if(!id.HasValue)db.Payments.Add(p);
                     if(id.HasValue){var s=Get(f,"Status");Check(new[]{"Pending","Paid","Void"}.Contains(s),"Invalid payment status.");
-                        Check(s!="Paid" || method!="Cash","Cash must be confirmed by the assigned driver.");p.Status=s;}
+                        Check(s!="Paid" || method!="Cash","Cash must be confirmed by the assigned driver.");p.Status=s;if(s=="Paid")p.ConfirmedAt=DateTime.UtcNow;}
                     break;
                 }
                 case "reviews":
@@ -824,6 +824,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         if(await db.Payments.AnyAsync(p=>p.BookingId==booking.Id && p.Id!=payment.Id && p.Status=="Paid"))
             return(false,"A paid record already exists for this booking.");
         payment.Status="Paid";
+        payment.ConfirmedAt=DateTime.UtcNow;
         await db.SaveChangesAsync();
         await AwardFarePointsIfEligible(booking);
         await db.SaveChangesAsync();
@@ -858,6 +859,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         if(await db.Payments.AnyAsync(p=>p.BookingId==booking.Id && p.Id!=payment.Id && p.Status=="Paid"))
             return(false,"A paid record already exists for this booking.");
         payment.Status="Paid";
+        payment.ConfirmedAt=DateTime.UtcNow;
         await db.SaveChangesAsync();
         await AwardFarePointsIfEligible(booking);
         await db.SaveChangesAsync();
@@ -897,7 +899,11 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             b.BoardedUtc ??= DateTime.UtcNow;
         }
         else return(false,"Invalid booking action.");
-        await db.SaveChangesAsync();
+        var expected=action=="board"?"Confirmed":"Requested";
+        var target=b.Status;var boarded=b.BoardedUtc;
+        db.Entry(b).State=EntityState.Detached;
+        var changed=await db.Bookings.Where(x=>x.Id==bookingId && x.Status==expected && db.RideOffers.Any(r=>r.Id==x.RideOfferId && r.Status=="Scheduled" && r.DriverId==uid)).ExecuteUpdateAsync(u=>u.SetProperty(x=>x.Status,target).SetProperty(x=>x.BoardedUtc,boarded));
+        if(changed!=1)return(false,"The booking changed. Refresh before continuing.");
         return(true, action=="accept" ? "Booking accepted. The passenger can see Confirmed in My Bookings." :
                     action=="board" ? "Passenger marked as boarded. Payment can now be arranged." :
                     "Booking request declined. Seats released.");

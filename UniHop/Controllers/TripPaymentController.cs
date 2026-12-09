@@ -99,6 +99,32 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         return RedirectToAction("Index", "Modules", new { module = "payments" });
     }
 
+    [Authorize(Roles="Passenger")]
+    [HttpPost("Correct/{paymentId:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> Correct(int paymentId,string operation,bool acknowledge,IFormFile? receiptImage)
+    {
+        IActionResult Back()=>RedirectToAction("Details","PassengerPayments",new{id=paymentId});
+        if(!acknowledge){TempData["Error"]="Confirm the statement before continuing.";return Back();}
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if(db.Database.IsSqlServer())await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Payments WITH (UPDLOCK) WHERE Id={paymentId}");
+        var row=await (from p in db.Payments join b in db.Bookings on p.BookingId equals b.Id where p.Id==paymentId && b.PassengerId==UserId select new{Payment=p,Booking=b}).SingleOrDefaultAsync();
+        if(row==null)return NotFound();var payment=row.Payment;
+        if(payment.Status!="Pending" || row.Booking.Status is not ("Boarded" or "Completed") || await db.Payments.AnyAsync(p=>p.BookingId==payment.BookingId && p.Id!=paymentId && p.Status!="Void")) {TempData["Error"]="Only the current pending payment can be corrected.";return Back();}
+        if(operation=="void-cash" && payment.Method=="Cash" && string.IsNullOrWhiteSpace(payment.Reference)){
+            payment.Status="Void";payment.CorrectionNote="Passenger withdrew unpaid cash selection; no cash received declared.";
+            await db.SaveChangesAsync();await tx.CommitAsync();await SmartRideAlerts.Booking(db,delivery,payment.BookingId,"PaymentPending",User.Identity?.Name??"Passenger","Cash selection withdrawn. Check the current payment record before collecting payment.","driver");
+            TempData["Toast"]="Unpaid cash selection cancelled. Choose the correct payment method.";return RedirectToAction(nameof(Checkout),new{bookingId=payment.BookingId});
+        }
+        if(operation=="replace-proof" && payment.Method=="UniHop QR" && receiptImage!=null && receiptImage.Length>0){
+            string reference;try{reference=await files.SaveImage(receiptImage);}catch(InvalidOperationException ex){TempData["Error"]=ex.Message;return Back();}
+            payment.Status="Void";payment.CorrectionNote="Superseded receipt only. No refund or reversal of money.";
+            var replacement=new PaymentRecord{BookingId=payment.BookingId,Amount=payment.Amount,Method=payment.Method,Reference=reference,Status="Pending",RecordedAt=DateTime.UtcNow,CorrectionNote=$"Corrected proof for P-{payment.Id}. Do not pay again."};
+            db.Payments.Add(replacement);await db.SaveChangesAsync();await tx.CommitAsync();await SmartRideAlerts.Booking(db,delivery,payment.BookingId,"PaymentPending",User.Identity?.Name??"Passenger","Corrected QR proof submitted. Review the new receipt; do not collect twice.","driver");
+            TempData["Toast"]="Corrected proof submitted. Do not pay again.";return RedirectToAction("Details","PassengerPayments",new{id=replacement.Id});
+        }
+        TempData["Error"]="This correction is not permitted. Actual transfers require manual reconciliation.";return Back();
+    }
+
     [Authorize(Roles = "Passenger,Admin")]
     [HttpGet("PlatformQr/{bookingId:int}")]
     [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
