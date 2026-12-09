@@ -144,7 +144,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         return x*x + y*y <= 350d*350d;
     }
     [HttpPost("new")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(string origin,string destination,DateTime departure,int seats, string? originPin, string? destinationPin, string? departureMode)
+    public async Task<IActionResult> Create(string origin,string destination,DateTime departure,int seats, string? originPin, string? destinationPin, string? departureMode, string? pickupNotes = null)
     {
         if(Role!="Passenger")return Denied();
         origin=(origin??"").Trim();destination=(destination??"").Trim();
@@ -156,6 +156,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.Departure = departure == default ? "" : departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = seats;
         ViewBag.OriginPin = originPin; ViewBag.DestinationPin = destinationPin;
+        pickupNotes = string.IsNullOrWhiteSpace(pickupNotes) ? null : pickupNotes.Trim();
+        ViewBag.PickupNotes = pickupNotes;
         var start = MapPin.Parse(originPin);
         var end = MapPin.Parse(destinationPin);
         string? error = null;
@@ -169,13 +171,14 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         else if (departure == default) error = "Please select a departure date and time.";
         else if (!immediate && departure <= RideTiming.Now) error = "Please select a future departure date and time.";
         else if (seats is < 1 or > 7) error = "Passenger seats must be between 1 and 7.";
+        else if (pickupNotes?.Length > 200) error = "Pickup notes must be 200 characters or less.";
         if (error != null) { ViewBag.Error=error; return View(); }
         try
         {
             var quote=await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
             if(!immediate && departure<=RideTiming.Now){ViewBag.Error="Departure has passed. Choose a future time.";return View();}
             var request = new PassengerRideRequest { PassengerId=Uid, Origin=origin, Destination=destination,
-                OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, Departure=immediate?RideTiming.Now:departure, IsImmediate=immediate, Seats=seats,
+                OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, PickupNotes=pickupNotes, Departure=immediate?RideTiming.Now:departure, IsImmediate=immediate, Seats=seats,
                 TotalFare=quote.TotalFare, DistanceMetres=(int)(quote.Kilometres*1000m), EstimatedDurationSeconds=((int)decimal.Ceiling(quote.Minutes)*60), Status="Open" };
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             // A repeated browser submission must not create a second identical active request.
@@ -232,10 +235,11 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.DepartureMode=request.IsImmediate?"now":"scheduled";
         ViewBag.Departure = request.Departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = request.Seats;
+        ViewBag.PickupNotes = request.PickupNotes;
         return View("Create");
     }
     [HttpPost("edit/{id:int}")][ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, string origin, string destination, DateTime departure, int seats, string? originPin, string? destinationPin, string? departureMode)
+    public async Task<IActionResult> Edit(int id, string origin, string destination, DateTime departure, int seats, string? originPin, string? destinationPin, string? departureMode, string? pickupNotes = null)
     {
         if (Role != "Passenger") return Denied();
         var request = await db.PassengerRideRequests
@@ -255,6 +259,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         ViewBag.Departure = departure == default ? "" : departure.ToString("yyyy-MM-ddTHH:mm");
         ViewBag.Seats = seats;
         ViewBag.OriginPin = originPin; ViewBag.DestinationPin = destinationPin;
+        pickupNotes = string.IsNullOrWhiteSpace(pickupNotes) ? null : pickupNotes.Trim();
+        ViewBag.PickupNotes = pickupNotes;
         var start = MapPin.Parse(originPin);
         var end = MapPin.Parse(destinationPin);
         string? error = null;
@@ -267,18 +273,27 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         else if (!IsCampus(start?.Coordinates ?? origin) && !IsCampus(end?.Coordinates ?? destination)) error = "Pickup or destination must be TAR UMT Sabah Branch.";
         else if (!immediate && departure <= RideTiming.Now) error = "Please select a future departure time.";
         else if (seats is < 1 or > 7) error = "Passenger seats must be between 1 and 7.";
+        else if (pickupNotes?.Length > 200) error = "Pickup notes must be 200 characters or less.";
         if (error != null) { ViewBag.Error = error; return View("Create"); }
         try
         {
             var quote = await fareService.Quote(start?.Coordinates ?? origin, end?.Coordinates ?? destination, seats);
             if(!immediate && departure<=RideTiming.Now){ViewBag.Error="Departure has passed. Choose a future time.";return View("Create");}
             var savedDeparture=immediate?RideTiming.Now:departure;
+            await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            var replayCutoff=DateTime.UtcNow.AddMinutes(-2);
+            var duplicate=await db.PassengerRideRequests.AsNoTracking().AnyAsync(q=>q.Id!=id && q.PassengerId==Uid &&
+                (q.Status=="Open" || q.Status=="Accepted") && q.IsImmediate==immediate && q.Seats==seats &&
+                q.Origin==origin && q.Destination==destination && q.OriginPin==quote.OriginPin && q.DestinationPin==quote.DestinationPin &&
+                (immediate?q.CreatedAt>=replayCutoff:q.Departure==departure));
+            if(duplicate){ViewBag.Error="An identical active request already exists. Your changes were not saved.";return View("Create");}
             // An acceptance and an edit cannot commit competing stop information.
             var updated = await db.PassengerRideRequests
                 .Where(r => r.Id == id && r.PassengerId == Uid && r.Status == "Open")
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(r => r.Origin, origin).SetProperty(r => r.Destination, destination)
                     .SetProperty(r => r.OriginPin, quote.OriginPin).SetProperty(r => r.DestinationPin, quote.DestinationPin)
+                    .SetProperty(r => r.PickupNotes, pickupNotes)
                     .SetProperty(r => r.Departure, savedDeparture).SetProperty(r => r.IsImmediate, immediate).SetProperty(r => r.Seats, seats)
                     .SetProperty(r => r.TotalFare, quote.TotalFare)
                     .SetProperty(r => r.DistanceMetres, (int?)(int)(quote.Kilometres*1000m))
@@ -288,10 +303,13 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                 TempData["Error"] = "This request was accepted or closed before the changes could be saved.";
                 return RedirectToAction(nameof(Index));
             }
+            await tx.CommitAsync();
             TempData["Toast"] = "Your ride request has been updated.";
             return RedirectToAction(nameof(Index));
         }
         catch (InvalidOperationException ex) { ViewBag.Error = ex.Message; return View("Create"); }
+        catch (Exception ex) when (ex is DbUpdateException or System.Data.Common.DbException)
+        { ViewBag.Error = "The changes could not be saved. Check My Ride Requests before retrying."; return View("Create"); }
     }
     [HttpPost("cancel/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> Cancel(int id)

@@ -17,7 +17,7 @@
     const category=el('ra-category'), readAll=el('ra-read-all');
     const group=a=>['Message','MissedCall','LostFoundMessage'].includes(a.kind)?'Messages':
         ['PaymentPending','PaymentPaid','Withdrawal'].includes(a.kind)?'Finance':
-        ['Request','Accepted','RequestRemoved','BookingAccepted','BookingRejected','Arrived','Boarded','TripCompleted'].includes(a.kind)?'Rides':'System';
+        ['Request','Accepted','RequestRemoved','BookingAccepted','BookingRejected','Arrived','Boarded','TripCompleted','ScheduledReminder'].includes(a.kind)?'Rides':'System';
     category.onchange=()=>{listKey='';render(Number(badge.textContent)||0,items);};
     readAll.onclick=async()=>{readAll.disabled=true;try{await post('read-all');await refresh();}catch{status.textContent='Could not mark notifications as read. Please retry.';}finally{readAll.disabled=false;}};
     el('ra-history').onclick=()=>{showHistory=!showHistory;el('ra-history').textContent=showHistory?'Show unread':'Show history';listKey='';render(Number(badge.textContent)||0,items);};
@@ -109,11 +109,12 @@
     window.openUniHopChat = openChat;
     window.UniHopRide = {openChat, chatThrough, chatSeen, startCall: (id,name) => voice.dial(Number(id),name)};
     const opensRequest = a => a.kind === 'Request' || a.kind === 'Accepted';
-    const labels = {Request:'New ride request', RequestRemoved:'Ride request deleted', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
+    const labels = {Request:'New ride request', RequestRemoved:'Ride request deleted', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', ScheduledReminder:'Scheduled ride reminder', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
     function action(a) {
         if(a.rideRequestId<=0){
             post('read/'+a.id).catch(()=>{});
-            if(a.kind==='DocExpiry')location.assign('/DocumentRenewal');
+            if(a.kind==='ScheduledReminder')location.assign('/live-trip/'+(-a.rideRequestId));
+            else if(a.kind==='DocExpiry')location.assign('/DocumentRenewal');
             else if(a.kind==='LostFoundMessage')location.assign('/lost-found-chat/'+(-a.rideRequestId));
             else if(a.kind==='PaymentPending')location.assign('/m/payments');
             else if(['TripCompleted','PaymentPaid','Withdrawal','Safety'].includes(a.kind))window.UniHopSmart?.show(a);

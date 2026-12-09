@@ -1,5 +1,6 @@
 @{ var editId = (int?)ViewBag.EditId; bool embedded = ViewData["PhaseOneEmbedded"] is true; bool schedule = (string?)ViewBag.DepartureMode == "scheduled"; }
-<div class="@(embedded ? "phase-one-form" : "panel ride-request-panel")" style="@(embedded ? "line-height:1.5" : "max-width:780px;margin:20px auto;padding:24px 28px 28px;line-height:1.6")">
+<link rel="stylesheet" href="~/css/unihop-phase-seven-booking.css" asp-append-version="true" />
+<div class="p7-booking @(embedded ? "phase-one-form" : "panel ride-request-panel")" data-draft-user="@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)">
     @if(embedded){<h2>Book your next ride</h2>}else{<h1 style="margin:0 0 10px">
         @(editId.HasValue ? "Edit Ride Request" : "Request a Ride")
     </h1>}
@@ -12,29 +13,43 @@
 <form id="rideRequestForm" method="post" action="@(editId.HasValue ? $"/ride-requests/edit/{editId.Value}" : "/ride-requests/new")">@Html.AntiForgeryToken()
 <input type="hidden" id="requestOriginPin" name="originPin" value="@ViewBag.OriginPin" />
 <input type="hidden" id="requestDestinationPin" name="destinationPin" value="@ViewBag.DestinationPin" />
-<div class="form-group"><label for="requestOrigin">Pickup point *</label><input id="requestOrigin" name="origin" maxlength="110" value="@ViewBag.Origin" required placeholder="TAR UMT Sabah Branch, Kota Kinabalu" />
-<button class="btn subtle small" type="button" data-request-map="origin">Choose Pickup on Map</button> <button class="btn subtle small" type="button" data-campus="origin">Use TAR UMT</button></div>
-<div class="form-group"><label for="requestDestination">Destination *</label><input id="requestDestination" name="destination" maxlength="110" value="@ViewBag.Destination" required placeholder="Exact destination or selected map pin" />
-<button class="btn subtle small" type="button" data-request-map="destination">Choose Destination on Map</button> <button class="btn subtle small" type="button" data-campus="destination">Use TAR UMT</button></div>
-
-<fieldset class="phase-mode"><legend>Departure date and time *</legend><div class="phase-mode-options">
-<label><input type="radio" name="departureMode" value="now" checked="@(!schedule)"/><span><strong>⚡ Ride Now</strong><small>Request a ride as soon as possible</small></span></label>
-<label><input type="radio" name="departureMode" value="scheduled" checked="@schedule"/><span><strong>Schedule Ride</strong><small>Choose a future date and time</small></span></label></div>
-<p id="rideNowHelp" hidden="@schedule">Find a driver now. Open immediate requests expire after 30 minutes.</p>
-<div id="scheduledFields" hidden="@(!schedule)"><label for="requestDeparture">Departure date and time (Malaysia time)</label><input id="requestDeparture" name="departure" type="datetime-local" value="@ViewBag.Departure" required="@schedule" disabled="@(!schedule)" /></div></fieldset>
-<a class="btn subtle small" href="/ride-preferences/places">Favourite places</a>
-<div class="form-group"><label for="requestSeats">Passenger seats *</label><input id="requestSeats" name="seats" type="number" min="1" max="7" value="@(ViewBag.Seats == null ? 1 : ViewBag.Seats)" required /></div>
-<div class="phase-quote" aria-live="polite">
+<div class="p7-layout"><div class="p7-fields">
+<section class="p7-section"><h3>Where are you going?</h3><p class="p7-help">At least one location must be TAR UMT Sabah Branch.</p>
+<div class="p7-locations">
+ <div class="p7-location-fields">
+ <div class="form-group"><label for="requestOrigin"><span class="p7-dot pickup"></span> Pickup point *</label><div class="p7-input-row"><input id="requestOrigin" name="origin" maxlength="110" value="@ViewBag.Origin" required placeholder="Choose pickup location" /><button class="btn subtle" type="button" data-request-map="origin" aria-label="Choose Pickup on Map" title="Choose Pickup on Map">Map</button></div><div class="p7-chips"><button class="btn subtle small" type="button" data-campus="origin">TAR UMT</button><button class="btn subtle small" type="button" data-p7-places="origin">Saved &amp; recent</button></div></div>
+ <div class="form-group"><label for="requestDestination"><span class="p7-dot dropoff"></span> Destination *</label><div class="p7-input-row"><input id="requestDestination" name="destination" maxlength="110" value="@ViewBag.Destination" required placeholder="Choose destination" /><button class="btn subtle" type="button" data-request-map="destination" aria-label="Choose Destination on Map" title="Choose Destination on Map">Map</button></div><div class="p7-chips"><button class="btn subtle small" type="button" data-campus="destination">TAR UMT</button><button class="btn subtle small" type="button" data-p7-places="destination">Saved &amp; recent</button></div></div>
+ </div><button class="btn subtle p7-swap" id="p7Swap" type="button" title="Swap pickup and destination" aria-label="Swap pickup and destination">⇅</button>
+</div></section>
+<fieldset class="phase-mode p7-section"><legend>When would you like to ride?</legend><div class="phase-mode-options">
+<label><input type="radio" name="departureMode" value="now" checked="@(!schedule)"/><span><strong>Ride Now</strong><small>As soon as possible</small></span></label>
+<label><input type="radio" name="departureMode" value="scheduled" checked="@schedule"/><span><strong>Schedule Ride</strong><small>Plan your journey</small></span></label></div>
+<p id="rideNowHelp" hidden="@schedule" class="p7-help">Open immediate requests expire after 30 minutes if no driver accepts.</p>
+<div id="scheduledFields" hidden="@(!schedule)">
+ <label for="p7Date">Departure date (Malaysia time)</label><div id="p7QuickDates" class="p7-quick-dates"></div>
+ <input id="p7Date" type="date" />
+ <label for="p7Hour">Departure time</label><div class="p7-time"><select id="p7Hour" aria-label="Hour"></select><span>:</span><select id="p7Minute" aria-label="Minute"></select><select id="p7Period" aria-label="AM or PM"><option>AM</option><option>PM</option></select></div>
+ <input id="requestDeparture" name="departure" type="hidden" value="@ViewBag.Departure" disabled="@(!schedule)" />
+ <p id="p7TimeError" role="alert" class="p7-help"></p><p class="p7-help">Your ride is confirmed only when a driver accepts your request.</p>
+</div></fieldset>
+<section class="p7-section p7-passengers"><div><h3>Passengers</h3><p class="p7-help">Including yourself · Maximum 7</p></div><div class="p7-stepper"><button class="btn subtle" type="button" id="p7Minus" aria-label="Remove passenger">−</button><input id="requestSeats" name="seats" type="number" min="1" max="7" value="@(ViewBag.Seats == null ? 1 : ViewBag.Seats)" required aria-label="Passenger seats"/><button class="btn subtle" type="button" id="p7Plus" aria-label="Add passenger">+</button></div></section>
+<section class="p7-section"><label for="p7Notes">Pickup notes (optional)</label><textarea id="p7Notes" name="pickupNotes" maxlength="200" rows="2" placeholder="e.g. Wait at the main entrance">@ViewBag.PickupNotes</textarea><p class="p7-help">Visible to eligible drivers. Do not include private contact or sensitive information.</p></section>
+@if(!editId.HasValue){<div class="p7-chips p7-draft"><button class="btn subtle small" id="p7SaveDraft" type="button">Save draft</button><button class="btn subtle small" id="p7RestoreDraft" type="button" hidden>Restore draft</button><button class="btn subtle small" id="p7ClearDraft" type="button" hidden>Clear draft</button><span id="p7DraftStatus" role="status" class="p7-help"></span></div>}
+</div><aside class="p7-summary"><section class="p7-section"><h3>Your journey</h3><p class="p7-help" id="p7MapStatus">Choose locations to preview the road route.</p><div id="p7RouteMap" class="p7-route-map" hidden aria-label="Estimated road route"></div></section>
+<div class="phase-quote p7-section" aria-live="polite">
+ <h3>Trip summary</h3>
  <div><small>Estimated distance</small><strong id="requestDistanceResult">—</strong></div>
  <div><small>Estimated travel time</small><strong id="requestDurationResult">—</strong></div>
  <div><small>Estimated arrival</small><strong id="requestArrivalResult">—</strong></div>
- <div><small>Estimated fare</small><strong id="requestFareResult">—</strong></div>
+ <div class="p7-total"><small>Estimated total fare</small><strong id="requestFareResult">—</strong><small id="p7PerSeat"></small></div>
  <p id="requestQuoteStatus" role="status">Choose pickup and destination to calculate your route.</p>
  <button class="btn subtle small" id="requestRecalculate" type="button">Recalculate route</button>
+ <p class="p7-help">Payment: Cash or UniHop QR.</p>
 </div>
-
-<button class="btn primary" type="submit" disabled>@(editId.HasValue ? "Save Changes" : "Submit Ride Request")</button> @if(!embedded){<a class="btn subtle" href="/ride-requests">Cancel</a>}
-</form></div>
+<button class="btn primary p7-submit" type="submit" disabled>@(editId.HasValue ? "Save Changes" : "Submit Ride Request")</button> @if(!embedded){<a class="btn subtle" href="/ride-requests">Cancel</a>}
+</aside></div></form></div>
+<dialog id="p7PlacesDialog" class="p7-dialog" aria-labelledby="p7PlacesTitle"><div class="p7-dialog-head"><h3 id="p7PlacesTitle">Saved &amp; recent places</h3><button class="btn subtle" type="button" id="p7PlacesClose">Close</button></div><p id="p7PlacesStatus" role="status"></p><div id="p7PlacesList"></div><div class="p7-save-place"><label for="p7PlaceName">Save current location as a favourite</label><div class="p7-input-row"><input id="p7PlaceName" maxlength="45" placeholder="e.g. Home"/><button class="btn primary" id="p7SavePlace" type="button">Save</button></div></div><a href="/ride-preferences/places">Manage favourite places</a></dialog>
+<dialog id="p7Review" class="p7-dialog" aria-labelledby="p7ReviewTitle"><div class="p7-dialog-head"><h3 id="p7ReviewTitle">Review your ride</h3><button class="btn subtle" id="p7Edit" type="button">Edit details</button></div><p class="p7-help">Check your details before submitting. A driver still needs to accept.</p><dl id="p7ReviewDetails"></dl><p id="p7ReviewWarning" role="status" class="p7-help"></p><button class="btn primary p7-submit" id="p7Confirm" type="button">Confirm request</button></dialog>
 <dialog id="rideRequestMapDialog" aria-label="Choose location on free map" style="width:min(92vw,800px);max-width:800px;border:1px solid #e0c9d8;border-radius:18px;padding:20px;background:#fff;color:#342a36;box-shadow:0 20px 65px #0005">
  <div style="display:flex;justify-content:space-between;gap:16px;align-items:center"><h3 id="requestMapTitle" style="margin:0">Choose Location on Map</h3><button class="btn subtle" type="button" id="requestMapClose">Close</button></div>
  <p class="input-help">Search a location, choose your current location, or tap the free OpenStreetMap map to pin your location.</p>
@@ -73,14 +88,14 @@
  const seats=document.getElementById('requestSeats');
  const inputs={origin:document.getElementById('requestOrigin'),destination:document.getElementById('requestDestination')};
  const form=document.getElementById('rideRequestForm');
- const departure=document.getElementById('requestDeparture');
+ const departure=document.getElementById('requestDeparture'),notes=document.getElementById('p7Notes');
  const mode=()=>form.querySelector('[name="departureMode"]:checked')?.value||'now';
- function updateMode(){const scheduled=mode()==='scheduled';departure.setCustomValidity('');departure.disabled=!scheduled;departure.required=scheduled;document.getElementById('scheduledFields').hidden=!scheduled;document.getElementById('rideNowHelp').hidden=scheduled;const submit=form.querySelector('button[type="submit"]');if(!form.action.includes("/edit/")){submit.textContent=scheduled?'Schedule Ride':'Request Ride Now';submit.dataset.label=submit.textContent;}arrival();}
+ function updateMode(){syncScheduleMode();const scheduled=mode()==='scheduled';departure.setCustomValidity('');departure.disabled=!scheduled;departure.required=scheduled;document.getElementById('scheduledFields').hidden=!scheduled;document.getElementById('rideNowHelp').hidden=scheduled;const submit=form.querySelector('button[type="submit"]');submit.textContent=form.action.includes('/edit/')?'Review Changes':scheduled?'Review Scheduled Ride':'Review Ride Now';submit.dataset.label=submit.textContent;arrival();}
  form.querySelectorAll('[name="departureMode"]').forEach(r=>r.addEventListener('change',updateMode));
  const durationResult=document.getElementById('requestDurationResult');
  const arrivalResult=document.getElementById('requestArrivalResult');
  const quoteStatus=document.getElementById('requestQuoteStatus');
- let fareTimer=null,requestNumber=0,quoteAbort=null,minutes=null,quotedKey=null,submitting=false;
+ let fareTimer=null,requestNumber=0,quoteAbort=null,minutes=null,quotedKey=null,submitting=false,confirmed=false;
  const submitButton=form.querySelector('button[type="submit"]'), quotePanel=quoteStatus.closest('.phase-quote');
  const currentKey=()=>JSON.stringify([inputs.origin.value.trim(),inputs.destination.value.trim(),pins.origin.value,pins.destination.value,seats.value]);
  function busy(on){quotePanel.setAttribute('aria-busy',String(on));}
@@ -93,7 +108,7 @@
   const day=d=>d.toLocaleDateString('en-MY',{timeZone:'Asia/Kuala_Lumpur',day:'numeric',month:'short',year:'numeric'});const sameDay=day(end)===day(start);
   arrivalResult.textContent=end.toLocaleTimeString('en-MY',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kuala_Lumpur'})+(sameDay?'':' · '+day(end));
  }
- function clearQuote(message){quotedKey=null;ready();minutes=null;distanceResult.textContent='—';durationResult.textContent='—';arrivalResult.textContent='—';fareResult.textContent='—';quoteStatus.textContent=message;}
+ function clearQuote(message){clearRoute();document.getElementById('p7PerSeat').textContent='';quotedKey=null;ready();minutes=null;distanceResult.textContent='—';durationResult.textContent='—';arrivalResult.textContent='—';fareResult.textContent='—';quoteStatus.textContent=message;}
  async function quoteFare(){
   quoteAbort?.abort();const abort=new AbortController();quoteAbort=abort;
   const origin=pins.origin.value||inputs.origin.value.trim(),destination=pins.destination.value||inputs.destination.value.trim();
@@ -113,7 +128,7 @@
    distanceResult.textContent=`${km.toFixed(2)} km`;
    fareResult.textContent=`RM ${total.toFixed(2)}`;
    if(q.minutes!=null&&Number.isFinite(duration)&&duration>=0){minutes=duration;durationResult.textContent=`${Math.ceil(duration)} min`;arrival();}
-   quotedKey=key;ready();
+   quotedKey=key;ready();showRoute(q.routeGeometry,key);document.getElementById('p7PerSeat').textContent=Number(q.payingSeats)>1?`RM ${Number(q.farePerSeat).toFixed(2)} per seat`:'';
    quoteStatus.textContent='Road route estimate · no live traffic. '+(Number(q.payingSeats)>1?`RM ${Number(q.farePerSeat).toFixed(2)} per seat.`:'RM 1.50 per km.');
   }catch(err){if(n===requestNumber){clearQuote(err.name==='AbortError'?'Route calculation timed out. Select Recalculate route to retry.':(err.message||'Route unavailable. Please retry.'));}}
   finally{clearTimeout(timeout);if(n===requestNumber){fareButton.disabled=false;busy(false);ready();}}
@@ -126,16 +141,49 @@
  [...Object.values(inputs),seats].forEach(input=>{input.addEventListener('change',()=>{if(quotedKey!==currentKey())scheduleFare();});input.addEventListener('input',scheduleFare);});
  departure.addEventListener('input',arrival);departure.addEventListener('change',arrival);
  // Fill a previous route, but always require a new departure and a new confirmation.
- document.addEventListener('click',e=>{const b=e.target.closest('[data-phase-rebook]');if(!b)return;inputs.origin.value=b.dataset.origin;inputs.destination.value=b.dataset.destination;pins.origin.value=b.dataset.originPin||'';pins.destination.value=b.dataset.destinationPin||'';seats.value=b.dataset.seats||'1';departure.value='';scheduleFare();form.scrollIntoView({block:'start',behavior:'smooth'});if(mode()==='scheduled')departure.focus({preventScroll:true});});
+ document.addEventListener('click',e=>{const b=e.target.closest('[data-phase-rebook]');if(!b)return;inputs.origin.value=b.dataset.origin;inputs.destination.value=b.dataset.destination;pins.origin.value=b.dataset.originPin||'';pins.destination.value=b.dataset.destinationPin||'';seats.value=b.dataset.seats||'1';notes.value='';departure.value='';setDateTime('');syncSeats();scheduleFare();form.scrollIntoView({block:'start',behavior:'smooth'});if(mode()==='scheduled')dateInput.focus({preventScroll:true});});
  form.addEventListener('submit',e=>{
   if(submitting||quotedKey!==currentKey()){e.preventDefault();ready();return;}
-  if(mode()==='scheduled' && !(new Date(departure.value+'+08:00').getTime()>Date.now())){e.preventDefault();departure.setCustomValidity('Choose a future departure time (Malaysia time).');departure.reportValidity();return;}
-  submitting=true;ready();submitButton.textContent='Submitting…';
+  if(!validSchedule()){e.preventDefault();confirmed=false;return;}
+  if(!confirmed){e.preventDefault();openReview();return;}
+  confirmed=false;submitting=true;ready();submitButton.textContent='Submitting…';clearDraft(false);
  });
- departure.addEventListener('input',()=>departure.setCustomValidity(''));
- window.addEventListener('pageshow',e=>{if(e.persisted){submitting=false;submitButton.textContent=submitButton.dataset.label||'Submit Ride Request';scheduleFare();}});
+ window.addEventListener('pageshow',e=>{if(e.persisted){confirmed=false;submitting=false;submitButton.textContent=submitButton.dataset.label||'Review Ride';scheduleFare();}});
  const submit=form.querySelector('button[type="submit"]');if(submit)submit.dataset.label=submit.textContent;
  const params=new URLSearchParams(location.search);if(!form.action.includes('/edit/')&&params.has('favourite')){inputs.destination.value=params.get('favourite').slice(0,110);pins.destination.value=(params.get('pin')||'').slice(0,52);}
+ const dateInput=document.getElementById('p7Date'),hourInput=document.getElementById('p7Hour'),minuteInput=document.getElementById('p7Minute'),periodInput=document.getElementById('p7Period');
+ const quickDates=document.getElementById('p7QuickDates'),timeError=document.getElementById('p7TimeError');
+ const pad=n=>String(n).padStart(2,'0');
+ const myDate=offset=>new Date(Date.now()+8*3600000+offset*86400000).toISOString().slice(0,10);
+ const myNow=()=>new Date(Date.now()+8*3600000).toISOString().slice(0,16);
+ for(let i=1;i<=12;i++)hourInput.add(new Option(pad(i),String(i)));
+ for(let i=0;i<60;i++)minuteInput.add(new Option(pad(i),pad(i)));
+ function drawDates(){quickDates.replaceChildren();dateInput.min=myDate(0);for(let i=0;i<3;i++){const d=myDate(i),b=document.createElement('button');b.type='button';b.className='btn subtle';b.textContent=(i===0?'Today':i===1?'Tomorrow':new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{weekday:'short',timeZone:'UTC'}))+' · '+new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'short',timeZone:'UTC'});b.setAttribute('aria-pressed',String(dateInput.value===d));b.onclick=()=>{dateInput.value=d;syncDate();};quickDates.append(b);}}
+ function syncDate(){const h=Number(hourInput.value)%12+(periodInput.value==='PM'?12:0);departure.value=dateInput.value?`${dateInput.value}T${pad(h)}:${minuteInput.value}`:'';timeError.textContent=mode()==='scheduled'&&departure.value&&departure.value<=myNow()?'Choose a future departure time.':'';drawDates();arrival();}
+ function setDateTime(value){const m=(value||'').match(/^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})/);if(m){dateInput.value=m[1];hourInput.value=String(Number(m[2])%12||12);minuteInput.value=m[3];periodInput.value=Number(m[2])>=12?'PM':'AM';}else{dateInput.value='';hourInput.value='10';minuteInput.value='00';periodInput.value='AM';}syncDate();}
+ function syncScheduleMode(){const scheduled=mode()==='scheduled';for(const el of [dateInput,hourInput,minuteInput,periodInput])el.disabled=!scheduled;dateInput.required=scheduled;syncDate();}
+ function validSchedule(){if(mode()!=='scheduled')return true;syncDate();if(!departure.value||departure.value<=myNow()){timeError.textContent='Choose a future date and time (Malaysia time).';dateInput.focus();return false;}return true;}
+ for(const el of [dateInput,hourInput,minuteInput,periodInput])el.addEventListener('change',syncDate);
+ function syncSeats(){const n=Number(seats.value);document.getElementById('p7Minus').disabled=n<=1;document.getElementById('p7Plus').disabled=n>=7;}
+ for(const [id,delta] of [['p7Minus',-1],['p7Plus',1]])document.getElementById(id).onclick=()=>{seats.value=String(Math.min(7,Math.max(1,(Number(seats.value)||1)+delta)));syncSeats();scheduleFare();};seats.addEventListener('input',syncSeats);
+ document.getElementById('p7Swap').onclick=()=>{if(notes.value.trim()&&!window.confirm('Swap locations and clear the existing pickup notes?'))return;notes.value='';[inputs.origin.value,inputs.destination.value]=[inputs.destination.value,inputs.origin.value];[pins.origin.value,pins.destination.value]=[pins.destination.value,pins.origin.value];scheduleFare();};
+ const previewEl=document.getElementById('p7RouteMap'),mapStatus=document.getElementById('p7MapStatus');let previewMap=null,previewLayers=null,previewVersion=0,leafletPromise=null;
+ function clearRoute(){previewVersion++;if(previewLayers)previewLayers.clearLayers();previewEl.hidden=true;mapStatus.textContent='Choose locations to preview the road route.';}
+ async function showRoute(path,key){const version=++previewVersion;if(!Array.isArray(path)||path.length<2){mapStatus.textContent='Route preview unavailable. Fare and distance are still shown.';return;}try{await loadLeaflet();if(version!==previewVersion||quotedKey!==key||currentKey()!==key)return;previewEl.hidden=false;if(!previewMap){previewMap=L.map(previewEl,{scrollWheelZoom:false});L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(previewMap);previewLayers=L.layerGroup().addTo(previewMap);}previewLayers.clearLayers();const line=L.polyline(path,{color:'#a64b7b',weight:5}).addTo(previewLayers);L.circleMarker(path[0],{radius:7,color:'#fff',fillColor:'#38956f',fillOpacity:1}).bindTooltip('Pickup').addTo(previewLayers);L.circleMarker(path[path.length-1],{radius:7,color:'#fff',fillColor:'#b95468',fillOpacity:1}).bindTooltip('Destination').addTo(previewLayers);previewMap.invalidateSize();previewMap.fitBounds(line.getBounds(),{padding:[22,22],maxZoom:17});mapStatus.textContent='Estimated road route · no live traffic.';}catch{if(version===previewVersion){previewEl.hidden=true;mapStatus.textContent='Map unavailable. You can still review the route estimate.';}}}
+ const placesDialog=document.getElementById('p7PlacesDialog'),placesList=document.getElementById('p7PlacesList'),placesStatus=document.getElementById('p7PlacesStatus'),placeName=document.getElementById('p7PlaceName');let placesSide='origin',placesVersion=0;
+ async function listPlaces(){const v=++placesVersion;placesList.replaceChildren();placesStatus.textContent='Loading places…';try{const r=await fetch('/ride-preferences/booking-places',{credentials:'same-origin',cache:'no-store'});if(!r.ok||r.redirected)throw Error();const data=await r.json();if(v!==placesVersion||!placesDialog.open)return;placesStatus.textContent='';for(const [title,items] of [['Favourites',data.saved||[]],['Recent places',data.recent||[]]]){const h=document.createElement('h4');h.textContent=title;placesList.append(h);if(!items.length){const empty=document.createElement('p');empty.className='p7-help';empty.textContent='No places yet.';placesList.append(empty);}for(const x of items){const b=document.createElement('button');b.type='button';b.className='btn subtle p7-place-item';b.textContent=x.name?x.name+' · '+x.address:x.address;b.onclick=()=>{inputs[placesSide].value=x.address;pins[placesSide].value=x.pin||'';placesDialog.close();scheduleFare();};placesList.append(b);}}}catch{if(v===placesVersion)placesStatus.textContent='Unable to load saved places. Please try again.';}}
+ form.querySelectorAll('[data-p7-places]').forEach(b=>b.onclick=()=>{placesSide=b.dataset.p7Places;document.getElementById('p7PlacesTitle').textContent=placesSide==='origin'?'Choose pickup':'Choose destination';placeName.value='';placesDialog.showModal();listPlaces();});document.getElementById('p7PlacesClose').onclick=()=>placesDialog.close();placesDialog.addEventListener('close',()=>placesVersion++);
+ document.getElementById('p7SavePlace').onclick=async e=>{const b=e.currentTarget,side=placesSide,v=placesVersion;if(!placeName.value.trim()||inputs[side].value.trim().length<3){placesStatus.textContent='Choose a location and enter a favourite name first.';return;}b.disabled=true;try{const data=new FormData();data.set('name',placeName.value.trim());data.set('address',inputs[side].value.trim());data.set('pin',pins[side].value);data.set('__RequestVerificationToken',form.querySelector('[name="__RequestVerificationToken"]').value);const r=await fetch('/ride-preferences/booking-places/save',{method:'POST',credentials:'same-origin',body:data});const result=await r.json();if(!r.ok)throw Error(result.error||'Unable to save place.');if(v===placesVersion&&placesDialog.open){await listPlaces();if(placesDialog.open&&placesSide===side)placesStatus.textContent=result.message;}}catch(err){if(v===placesVersion)placesStatus.textContent=err.message||'Unable to save place.';}finally{b.disabled=false;}};
+ const review=document.getElementById('p7Review'),reviewDetails=document.getElementById('p7ReviewDetails'),reviewWarning=document.getElementById('p7ReviewWarning');let reviewKey='';
+ const submissionKey=()=>JSON.stringify([currentKey(),mode(),departure.value,notes.value]);
+ function openReview(){reviewKey=submissionKey();reviewDetails.replaceChildren();const d=mode()==='now'?'As soon as possible':new Date(departure.value+'+08:00').toLocaleString('en-MY',{timeZone:'Asia/Kuala_Lumpur',dateStyle:'medium',timeStyle:'short'});for(const [k,v] of [['Pickup',inputs.origin.value],['Destination',inputs.destination.value],['Departure',d],['Passengers',seats.value],['Pickup notes',notes.value.trim()||'None'],['Distance',distanceResult.textContent],['Travel time',durationResult.textContent],['Estimated arrival',arrivalResult.textContent],['Estimated total fare',fareResult.textContent]]){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=k;dd.textContent=v;reviewDetails.append(dt,dd);}reviewWarning.textContent='Identical active requests are checked by the server. Please do not submit the same ride twice.';review.showModal();}
+ document.getElementById('p7Edit').onclick=()=>review.close();document.getElementById('p7Confirm').onclick=()=>{review.close();if(reviewKey!==submissionKey()||quotedKey!==currentKey()){quoteStatus.textContent='Details changed. Review your ride again.';return;}if(!validSchedule()||!form.reportValidity())return;confirmed=true;form.requestSubmit(submitButton);confirmed=false;};
+ const draftKey='unihop:p7:booking:'+document.querySelector('.p7-booking').dataset.draftUser;
+ const draftSave=document.getElementById('p7SaveDraft'),draftRestore=document.getElementById('p7RestoreDraft'),draftClear=document.getElementById('p7ClearDraft'),draftStatus=document.getElementById('p7DraftStatus');
+ function draftAvailable(){if(!draftSave)return;let exists=false;try{exists=!!sessionStorage.getItem(draftKey);}catch{}draftRestore.hidden=!exists;draftClear.hidden=!exists;}
+ function clearDraft(notify=true){if(!draftSave)return;try{sessionStorage.removeItem(draftKey);if(notify)draftStatus.textContent='Draft cleared.';}catch{}draftAvailable();}
+ if(draftSave){draftSave.onclick=()=>{try{sessionStorage.setItem(draftKey,JSON.stringify({origin:inputs.origin.value,destination:inputs.destination.value,originPin:pins.origin.value,destinationPin:pins.destination.value,seats:seats.value,mode:mode(),departure:departure.value,notes:notes.value}));draftStatus.textContent='Draft saved in this tab.';draftAvailable();}catch{draftStatus.textContent='Draft storage is unavailable.';}};draftRestore.onclick=()=>{try{const d=JSON.parse(sessionStorage.getItem(draftKey)||'null');if(!d)return;for(const side of ['origin','destination']){inputs[side].value=String(d[side]||'').slice(0,110);pins[side].value=String(d[side+'Pin']||'').slice(0,52);}seats.value=String(Math.max(1,Math.min(7,Number(d.seats)||1)));form.querySelector(`[name="departureMode"][value="${d.mode==='scheduled'?'scheduled':'now'}"]`).checked=true;notes.value=String(d.notes||'').slice(0,200);setDateTime(d.departure);syncSeats();updateMode();scheduleFare();draftStatus.textContent='Draft restored. Review the date and route.';}catch{draftStatus.textContent='Unable to restore draft.';}};draftClear.onclick=()=>clearDraft();draftAvailable();}
+ setDateTime(departure.value);syncSeats();
  updateMode();scheduleFare();
  async function searchLocation(){
   const opened=openVersion;
@@ -165,6 +213,11 @@
  });
  document.querySelectorAll('[data-campus]').forEach(b=>b.addEventListener('click',()=>{pins[b.dataset.campus].value='6.02849,116.12928';inputs[b.dataset.campus].value='TAR UMT Sabah Branch, Kota Kinabalu, Sabah, Malaysia';inputs[b.dataset.campus].dispatchEvent(new Event('change',{bubbles:true}));}));
  function loadLeaflet(){
+  if(window.L)return loadLeafletCore();
+  if(!leafletPromise)leafletPromise=loadLeafletCore().catch(e=>{leafletPromise=null;throw e;});
+  return leafletPromise;
+ }
+ function loadLeafletCore(){
   if(!document.getElementById('unihopLeafletCss')){
    const css=document.createElement('link');css.id='unihopLeafletCss';css.rel='stylesheet';css.href='@Url.Content("~/lib/leaflet/leaflet.css")';css.onerror=()=>{css.onerror=null;css.href='https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.css';};document.head.appendChild(css);
   }

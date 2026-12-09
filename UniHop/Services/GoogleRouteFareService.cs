@@ -14,6 +14,7 @@ public sealed record GoogleFareQuote(decimal TotalFare, decimal Kilometres, deci
 {
     internal string OriginPin { get; init; } = "";
     internal string DestinationPin { get; init; } = "";
+    public double[][]? RouteGeometry { get; init; }
 }
 
 // Free OSM/Nominatim geocoding + public OSRM routing for low-volume educational use.
@@ -27,7 +28,7 @@ public sealed class GoogleRouteFareService(HttpClient http)
     private static readonly SemaphoreSlim PublicApiGate = new(1, 1);
     private static DateTimeOffset _lastPublicRequest = DateTimeOffset.MinValue;
     private static readonly ConcurrentDictionary<string, (double Lat, double Lon, DateTimeOffset Expires)> GeocodingCache = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, (double Metres, double Seconds, DateTimeOffset Expires)> RouteCache = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, (double Metres, double Seconds, double[][]? Geometry, DateTimeOffset Expires)> RouteCache = new(StringComparer.OrdinalIgnoreCase);
 
     // ModuleService already checks IsConfigured; the free provider needs no credentials.
     public bool IsConfigured => true;
@@ -215,11 +216,12 @@ public sealed class GoogleRouteFareService(HttpClient http)
         var routeKey = coords(start.Lon, start.Lat) + ";" + coords(end.Lon, end.Lat);
 
         double metres, seconds;
+        double[][]? geometry;
         if (RouteCache.TryGetValue(routeKey, out var cached) && cached.Expires > DateTimeOffset.UtcNow)
-            (metres, seconds) = (cached.Metres, cached.Seconds);
+            (metres, seconds, geometry) = (cached.Metres, cached.Seconds, cached.Geometry);
         else
         {
-            var url = "https://router.project-osrm.org/route/v1/driving/" + routeKey + "?overview=false&steps=false";
+            var url = "https://router.project-osrm.org/route/v1/driving/" + routeKey + "?overview=simplified&geometries=geojson&steps=false";
             using var response = await GetJson(url, timeout.Token);
             var root = response.RootElement;
             if (!root.TryGetProperty("code", out var code) || code.GetString() != "Ok" ||
@@ -227,7 +229,24 @@ public sealed class GoogleRouteFareService(HttpClient http)
                 throw new InvalidOperationException("No drivable road route found for the selected places.");
             metres = routes[0].GetProperty("distance").GetDouble();
             seconds = routes[0].GetProperty("duration").GetDouble();
-            RouteCache[routeKey] = (metres, seconds, DateTimeOffset.UtcNow.AddMinutes(30));
+            geometry = null;
+            // Optional preview: invalid or absent geometry must not invalidate a valid fare.
+            if (routes[0].TryGetProperty("geometry", out var line) && line.ValueKind == JsonValueKind.Object && line.TryGetProperty("coordinates", out var points)
+                && points.ValueKind == JsonValueKind.Array && points.GetArrayLength() is >= 2 and <= 20000)
+            {
+                var path = new List<double[]>();
+                foreach (var pt in points.EnumerateArray())
+                {
+                    if (pt.ValueKind != JsonValueKind.Array || pt.GetArrayLength() < 2 ||
+                        pt[0].ValueKind != JsonValueKind.Number || pt[1].ValueKind != JsonValueKind.Number ||
+                        !pt[0].TryGetDouble(out var lon) || !pt[1].TryGetDouble(out var lat) ||
+                        !double.IsFinite(lat) || !double.IsFinite(lon) || Math.Abs(lat) > 90 || Math.Abs(lon) > 180)
+                    { path.Clear(); break; }
+                    path.Add(new[] { lat, lon });
+                }
+                if (path.Count >= 2) geometry = path.ToArray();
+            }
+            RouteCache[routeKey] = (metres, seconds, geometry, DateTimeOffset.UtcNow.AddMinutes(30));
         }
         if (!double.IsFinite(metres) || !double.IsFinite(seconds) || metres <= 0 || seconds < 0)
             throw new InvalidOperationException("Route service returned an invalid distance.");
@@ -243,7 +262,8 @@ public sealed class GoogleRouteFareService(HttpClient http)
             decimal.Round((decimal)seconds / 60m, 1), 0m, each, payers)
         {
             OriginPin = new MapPin(start.Lat, start.Lon).Coordinates,
-            DestinationPin = new MapPin(end.Lat, end.Lon).Coordinates
+            DestinationPin = new MapPin(end.Lat, end.Lon).Coordinates,
+            RouteGeometry = geometry
         };
     }
 }

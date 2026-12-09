@@ -16,6 +16,29 @@ public sealed class RidePreferencesController(UniHopDb db):Controller
     private static List<Place> Parse(string? json)=>string.IsNullOrEmpty(json)?new():JsonSerializer.Deserialize<List<Place>>(json)??new();
     [Authorize(Roles="Passenger")][HttpGet("places")]
     public async Task<IActionResult> Places()=>View(Parse(await db.Users.Where(u=>u.Id==Uid).Select(u=>u.FavouritePlacesJson).SingleAsync()));
+    [Authorize(Roles="Passenger")][HttpGet("booking-places")][ResponseCache(NoStore=true,Location=ResponseCacheLocation.None)]
+    public async Task<IActionResult> BookingPlaces()
+    {
+        var saved=Parse(await db.Users.Where(u=>u.Id==Uid).Select(u=>u.FavouritePlacesJson).SingleAsync());
+        var rows=await db.PassengerRideRequests.AsNoTracking().Where(r=>r.PassengerId==Uid).OrderByDescending(r=>r.CreatedAt).Take(20)
+            .Select(r=>new {r.Origin,r.OriginPin,r.Destination,r.DestinationPin}).ToListAsync();
+        var recent=rows.SelectMany(r=>new[]{new {address=r.Origin,pin=r.OriginPin},new {address=r.Destination,pin=r.DestinationPin}})
+            .Where(r=>!string.IsNullOrWhiteSpace(r.address)).DistinctBy(r=>r.address,StringComparer.OrdinalIgnoreCase).Take(12).ToList();
+        return Json(new {saved,recent});
+    }
+    [Authorize(Roles="Passenger")][HttpPost("booking-places/save")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> SaveBookingPlace(string name,string address,string? pin)
+    {
+        name=(name??"").Trim();address=(address??"").Trim();pin=string.IsNullOrWhiteSpace(pin)?null:pin.Trim();
+        if(name.Length is <1 or >45 || address.Length is <3 or >110 || (pin!=null && MapPin.Parse(pin)==null))return BadRequest(new {error="Enter a valid name and address."});
+        var previous=await db.Users.Where(u=>u.Id==Uid).Select(u=>u.FavouritePlacesJson).SingleAsync();var list=Parse(previous);
+        if(list.Any(x=>string.Equals(x.Address,address,StringComparison.OrdinalIgnoreCase) && x.Pin==pin))return Json(new {message="This place is already saved."});
+        if(list.Count>=20)return BadRequest(new {error="You can save up to 20 favourite places."});
+        list.Add(new Place(Guid.NewGuid().ToString("N"),name,address,pin));var json=JsonSerializer.Serialize(list);
+        if(await db.Users.Where(u=>u.Id==Uid && u.FavouritePlacesJson==previous).ExecuteUpdateAsync(s=>s.SetProperty(u=>u.FavouritePlacesJson,json))==0)
+            return Conflict(new {error="Your saved places changed elsewhere. Please retry."});
+        return Json(new {message="Favourite place saved."});
+    }
     [Authorize(Roles="Passenger")][HttpPost("places/save")][ValidateAntiForgeryToken]
     public async Task<IActionResult> SavePlace(string? id,string name,string address,string? pin)
     {

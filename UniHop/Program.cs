@@ -13,6 +13,7 @@ var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<RideAlertDelivery>();
+builder.Services.AddHostedService<ScheduledRideReminder>();
 builder.Services.AddControllersWithViews(options =>
 {
     options.Filters.Add<PointsExpiryFilter>();
