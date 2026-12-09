@@ -6,12 +6,12 @@
     var categories = new[]
     {
         "Electronics",
+        "Books & Stationery",
         "Clothing",
-        "Bags",
-        "Books",
         "Accessories",
-        "Documents",
         "Keys",
+        "Wallets & Cards",
+        "Bags",
         "Other"
     };
 }
@@ -19,33 +19,36 @@
 <div class="lf-create-page">
     <style>
         .lf-create-page {
-            --lf-pink: #b75b82;
-            --lf-pink-dark: #a45374;
-            --lf-pink-light: #fff0f5;
-            --lf-border: #f1dee5;
+            --lf-primary: #c65e87;
+            --lf-primary-dark: #754657;
+            --lf-primary-light: #fff0f5;
+            --lf-border: #f0dce5;
             --lf-text: #513e48;
-            --lf-muted: #8d7782;
+            --lf-muted: #927d88;
             color: var(--lf-text);
-            padding: 8px 4px 35px;
+            padding: 8px 4px 36px;
         }
 
-        .lf-create-page * {
+        .lf-create-page *,
+        .lf-create-page *::before,
+        .lf-create-page *::after {
             box-sizing: border-box;
         }
 
         .lf-create-back {
             display: inline-flex;
             align-items: center;
-            gap: 7px;
-            color: #a45374;
+            gap: 8px;
+            margin-bottom: 18px;
+            color: var(--lf-primary-dark);
             font-size: 13px;
             font-weight: 700;
             text-decoration: none;
-            margin-bottom: 17px;
+            transition: color .18s ease;
         }
 
         .lf-create-back:hover {
-            color: #b75b82;
+            color: var(--lf-primary);
             text-decoration: underline;
         }
 
@@ -53,45 +56,58 @@
             margin-bottom: 22px;
         }
 
+        .lf-create-eyebrow {
+            display: inline-block;
+            margin-bottom: 8px;
+            color: var(--lf-primary);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 1.5px;
+            text-transform: uppercase;
+        }
+
         .lf-create-heading h1 {
-            color: #573b4b;
+            margin: 0 0 8px;
+            color: var(--lf-primary-dark);
             font-size: 27px;
             font-weight: 800;
-            margin: 0 0 7px;
+            line-height: 1.25;
         }
 
         .lf-create-heading p {
+            max-width: 720px;
+            margin: 0;
             color: var(--lf-muted);
             font-size: 13px;
-            margin: 0;
-            line-height: 1.6;
+            line-height: 1.7;
         }
 
         .lf-create-card {
+            overflow: hidden;
             background: #fff;
             border: 1px solid var(--lf-border);
-            border-radius: 17px;
-            box-shadow: 0 8px 24px rgba(130, 67, 97, .055);
-            overflow: hidden;
+            border-radius: 16px;
+            box-shadow: 0 7px 24px rgba(117, 70, 87, .055);
         }
 
         .lf-create-card-header {
             padding: 19px 23px;
-            background: linear-gradient(100deg, #fff5f8, #fffafd);
+            background: linear-gradient(110deg, #fff3f7, #fffafd);
             border-bottom: 1px solid var(--lf-border);
         }
 
         .lf-create-card-header h2 {
-            color: #573b4b;
+            margin: 0 0 5px;
+            color: var(--lf-primary-dark);
             font-size: 16px;
             font-weight: 800;
-            margin: 0 0 5px;
         }
 
         .lf-create-card-header p {
+            margin: 0;
             color: var(--lf-muted);
             font-size: 11px;
-            margin: 0;
+            line-height: 1.6;
         }
 
         .lf-create-card-body {
@@ -101,7 +117,7 @@
         .lf-form-grid {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 19px;
+            gap: 20px;
         }
 
         .lf-form-group {
@@ -114,14 +130,14 @@
 
         .lf-form-label {
             display: block;
+            margin-bottom: 8px;
             color: #725466;
             font-size: 12px;
             font-weight: 800;
-            margin-bottom: 8px;
         }
 
         .lf-required {
-            color: #c45e83;
+            color: #c65e87;
         }
 
         .lf-form-control {
@@ -129,14 +145,14 @@
             width: 100%;
             min-height: 44px;
             padding: 10px 13px;
-            border: 1px solid #ebd6e0;
-            border-radius: 10px;
+            border: 1px solid #ead6df;
+            border-radius: 9px;
+            outline: none;
             background: #fff;
             color: #513e48;
             font-family: inherit;
             font-size: 13px;
-            outline: none;
-            transition: .18s ease;
+            transition: border-color .18s ease, box-shadow .18s ease;
         }
 
         .lf-form-control::placeholder {
@@ -144,18 +160,19 @@
         }
 
         .lf-form-control:focus {
-            border-color: #d782a1;
-            box-shadow: 0 0 0 3px rgba(215, 130, 161, .12);
+            border-color: #cf7b9b;
+            box-shadow: 0 0 0 3px rgba(198, 94, 135, .12);
         }
 
         .lf-form-control:disabled {
             background: #faf6f8;
+            cursor: not-allowed;
         }
 
         textarea.lf-form-control {
             min-height: 125px;
             resize: vertical;
-            line-height: 1.6;
+            line-height: 1.65;
         }
 
         input[type="file"].lf-form-control {
@@ -164,12 +181,12 @@
         }
 
         input[type="file"].lf-form-control::file-selector-button {
+            margin-right: 10px;
+            padding: 8px 12px;
             border: 0;
             border-radius: 7px;
             background: #fff0f5;
             color: #a45374;
-            padding: 8px 12px;
-            margin-right: 10px;
             font-size: 11px;
             font-weight: 800;
             cursor: pointer;
@@ -177,26 +194,26 @@
 
         .lf-form-help {
             display: block;
+            margin-top: 7px;
             color: #9b8490;
             font-size: 11px;
             line-height: 1.6;
-            margin-top: 7px;
         }
 
         .lf-validation {
             display: block;
+            margin-top: 6px;
             color: #bd4e69;
             font-size: 11px;
-            margin-top: 6px;
         }
 
         .lf-validation-summary {
-            background: #fff0f3;
+            margin-bottom: 20px;
+            padding: 13px 16px;
             border: 1px solid #f2d0da;
             border-radius: 10px;
+            background: #fff0f3;
             color: #a33e5a;
-            padding: 13px 16px;
-            margin-bottom: 20px;
             font-size: 12px;
         }
 
@@ -205,74 +222,29 @@
         }
 
         .lf-validation-summary ul {
-            margin: 5px 0 0;
+            margin: 6px 0 0;
             padding-left: 19px;
         }
 
-        .lf-form-footer {
-            display: flex;
-            align-items: center;
-            flex-wrap: wrap;
-            gap: 10px;
-            margin-top: 24px;
-            padding-top: 20px;
-            border-top: 1px solid #f2e4e9;
-        }
-
-        .lf-btn {
-            display: inline-flex;
-            justify-content: center;
-            align-items: center;
-            gap: 7px;
-            min-height: 42px;
-            padding: 10px 17px;
-            border-radius: 10px;
-            font-size: 12px;
-            font-weight: 800;
-            text-decoration: none;
-            cursor: pointer;
-            border: 1px solid transparent;
-            transition: .18s ease;
-        }
-
-        .lf-btn-primary {
-            background: linear-gradient(125deg, #cd6c94, #b75b82);
-            border-color: #b75b82;
-            color: #fff !important;
-            box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
-        }
-
-        .lf-btn-primary:hover {
-            filter: brightness(.97);
-            color: #fff !important;
-            transform: translateY(-1px);
-        }
-
-        .lf-btn-secondary {
-            background: #fff0f5;
-            border-color: #f0d7e2;
-            color: #a45374 !important;
-        }
-
-        .lf-btn-secondary:hover {
-            background: #fae5ed;
-            color: #a45374 !important;
+        .lf-validation-summary li {
+            margin: 3px 0;
         }
 
         .lf-photo-note {
             display: flex;
             align-items: flex-start;
             gap: 11px;
+            margin-top: 11px;
             padding: 13px 15px;
-            margin-top: 10px;
-            background: #fff5f8;
             border: 1px solid #f2dce5;
             border-radius: 10px;
+            background: #fff5f8;
         }
 
         .lf-photo-note-icon {
+            flex-shrink: 0;
             color: #b96186;
-            font-size: 18px;
+            font-size: 19px;
             line-height: 1.3;
         }
 
@@ -284,14 +256,151 @@
 
         .lf-photo-note-text strong {
             display: block;
+            margin-bottom: 3px;
             color: #795166;
-            margin-bottom: 2px;
         }
 
-        @@media(max-width: 650px) {
+        .lf-photo-preview {
+            display: none;
+            margin-top: 13px;
+            padding: 12px;
+            border: 1px solid var(--lf-border);
+            border-radius: 11px;
+            background: #fffafd;
+        }
+
+        .lf-photo-preview.is-visible {
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .lf-photo-preview img {
+            width: 105px;
+            height: 105px;
+            flex-shrink: 0;
+            border: 1px solid #f0dce5;
+            border-radius: 9px;
+            background: #fff;
+            object-fit: cover;
+        }
+
+        .lf-photo-preview-info {
+            min-width: 0;
+        }
+
+        .lf-photo-preview-title {
+            margin-bottom: 5px;
+            color: var(--lf-primary-dark);
+            font-size: 12px;
+            font-weight: 800;
+        }
+
+        .lf-photo-preview-name {
+            overflow-wrap: anywhere;
+            color: var(--lf-muted);
+            font-size: 11px;
+            line-height: 1.5;
+        }
+
+        .lf-photo-preview-size {
+            margin-top: 5px;
+            color: #9b8490;
+            font-size: 10px;
+        }
+
+        .lf-photo-error {
+            display: none;
+            margin-top: 8px;
+            color: #bd4e69;
+            font-size: 11px;
+            font-weight: 700;
+        }
+
+        .lf-photo-error.is-visible {
+            display: block;
+        }
+
+        .lf-character-count {
+            display: flex;
+            justify-content: flex-end;
+            margin-top: 5px;
+            color: #9b8490;
+            font-size: 10px;
+        }
+
+        .lf-form-footer {
+            display: flex;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 25px;
+            padding-top: 20px;
+            border-top: 1px solid #f2e4e9;
+        }
+
+        .lf-btn {
+            display: inline-flex;
+            min-height: 42px;
+            align-items: center;
+            justify-content: center;
+            gap: 7px;
+            padding: 10px 17px;
+            border: 1px solid transparent;
+            border-radius: 9px;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 800;
+            text-decoration: none;
+            cursor: pointer;
+            transition: background .18s ease, transform .18s ease;
+        }
+
+        .lf-btn-primary {
+            border-color: #b75b82;
+            background: linear-gradient(125deg, #cd6c94, #b75b82);
+            box-shadow: 0 5px 14px rgba(170, 74, 115, .16);
+            color: #fff !important;
+        }
+
+        .lf-btn-primary:hover {
+            transform: translateY(-1px);
+            filter: brightness(.97);
+            color: #fff !important;
+        }
+
+        .lf-btn-primary:disabled {
+            opacity: .65;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .lf-btn-secondary {
+            border-color: #f0d7e2;
+            background: #fff0f5;
+            color: #a45374 !important;
+        }
+
+        .lf-btn-secondary:hover {
+            background: #fae5ed;
+            color: #a45374 !important;
+        }
+
+        .lf-form-disclaimer {
+            margin-top: 18px;
+            padding: 12px 14px;
+            border-left: 3px solid #d88ba8;
+            border-radius: 0 8px 8px 0;
+            background: #fff8fa;
+            color: #8d7782;
+            font-size: 11px;
+            line-height: 1.65;
+        }
+
+        @@media (max-width: 650px) {
             .lf-create-page {
-                padding-left: 0;
                 padding-right: 0;
+                padding-left: 0;
             }
 
             .lf-create-heading h1 {
@@ -323,36 +432,46 @@
             .lf-form-footer .lf-btn {
                 width: 100%;
             }
+
+            .lf-photo-preview img {
+                width: 85px;
+                height: 85px;
+            }
         }
     </style>
 
     <a asp-action="Index" class="lf-create-back">
-        ← Back to Lost &amp; Found
+        <span aria-hidden="true">←</span>
+        Back to Lost &amp; Found
     </a>
 
     <div class="lf-create-heading">
+        <span class="lf-create-eyebrow">Lost &amp; Found Management</span>
         <h1>Create Lost &amp; Found Report</h1>
         <p>
             Submit a report to help reunite lost belongings with their owners.
-            Please provide accurate information to make identification easier.
+            Provide accurate information and a clear photo so other users can
+            identify the item more easily.
         </p>
     </div>
 
     <div class="lf-create-card">
         <div class="lf-create-card-header">
             <h2>Report Information</h2>
-            <p>Complete the details below to publish your report</p>
+            <p>Fields marked with * are required</p>
         </div>
 
         <div class="lf-create-card-body">
             <form asp-action="Create"
                   method="post"
-                  enctype="multipart/form-data">
+                  enctype="multipart/form-data"
+                  id="lostFoundCreateForm">
 
                 @Html.AntiForgeryToken()
 
                 <div asp-validation-summary="ModelOnly"
-                     class="lf-validation-summary"></div>
+                     class="lf-validation-summary"
+                     role="alert"></div>
 
                 <div class="lf-form-grid">
 
@@ -361,12 +480,16 @@
                             Report Type <span class="lf-required">*</span>
                         </label>
 
-                        <select asp-for="Type" class="lf-form-control">
+                        <select asp-for="Type" class="lf-form-control" required>
                             <option value="Lost">I Lost an Item</option>
                             <option value="Found">I Found an Item</option>
                         </select>
 
                         <span asp-validation-for="Type" class="lf-validation"></span>
+
+                        <small class="lf-form-help">
+                            Choose whether you lost an item or found an item.
+                        </small>
                     </div>
 
                     <div class="lf-form-group">
@@ -374,7 +497,8 @@
                             Category <span class="lf-required">*</span>
                         </label>
 
-                        <select asp-for="Category" class="lf-form-control">
+                        <select asp-for="Category" class="lf-form-control" required>
+                            <option value="">Select a category</option>
                             @foreach (var category in categories)
                             {
                                 <option value="@category">@category</option>
@@ -391,9 +515,16 @@
 
                         <input asp-for="ItemName"
                                class="lf-form-control"
-                               placeholder="e.g. Black wallet, iPhone, student ID card" />
+                               maxlength="100"
+                               placeholder="e.g. Black wallet, iPhone, student ID card"
+                               autocomplete="off"
+                               required />
 
                         <span asp-validation-for="ItemName" class="lf-validation"></span>
+
+                        <small class="lf-form-help">
+                            Use a clear and recognisable name for the item.
+                        </small>
                     </div>
 
                     <div class="lf-form-group lf-form-full">
@@ -404,12 +535,19 @@
                         <textarea asp-for="Description"
                                   class="lf-form-control"
                                   rows="4"
-                                  placeholder="Describe the item's appearance, colour, brand or other identifying details."></textarea>
+                                  maxlength="600"
+                                  placeholder="Describe the item's appearance, colour, brand, size or other identifying details."
+                                  required></textarea>
 
                         <span asp-validation-for="Description" class="lf-validation"></span>
 
+                        <div class="lf-character-count">
+                            <span id="descriptionCount">0</span>/600 characters
+                        </div>
+
                         <small class="lf-form-help">
-                            Include distinctive features that can help identify the item.
+                            Avoid including sensitive personal information such as passwords,
+                            full bank card numbers or private account details.
                         </small>
                     </div>
 
@@ -420,9 +558,16 @@
 
                         <input asp-for="Location"
                                class="lf-form-control"
-                               placeholder="e.g. Library, Block A, Cafeteria" />
+                               maxlength="140"
+                               placeholder="e.g. Library, Block A, Cafeteria"
+                               autocomplete="off"
+                               required />
 
                         <span asp-validation-for="Location" class="lf-validation"></span>
+
+                        <small class="lf-form-help">
+                            Enter the campus area or place where the item was lost or found.
+                        </small>
                     </div>
 
                     <div class="lf-form-group">
@@ -432,9 +577,14 @@
 
                         <input asp-for="IncidentDate"
                                type="date"
-                               class="lf-form-control" />
+                               class="lf-form-control"
+                               required />
 
                         <span asp-validation-for="IncidentDate" class="lf-validation"></span>
+
+                        <small class="lf-form-help">
+                            Select the date when the incident happened.
+                        </small>
                     </div>
 
                     <div class="lf-form-group lf-form-full">
@@ -445,25 +595,58 @@
                         <input asp-for="Image"
                                type="file"
                                class="lf-form-control"
-                               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp" required />
+                               accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                               required />
 
                         <span asp-validation-for="Image" class="lf-validation"></span>
 
+                        <div class="lf-photo-error"
+                             id="photoError"
+                             role="alert"></div>
+
+                        <div class="lf-photo-preview" id="photoPreview">
+                            <img id="photoPreviewImage"
+                                 src=""
+                                 alt="Selected item photo preview" />
+
+                            <div class="lf-photo-preview-info">
+                                <div class="lf-photo-preview-title">
+                                    Selected Photo
+                                </div>
+
+                                <div class="lf-photo-preview-name"
+                                     id="photoFileName"></div>
+
+                                <div class="lf-photo-preview-size"
+                                     id="photoFileSize"></div>
+                            </div>
+                        </div>
+
                         <div class="lf-photo-note">
-                            <div class="lf-photo-note-icon">♡</div>
+                            <div class="lf-photo-note-icon" aria-hidden="true">♡</div>
+
                             <div class="lf-photo-note-text">
                                 <strong>Photo Upload Guidelines</strong>
                                 Accepted formats: JPG, JPEG, PNG and WebP.
                                 Maximum file size: 5MB.
-                                Uploading a clear photo can help others identify the item.
+                                Upload a clear photo that shows the item without
+                                exposing private or sensitive information.
                             </div>
                         </div>
                     </div>
 
                 </div>
 
+                <div class="lf-form-disclaimer">
+                    Please make sure the information is accurate before submitting.
+                    Your report may be visible to other authorised UniHop users
+                    so they can help identify and recover the item.
+                </div>
+
                 <div class="lf-form-footer">
-                    <button type="submit" class="lf-btn lf-btn-primary">
+                    <button type="submit"
+                            class="lf-btn lf-btn-primary"
+                            id="submitReportButton">
                         Submit Report
                     </button>
 
@@ -475,4 +658,148 @@
         </div>
     </div>
 </div>
-}
+
+<script>
+    (() => {
+        const imageInput = document.getElementById("Image");
+        const preview = document.getElementById("photoPreview");
+        const previewImage = document.getElementById("photoPreviewImage");
+        const fileName = document.getElementById("photoFileName");
+        const fileSize = document.getElementById("photoFileSize");
+        const photoError = document.getElementById("photoError");
+        const description = document.getElementById("Description");
+        const descriptionCount = document.getElementById("descriptionCount");
+        const form = document.getElementById("lostFoundCreateForm");
+
+        const maxBytes = 5 * 1024 * 1024;
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
+
+        let currentPreviewUrl = null;
+
+        function showPhotoError(message) {
+            photoError.textContent = message;
+            photoError.classList.add("is-visible");
+        }
+
+        function clearPhotoError() {
+            photoError.textContent = "";
+            photoError.classList.remove("is-visible");
+        }
+
+        function clearPreview() {
+            preview.classList.remove("is-visible");
+            previewImage.removeAttribute("src");
+            fileName.textContent = "";
+            fileSize.textContent = "";
+
+            if (currentPreviewUrl) {
+                URL.revokeObjectURL(currentPreviewUrl);
+                currentPreviewUrl = null;
+            }
+        }
+
+        function formatFileSize(bytes) {
+            if (bytes < 1024) {
+                return bytes + " B";
+            }
+
+            if (bytes < 1024 * 1024) {
+                return (bytes / 1024).toFixed(1) + " KB";
+            }
+
+            return (bytes / (1024 * 1024)).toFixed(2) + " MB";
+        }
+
+        imageInput.addEventListener("change", function () {
+            clearPhotoError();
+            clearPreview();
+
+            const file = this.files && this.files[0];
+
+            if (!file) {
+                return;
+            }
+
+            const extension = file.name.split(".").pop().toLowerCase();
+            const allowedExtensions = ["jpg", "jpeg", "png", "webp"];
+
+            if (!allowedExtensions.includes(extension) ||
+                !allowedTypes.includes(file.type)) {
+                this.value = "";
+                showPhotoError(
+                    "Invalid image format. Please choose a JPG, PNG or WebP image."
+                );
+                return;
+            }
+
+            if (file.size <= 0) {
+                this.value = "";
+                showPhotoError("The selected image is empty. Please choose another file.");
+                return;
+            }
+
+            if (file.size > maxBytes) {
+                this.value = "";
+                showPhotoError(
+                    "The selected image exceeds the 5MB upload limit. Please choose a smaller image."
+                );
+                return;
+            }
+
+            currentPreviewUrl = URL.createObjectURL(file);
+
+            previewImage.src = currentPreviewUrl;
+            fileName.textContent = file.name;
+            fileSize.textContent = formatFileSize(file.size);
+            preview.classList.add("is-visible");
+        });
+
+        if (description && descriptionCount) {
+            function updateDescriptionCount() {
+                descriptionCount.textContent = description.value.length;
+            }
+
+            description.addEventListener("input", updateDescriptionCount);
+            updateDescriptionCount();
+        }
+
+        form.addEventListener("submit", function (event) {
+            clearPhotoError();
+
+            const file = imageInput.files && imageInput.files[0];
+
+            if (!file) {
+                event.preventDefault();
+                showPhotoError("Please select an item photo before submitting.");
+                imageInput.focus();
+                return;
+            }
+
+            if (file.size <= 0 || file.size > maxBytes) {
+                event.preventDefault();
+                showPhotoError("Please select a valid image that does not exceed 5MB.");
+                imageInput.focus();
+                return;
+            }
+
+            const extension = file.name.split(".").pop().toLowerCase();
+
+            if (!allowedTypes.includes(file.type) ||
+                !["jpg", "jpeg", "png", "webp"].includes(extension)) {
+                event.preventDefault();
+                showPhotoError("Please select a JPG, PNG or WebP image.");
+                imageInput.focus();
+            }
+        });
+
+        window.addEventListener("beforeunload", () => {
+            if (currentPreviewUrl) {
+                URL.revokeObjectURL(currentPreviewUrl);
+            }
+        });
+    })();
+</script>

@@ -5,7 +5,7 @@
 
     string StatusClass(string? status)
     {
-        return (status ?? "").ToLowerInvariant() switch
+        return (status ?? "").Trim().ToLowerInvariant() switch
         {
             "open" => "lf-status-open",
             "under review" => "lf-status-review",
@@ -23,23 +23,64 @@
             ? "lf-type-found"
             : "lf-type-lost";
     }
+
+    string ShortDescription(string? description)
+    {
+        if (string.IsNullOrWhiteSpace(description))
+            return "No description provided.";
+
+        return description.Length > 120
+            ? description[..120] + "..."
+            : description;
+    }
+
+    var categories = new[]
+    {
+        "Electronics",
+        "Books & Stationery",
+        "Clothing",
+        "Accessories",
+        "Keys",
+        "Wallets & Cards",
+        "Bags",
+        "Other"
+    };
+
+    var statuses = new[]
+    {
+        "Open",
+        "Under Review",
+        "Matched",
+        "Returned",
+        "Closed",
+        "Expired"
+    };
+
+    bool isAdmin = User.IsInRole("Admin");
 }
 
 <div class="lf-page">
     <style>
         .lf-page {
-            --lf-pink: #b75b82;
-            --lf-pink-dark: #a45374;
-            --lf-pink-light: #fff0f5;
-            --lf-border: #f1dee5;
-            --lf-text: #513e48;
+            --lf-primary: #c65e87;
+            --lf-primary-dark: #a94b70;
+            --lf-primary-soft: #fff0f5;
+            --lf-background: #fffafd;
+            --lf-border: #f0dce5;
+            --lf-text: #573b4b;
             --lf-muted: #8d7782;
             color: var(--lf-text);
             padding: 8px 4px 30px;
         }
 
-        .lf-page * {
+        .lf-page *,
+        .lf-page *::before,
+        .lf-page *::after {
             box-sizing: border-box;
+        }
+
+        .lf-page a {
+            text-decoration: none;
         }
 
         .lf-header {
@@ -47,21 +88,36 @@
             justify-content: space-between;
             align-items: center;
             gap: 18px;
-            margin-bottom: 24px;
+            margin-bottom: 23px;
             flex-wrap: wrap;
+        }
+
+        .lf-heading {
+            min-width: 0;
+        }
+
+        .lf-eyebrow {
+            color: var(--lf-primary);
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 1.3px;
+            text-transform: uppercase;
+            margin-bottom: 7px;
         }
 
         .lf-heading h1 {
             margin: 0 0 7px;
-            color: #573b4b;
-            font-size: 28px;
+            color: var(--lf-text);
+            font-size: 27px;
             font-weight: 800;
+            line-height: 1.25;
         }
 
         .lf-heading p {
             margin: 0;
             color: var(--lf-muted);
-            font-size: 14px;
+            font-size: 13px;
+            line-height: 1.6;
         }
 
         .lf-header-actions {
@@ -76,47 +132,57 @@
             align-items: center;
             justify-content: center;
             gap: 7px;
-            min-height: 42px;
-            padding: 10px 17px;
-            border-radius: 11px;
-            font-size: 13px;
-            font-weight: 700;
-            text-decoration: none;
+            min-height: 40px;
+            padding: 9px 15px;
+            border-radius: 10px;
+            font-size: 12px;
+            font-weight: 750;
+            text-align: center;
             cursor: pointer;
-            transition: .18s ease;
             border: 1px solid transparent;
+            transition: .18s ease;
+            white-space: nowrap;
         }
 
         .lf-btn-primary {
-            background: linear-gradient(125deg, #cd6c94, #b75b82);
-            border-color: #b75b82;
+            background: linear-gradient(125deg, #cf7096, #c65e87);
+            border-color: #c65e87;
             color: #fff !important;
-            box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
+            box-shadow: 0 4px 12px rgba(170, 74, 115, .14);
         }
 
         .lf-btn-primary:hover {
-            filter: brightness(.97);
+            background: #b6537c;
+            border-color: #b6537c;
             color: #fff !important;
             transform: translateY(-1px);
         }
 
         .lf-btn-secondary {
-            background: #fff0f5;
-            border-color: #f0d7e2;
-            color: #a45374 !important;
+            background: #fff;
+            border-color: var(--lf-border);
+            color: var(--lf-primary-dark) !important;
         }
 
         .lf-btn-secondary:hover {
-            background: #fae5ed;
-            color: #a45374 !important;
+            background: var(--lf-primary-soft);
+            border-color: #e9bfd0;
+            color: var(--lf-primary-dark) !important;
+        }
+
+        .lf-btn-small {
+            min-height: 34px;
+            padding: 7px 10px;
+            font-size: 11px;
         }
 
         .lf-alert {
-            padding: 13px 16px;
-            border-radius: 12px;
-            margin-bottom: 17px;
-            font-size: 13px;
-            font-weight: 600;
+            padding: 12px 15px;
+            border-radius: 11px;
+            margin-bottom: 15px;
+            font-size: 12px;
+            font-weight: 650;
+            line-height: 1.5;
         }
 
         .lf-alert-success {
@@ -134,116 +200,145 @@
         .lf-stats {
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
-            gap: 16px;
-            margin-bottom: 23px;
+            gap: 14px;
+            margin-bottom: 21px;
         }
 
         .lf-stat {
+            position: relative;
+            overflow: hidden;
             background: #fff;
             border: 1px solid var(--lf-border);
-            border-radius: 16px;
-            padding: 19px;
-            box-shadow: 0 8px 24px rgba(130, 67, 97, .055);
+            border-radius: 14px;
+            padding: 17px;
+            box-shadow: 0 5px 18px rgba(130, 67, 97, .045);
+        }
+
+        .lf-stat::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 4px;
+            height: 100%;
+            background: #d77b9e;
         }
 
         .lf-stat-label {
             color: var(--lf-muted);
-            font-size: 12px;
-            font-weight: 700;
-            margin-bottom: 9px;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: .65px;
+            margin-bottom: 8px;
         }
 
         .lf-stat-value {
-            color: #573b4b;
-            font-size: 27px;
+            color: var(--lf-text);
+            font-size: 26px;
             line-height: 1.2;
-            font-weight: 800;
+            font-weight: 850;
         }
 
         .lf-stat-note {
             color: #b96186;
-            font-size: 11px;
-            margin-top: 7px;
+            font-size: 10px;
+            margin-top: 6px;
         }
 
         .lf-tabs {
             display: flex;
             flex-wrap: wrap;
-            gap: 9px;
-            margin-bottom: 18px;
+            gap: 8px;
+            margin-bottom: 17px;
+            padding-bottom: 12px;
             border-bottom: 1px solid var(--lf-border);
-            padding-bottom: 13px;
         }
 
         .lf-tab {
             display: inline-flex;
             align-items: center;
             justify-content: center;
-            padding: 10px 15px;
-            border-radius: 10px;
+            padding: 9px 13px;
+            min-height: 37px;
+            border-radius: 9px;
             background: #fff;
             border: 1px solid var(--lf-border);
-            color: #8d6679;
-            font-size: 13px;
-            font-weight: 700;
-            text-decoration: none;
+            color: #896b7a;
+            font-size: 11px;
+            font-weight: 750;
             transition: .18s ease;
         }
 
         .lf-tab:hover {
-            background: #fff0f5;
-            color: #a45374;
+            background: var(--lf-primary-soft);
+            color: var(--lf-primary-dark);
         }
 
         .lf-tab.active {
-            background: linear-gradient(125deg, #cd6c94, #b75b82);
-            border-color: #b75b82;
+            background: var(--lf-primary);
+            border-color: var(--lf-primary);
             color: #fff;
-            box-shadow: 0 4px 12px rgba(170, 74, 115, .13);
+            box-shadow: 0 4px 11px rgba(170, 74, 115, .13);
         }
 
         .lf-filter {
             background: #fff;
             border: 1px solid var(--lf-border);
-            border-radius: 16px;
-            padding: 19px;
-            margin-bottom: 22px;
-            box-shadow: 0 8px 24px rgba(130, 67, 97, .045);
+            border-radius: 14px;
+            padding: 17px;
+            margin-bottom: 21px;
+            box-shadow: 0 5px 18px rgba(130, 67, 97, .035);
+        }
+
+        .lf-filter-heading {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 13px;
         }
 
         .lf-filter-title {
-            color: #573b4b;
-            font-size: 14px;
+            color: var(--lf-text);
+            font-size: 13px;
             font-weight: 800;
-            margin-bottom: 14px;
+        }
+
+        .lf-filter-hint {
+            color: var(--lf-muted);
+            font-size: 10px;
         }
 
         .lf-filter-grid {
             display: grid;
-            grid-template-columns: 2fr 1fr 1fr 1fr auto;
-            gap: 11px;
+            grid-template-columns: 2fr 1fr 1.2fr 1fr auto;
+            gap: 10px;
             align-items: end;
+        }
+
+        .lf-field {
+            min-width: 0;
         }
 
         .lf-field label {
             display: block;
             color: #796170;
-            font-size: 11px;
-            font-weight: 700;
-            margin-bottom: 7px;
+            font-size: 10px;
+            font-weight: 750;
+            margin-bottom: 6px;
         }
 
         .lf-field input,
         .lf-field select {
             width: 100%;
             min-width: 0;
-            height: 42px;
-            padding: 9px 11px;
+            height: 39px;
+            padding: 8px 10px;
             border: 1px solid #ebd6e0;
             border-radius: 9px;
             background: #fff;
             color: var(--lf-text);
-            font-size: 13px;
+            font-size: 11px;
             outline: none;
         }
 
@@ -263,30 +358,30 @@
             justify-content: space-between;
             align-items: center;
             gap: 10px;
-            margin: 25px 0 14px;
+            margin: 23px 0 13px;
         }
 
         .lf-section-heading h2 {
-            color: #573b4b;
-            font-size: 17px;
-            font-weight: 800;
+            color: var(--lf-text);
+            font-size: 16px;
+            font-weight: 850;
             margin: 0;
         }
 
         .lf-count {
-            color: #a45374;
-            background: #fff0f5;
+            color: var(--lf-primary-dark);
+            background: var(--lf-primary-soft);
             border: 1px solid #f0d7e2;
             border-radius: 30px;
             padding: 5px 10px;
-            font-size: 11px;
-            font-weight: 700;
+            font-size: 10px;
+            font-weight: 750;
         }
 
         .lf-reports {
             display: grid;
             grid-template-columns: repeat(2, minmax(0, 1fr));
-            gap: 17px;
+            gap: 15px;
         }
 
         .lf-card {
@@ -295,20 +390,20 @@
             overflow: hidden;
             background: #fff;
             border: 1px solid var(--lf-border);
-            border-radius: 16px;
-            box-shadow: 0 8px 24px rgba(130, 67, 97, .055);
+            border-radius: 14px;
+            box-shadow: 0 5px 18px rgba(130, 67, 97, .045);
             transition: .18s ease;
         }
 
         .lf-card:hover {
             transform: translateY(-2px);
-            box-shadow: 0 12px 28px rgba(130, 67, 97, .09);
+            box-shadow: 0 9px 23px rgba(130, 67, 97, .08);
         }
 
         .lf-card-image {
-            width: 145px;
-            min-width: 145px;
-            min-height: 175px;
+            width: 132px;
+            min-width: 132px;
+            min-height: 170px;
             background: #fff0f5;
             overflow: hidden;
         }
@@ -316,26 +411,26 @@
         .lf-card-image img {
             width: 100%;
             height: 100%;
-            min-height: 175px;
+            min-height: 170px;
             object-fit: cover;
             display: block;
         }
 
         .lf-image-placeholder {
             height: 100%;
-            min-height: 175px;
+            min-height: 170px;
             display: flex;
             align-items: center;
             justify-content: center;
             color: #c17b99;
-            font-size: 35px;
+            font-size: 33px;
             background: linear-gradient(145deg, #fff0f5, #fffafd);
         }
 
         .lf-card-content {
             min-width: 0;
             flex: 1;
-            padding: 16px;
+            padding: 14px;
             display: flex;
             flex-direction: column;
         }
@@ -344,16 +439,16 @@
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
-            margin-bottom: 9px;
+            margin-bottom: 8px;
         }
 
         .lf-badge {
             display: inline-flex;
             align-items: center;
             border-radius: 30px;
-            padding: 5px 9px;
-            font-size: 10px;
-            font-weight: 800;
+            padding: 5px 8px;
+            font-size: 9px;
+            font-weight: 850;
         }
 
         .lf-type-lost {
@@ -394,35 +489,35 @@
         }
 
         .lf-card-title {
-            color: #573b4b;
-            font-size: 16px;
-            font-weight: 800;
+            color: var(--lf-text);
+            font-size: 15px;
+            font-weight: 850;
             line-height: 1.35;
-            margin: 0 0 7px;
+            margin: 0 0 6px;
             overflow-wrap: anywhere;
         }
 
         .lf-card-category {
-            color: #b96186;
-            font-size: 11px;
-            font-weight: 700;
-            margin-bottom: 8px;
+            color: var(--lf-primary);
+            font-size: 10px;
+            font-weight: 750;
+            margin-bottom: 7px;
         }
 
         .lf-card-description {
             color: var(--lf-muted);
-            font-size: 12px;
+            font-size: 11px;
             line-height: 1.55;
-            margin: 0 0 12px;
+            margin: 0 0 11px;
             overflow-wrap: anywhere;
         }
 
         .lf-card-meta {
             display: grid;
-            gap: 6px;
+            gap: 5px;
             margin-top: auto;
             color: #806d78;
-            font-size: 11px;
+            font-size: 10px;
         }
 
         .lf-card-meta span {
@@ -433,54 +528,75 @@
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
             gap: 9px;
-            margin-top: 13px;
-            padding-top: 11px;
+            margin-top: 12px;
+            padding-top: 10px;
             border-top: 1px solid #f5e8ed;
+        }
+
+        .lf-card-footer-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            justify-content: flex-end;
         }
 
         .lf-claim-count {
             color: #987c8a;
-            font-size: 11px;
-            font-weight: 600;
+            font-size: 10px;
+            font-weight: 650;
         }
 
         .lf-view-link {
-            color: #a45374;
-            font-size: 12px;
-            font-weight: 800;
-            text-decoration: none;
+            color: var(--lf-primary-dark);
+            font-size: 11px;
+            font-weight: 850;
         }
 
         .lf-view-link:hover {
-            color: #b75b82;
+            color: var(--lf-primary);
             text-decoration: underline;
+        }
+
+        .lf-owner-label {
+            color: #987c8a;
+            background: #faf5f7;
+            border: 1px solid #eee1e7;
+            border-radius: 30px;
+            padding: 4px 7px;
+            font-size: 9px;
+            font-weight: 750;
         }
 
         .lf-empty {
             text-align: center;
             background: #fff;
             border: 1px dashed #e8cbd7;
-            border-radius: 16px;
-            padding: 45px 20px;
+            border-radius: 14px;
+            padding: 42px 20px;
         }
 
         .lf-empty-icon {
-            font-size: 36px;
-            margin-bottom: 12px;
+            font-size: 34px;
+            margin-bottom: 10px;
+            color: #c17b99;
         }
 
         .lf-empty h3 {
-            color: #573b4b;
-            font-size: 16px;
-            font-weight: 800;
+            color: var(--lf-text);
+            font-size: 15px;
+            font-weight: 850;
             margin: 0 0 7px;
         }
 
         .lf-empty p {
             color: var(--lf-muted);
-            font-size: 13px;
-            margin: 0 0 17px;
+            font-size: 12px;
+            line-height: 1.6;
+            margin: 0 auto 16px;
+            max-width: 430px;
         }
 
         @@media(max-width: 1100px) {
@@ -504,20 +620,28 @@
             }
 
             .lf-heading h1 {
-                font-size: 23px;
+                font-size: 22px;
+            }
+
+            .lf-header-actions {
+                width: 100%;
+            }
+
+            .lf-header-actions .lf-btn {
+                flex: 1;
             }
 
             .lf-stats {
                 grid-template-columns: 1fr;
-                gap: 10px;
+                gap: 9px;
             }
 
             .lf-stat {
-                padding: 15px;
+                padding: 14px;
             }
 
             .lf-stat-value {
-                font-size: 23px;
+                font-size: 22px;
             }
 
             .lf-filter-grid {
@@ -540,6 +664,7 @@
                 width: 100%;
                 min-width: 0;
                 height: 175px;
+                min-height: 175px;
             }
 
             .lf-card-image img {
@@ -552,21 +677,35 @@
             }
 
             .lf-card-content {
-                padding: 14px;
+                padding: 13px;
             }
 
-            .lf-header-actions {
+            .lf-card-footer {
+                align-items: flex-start;
+            }
+
+            .lf-card-footer-actions {
                 width: 100%;
+                justify-content: flex-start;
             }
 
-            .lf-header-actions .lf-btn {
+            .lf-card-footer-actions .lf-btn {
                 flex: 1;
+            }
+
+            .lf-tabs {
+                gap: 6px;
+            }
+
+            .lf-tab {
+                flex: 1 1 auto;
             }
         }
     </style>
 
     <div class="lf-header">
         <div class="lf-heading">
+            <div class="lf-eyebrow">UniHop Community Support</div>
             <h1>Lost &amp; Found Management</h1>
             <p>Report lost belongings, share found items and help reunite belongings with their owners.</p>
         </div>
@@ -590,14 +729,14 @@
 
     @if (TempData["Success"] != null)
     {
-        <div class="lf-alert lf-alert-success">
+        <div class="lf-alert lf-alert-success" role="status">
             @TempData["Success"]
         </div>
     }
 
     @if (TempData["Error"] != null)
     {
-        <div class="lf-alert lf-alert-error">
+        <div class="lf-alert lf-alert-error" role="alert">
             @TempData["Error"]
         </div>
     }
@@ -606,7 +745,7 @@
         <div class="lf-stat">
             <div class="lf-stat-label">TOTAL REPORTS</div>
             <div class="lf-stat-value">@Model.TotalReports</div>
-            <div class="lf-stat-note">All reports in the system</div>
+            <div class="lf-stat-note">All reports visible to your account</div>
         </div>
 
         <div class="lf-stat">
@@ -622,7 +761,7 @@
         </div>
     </div>
 
-    <div class="lf-tabs">
+    <nav class="lf-tabs" aria-label="Lost and Found navigation">
         <a asp-action="Index"
            class="lf-tab @(!Model.MyReportsOnly ? "active" : "")">
             All Reports
@@ -637,10 +776,27 @@
         <a asp-action="MyClaims" class="lf-tab">
             My Claims
         </a>
-    </div>
 
-    <div class="lf-filter">
-        <div class="lf-filter-title">Search and Filter Reports</div>
+        @if (User.IsInRole("Passenger") || User.IsInRole("Driver"))
+    {
+        <a asp-action="MyChats" class="lf-tab">
+        My Chats
+        </a>
+    }
+
+        @if (isAdmin)
+        {
+            <a asp-action="AdminClaims" class="lf-tab">
+                Claim Management
+            </a>
+        }
+    </nav>
+
+    <section class="lf-filter">
+        <div class="lf-filter-heading">
+            <div class="lf-filter-title">Search and Filter Reports</div>
+            <div class="lf-filter-hint">Narrow down the reports you want to view</div>
+        </div>
 
         <form asp-action="Index" method="get">
             @if (Model.MyReportsOnly)
@@ -650,16 +806,17 @@
 
             <div class="lf-filter-grid">
                 <div class="lf-field">
-                    <label for="lf-search">Search</label>
+                    <label for="lf-search">Search keywords</label>
                     <input id="lf-search"
-                           type="text"
+                           type="search"
                            name="search"
                            value="@Model.Search"
-                           placeholder="Search item name, description or location..." />
+                           maxlength="100"
+                           placeholder="Item name, description or location..." />
                 </div>
 
                 <div class="lf-field">
-                    <label for="lf-type">Report Type</label>
+                    <label for="lf-type">Report type</label>
                     <select id="lf-type" name="type">
                         <option value="">All Types</option>
                         <option value="Lost" selected="@(Model.Type == "Lost")">Lost</option>
@@ -671,12 +828,13 @@
                     <label for="lf-category">Category</label>
                     <select id="lf-category" name="category">
                         <option value="">All Categories</option>
-                        <option value="Electronics" selected="@(Model.Category == "Electronics")">Electronics</option>
-                        <option value="Personal Belongings" selected="@(Model.Category == "Personal Belongings")">Personal Belongings</option>
-                        <option value="Documents" selected="@(Model.Category == "Documents")">Documents</option>
-                        <option value="Clothing" selected="@(Model.Category == "Clothing")">Clothing</option>
-                        <option value="Accessories" selected="@(Model.Category == "Accessories")">Accessories</option>
-                        <option value="Others" selected="@(Model.Category == "Others")">Others</option>
+                        @foreach (var category in categories)
+                        {
+                            <option value="@category"
+                                    selected="@(string.Equals(Model.Category, category, StringComparison.OrdinalIgnoreCase))">
+                                @category
+                            </option>
+                        }
                     </select>
                 </div>
 
@@ -684,12 +842,13 @@
                     <label for="lf-status">Status</label>
                     <select id="lf-status" name="status">
                         <option value="">All Statuses</option>
-                        <option value="Open" selected="@(Model.Status == "Open")">Open</option>
-                        <option value="Under Review" selected="@(Model.Status == "Under Review")">Under Review</option>
-                        <option value="Matched" selected="@(Model.Status == "Matched")">Matched</option>
-                        <option value="Returned" selected="@(Model.Status == "Returned")">Returned</option>
-                        <option value="Closed" selected="@(Model.Status == "Closed")">Closed</option>
-                        <option value="Expired" selected="@(Model.Status == "Expired")">Expired</option>
+                        @foreach (var status in statuses)
+                        {
+                            <option value="@status"
+                                    selected="@(string.Equals(Model.Status, status, StringComparison.OrdinalIgnoreCase))">
+                                @status
+                            </option>
+                        }
                     </select>
                 </div>
 
@@ -706,11 +865,13 @@
                 </div>
             </div>
         </form>
-    </div>
+    </section>
 
     <div class="lf-section-heading">
         <h2>@(Model.MyReportsOnly ? "My Reports" : "All Reports")</h2>
-        <span class="lf-count">@Model.Reports.Count report(s)</span>
+        <span class="lf-count">
+            @Model.Reports.Count report(s)
+        </span>
     </div>
 
     @if (Model.Reports.Any())
@@ -723,12 +884,12 @@
                         @if (report.HasImage)
                         {
                             <img src="@Url.Action("Image", "LostFound", new { id = report.Id })"
-                                 alt="@report.ItemName"
+                                 alt="Photo of @report.ItemName"
                                  loading="lazy" />
                         }
                         else
                         {
-                            <div class="lf-image-placeholder">
+                            <div class="lf-image-placeholder" aria-label="No item image">
                                 <span>♡</span>
                             </div>
                         }
@@ -743,6 +904,11 @@
                             <span class="lf-badge @StatusClass(report.Status)">
                                 @report.Status
                             </span>
+
+                            @if (report.IsOwner)
+                            {
+                                <span class="lf-owner-label">MY REPORT</span>
+                            }
                         </div>
 
                         <h3 class="lf-card-title">@report.ItemName</h3>
@@ -752,33 +918,47 @@
                         </div>
 
                         <p class="lf-card-description">
-                            @(report.Description.Length > 120
-                                ? report.Description[..120] + "..."
-                                : report.Description)
+                            @ShortDescription(report.Description)
                         </p>
 
                         <div class="lf-card-meta">
-                            <span>Location: @report.Location</span>
-                            <span>Reported by: @report.ReporterName</span>
+                            <span>⌖ Location: @report.Location</span>
+                            <span>Posted by: @report.ReporterName</span>
                             <span>Incident date: @report.IncidentDate.ToString("dd MMM yyyy")</span>
+                            <span>Posted on: @report.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
+
+                            @if (report.ExpiresAt.HasValue &&
+                                 !string.Equals(report.Status, "Expired", StringComparison.OrdinalIgnoreCase))
+                            {
+                                <span>Expires on: @report.ExpiresAt.Value.ToLocalTime().ToString("dd MMM yyyy")</span>
+                            }
                         </div>
 
                         <div class="lf-card-footer">
-
                             <span class="lf-claim-count">
                                 @report.ClaimCount claim(s)
                             </span>
 
-                            <div style="display:flex; gap:12px; align-items:center;">
-
-                                @if (report.Type == "Lost" && !report.IsOwner && report.Status == "Open")
+                            <div class="lf-card-footer-actions">
+                                @if (string.Equals(report.Type, "Lost", StringComparison.OrdinalIgnoreCase)
+                                    && !report.IsOwner
+                                    && string.Equals(report.Status, "Open", StringComparison.OrdinalIgnoreCase))
                                 {
                                     <a asp-action="FoundItem"
                                        asp-route-id="@report.Id"
-                                       class="lf-btn lf-btn-primary">
-
+                                       class="lf-btn lf-btn-primary lf-btn-small">
                                         I Found This Item
+                                    </a>
+                                }
 
+                                @if (string.Equals(report.Type, "Found", StringComparison.OrdinalIgnoreCase)
+                                    && !report.IsOwner
+                                    && string.Equals(report.Status, "Open", StringComparison.OrdinalIgnoreCase))
+                                {
+                                    <a asp-action="Claim"
+                                       asp-route-id="@report.Id"
+                                       class="lf-btn lf-btn-primary lf-btn-small">
+                                        Claim This Item
                                     </a>
                                 }
 
@@ -787,9 +967,7 @@
                                    class="lf-view-link">
                                     View Details →
                                 </a>
-
                             </div>
-
                         </div>
                     </div>
                 </article>

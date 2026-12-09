@@ -1,22 +1,32 @@
-using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
 
 namespace UniHop.Services;
 
 /// <summary>
 /// Stores Lost & Found images privately outside wwwroot.
-/// Only generated file keys are stored in the database.
+/// Only a generated image key is stored in the database.
 /// </summary>
 public sealed class LostFoundImageStore(IWebHostEnvironment environment)
 {
     public const long MaxUploadBytes = 5L * 1024 * 1024;
 
-    private string StorageDirectory =>
-        Path.Combine(
-            environment.ContentRootPath,
-            "App_Data",
-            "LostFoundImages");
+    private static readonly string[] AllowedExtensions =
+    [
+        ".jpg",
+        ".png",
+        ".webp"
+    ];
 
+    private string StorageDirectory => Path.Combine(
+        environment.ContentRootPath,
+        "App_Data",
+        "LostFoundImages");
+
+    /// <summary>
+    /// Validates and saves an uploaded image. The returned key does not
+    /// contain a file extension or user-controlled path information.
+    /// </summary>
     public async Task<string> SaveAsync(
         IFormFile file,
         CancellationToken cancellationToken = default)
@@ -35,11 +45,21 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
                 "The image must not exceed 5 MB.");
         }
 
-        Directory.CreateDirectory(StorageDirectory);
+        cancellationToken.ThrowIfCancellationRequested();
 
-        // Read the file signature instead of trusting the file extension
-        // or the Content-Type supplied by the browser.
-        await using var input = file.OpenReadStream();
+        await using Stream input = file.OpenReadStream();
+
+        if (!input.CanRead)
+        {
+            throw new InvalidOperationException(
+                "The selected image could not be read.");
+        }
+
+        if (!input.CanSeek)
+        {
+            throw new InvalidOperationException(
+                "The uploaded image stream cannot be processed.");
+        }
 
         byte[] header = new byte[12];
         int bytesRead = await input.ReadAsync(
@@ -54,27 +74,84 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
                 "Only valid JPG, PNG and WebP images are allowed.");
         }
 
-        // Rewind the uploaded stream before saving it.
+        // Do not trust the browser-provided extension or Content-Type.
         input.Position = 0;
 
+        string directory = StorageDirectory;
+        Directory.CreateDirectory(directory);
+
         string key = Guid.NewGuid().ToString("N");
-        string path = Path.Combine(
-            StorageDirectory,
-            key + extension);
+        string finalPath = Path.Combine(directory, key + extension);
+        string temporaryPath = Path.Combine(
+            directory,
+            key + ".uploading");
 
-        await using var output = new FileStream(
-            path,
-            FileMode.CreateNew,
-            FileAccess.Write,
-            FileShare.None,
-            bufferSize: 81920,
-            useAsync: true);
+        try
+        {
+            await using (var output = new FileStream(
+                temporaryPath,
+                FileMode.CreateNew,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 81920,
+                options: FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                await input.CopyToAsync(output, cancellationToken);
+                await output.FlushAsync(cancellationToken);
+            }
 
-        await input.CopyToAsync(output, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
 
-        return key;
+            // Re-check the actual saved length rather than relying only on
+            // the length reported by the uploaded IFormFile.
+            var savedInfo = new FileInfo(temporaryPath);
+
+            if (savedInfo.Length <= 0 || savedInfo.Length > MaxUploadBytes)
+            {
+                throw new InvalidOperationException(
+                    "The image must be greater than 0 bytes and must not exceed 5 MB.");
+            }
+
+            // Ensure the uploaded file did not change between the initial
+            // signature check and the completed copy.
+            await using (var verification = new FileStream(
+                temporaryPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: 4096,
+                options: FileOptions.Asynchronous | FileOptions.SequentialScan))
+            {
+                byte[] savedHeader = new byte[12];
+                int savedHeaderLength = await verification.ReadAsync(
+                    savedHeader.AsMemory(0, savedHeader.Length),
+                    cancellationToken);
+
+                if (!string.Equals(
+                    DetectExtension(savedHeader, savedHeaderLength),
+                    extension,
+                    StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException(
+                        "The uploaded image file is invalid or has changed during upload.");
+                }
+            }
+
+            File.Move(temporaryPath, finalPath);
+            return key;
+        }
+        catch
+        {
+            TryDeleteFile(temporaryPath);
+            TryDeleteFile(finalPath);
+            throw;
+        }
     }
 
+    /// <summary>
+    /// Retrieves an image using its generated key.
+    /// Returns null data when the key or file is unavailable.
+    /// </summary>
     public async Task<(byte[]? Data, string? ContentType)> GetAsync(
         string? key,
         CancellationToken cancellationToken = default)
@@ -86,7 +163,14 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
 
         string? path = FindImagePath(key!);
 
-        if (path is null || !File.Exists(path))
+        if (path is null)
+        {
+            return (null, null);
+        }
+
+        var info = new FileInfo(path);
+
+        if (!info.Exists || info.Length <= 0 || info.Length > MaxUploadBytes)
         {
             return (null, null);
         }
@@ -95,7 +179,13 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
             path,
             cancellationToken);
 
-        string contentType = Path.GetExtension(path).ToLowerInvariant() switch
+        if (data.Length == 0 || data.LongLength > MaxUploadBytes)
+        {
+            return (null, null);
+        }
+
+        string extension = Path.GetExtension(path).ToLowerInvariant();
+        string contentType = extension switch
         {
             ".jpg" => "image/jpeg",
             ".png" => "image/png",
@@ -106,6 +196,9 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
         return (data, contentType);
     }
 
+    /// <summary>
+    /// Deletes an image by its generated key. Invalid keys are ignored.
+    /// </summary>
     public Task DeleteAsync(
         string? key,
         CancellationToken cancellationToken = default)
@@ -119,8 +212,9 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
 
         string? path = FindImagePath(key!);
 
-        if (path is not null && File.Exists(path))
+        if (path is not null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             File.Delete(path);
         }
 
@@ -129,11 +223,16 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
 
     private string? FindImagePath(string key)
     {
-        foreach (string extension in new[] { ".jpg", ".png", ".webp" })
+        if (!IsValidKey(key))
         {
-            string path = Path.Combine(
-                StorageDirectory,
-                key + extension);
+            return null;
+        }
+
+        string directory = StorageDirectory;
+
+        foreach (string extension in AllowedExtensions)
+        {
+            string path = Path.Combine(directory, key + extension);
 
             if (File.Exists(path))
             {
@@ -151,9 +250,7 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
             && key.All(Uri.IsHexDigit);
     }
 
-    private static string DetectExtension(
-        byte[] header,
-        int length)
+    private static string DetectExtension(byte[] header, int length)
     {
         // JPEG signature: FF D8 FF
         if (length >= 3
@@ -192,6 +289,22 @@ public sealed class LostFoundImageStore(IWebHostEnvironment environment)
             return ".webp";
         }
 
-        return "";
+        return string.Empty;
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch
+        {
+            // Preserve the original upload exception. A leftover temporary
+            // file is harmless and can be cleaned up separately.
+        }
     }
 }

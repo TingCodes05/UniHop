@@ -1,8 +1,16 @@
-﻿
+﻿using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace UniHop.Data;
 
+/// <summary>
+/// Creates and upgrades the Lost & Found recovery and private chat tables.
+///
+/// This upgrade is safe to run repeatedly. It also consolidates duplicate
+/// recovery records before creating the unique ReportId + FinderId index.
+/// Chat messages belonging to duplicate recovery records are preserved and
+/// moved to the retained recovery record.
+/// </summary>
 public static class LostFoundRecoverySchemaUpgrade
 {
     public static void Apply(UniHopDb db)
@@ -12,9 +20,29 @@ public static class LostFoundRecoverySchemaUpgrade
         if (!db.Database.IsSqlite())
         {
             throw new NotSupportedException(
-                "This schema upgrade currently supports SQLite only."
-            );
+                "LostFoundRecoverySchemaUpgrade currently supports SQLite only.");
         }
+
+        if (!SqliteTableExists(db, "LostFound"))
+        {
+            throw new InvalidOperationException(
+                "The LostFound table does not exist. " +
+                "Run db.Database.EnsureCreated() and " +
+                "LostFoundSchemaUpgrade.Apply(db) before this upgrade.");
+        }
+
+        if (!SqliteTableExists(db, "Users"))
+        {
+            throw new InvalidOperationException(
+                "The Users table does not exist. " +
+                "Run db.Database.EnsureCreated() before this upgrade.");
+        }
+
+        using var transaction = db.Database.BeginTransaction();
+
+        // ------------------------------------------------------------
+        // 1. Create the recovery table.
+        // ------------------------------------------------------------
 
         db.Database.ExecuteSqlRaw(
             """
@@ -50,18 +78,13 @@ public static class LostFoundRecoverySchemaUpgrade
             );
             """);
 
-        db.Database.ExecuteSqlRaw(
-            """
-            CREATE INDEX IF NOT EXISTS
-                "IX_LostFoundRecoveries_ReportId_FinderId"
-            ON "LostFoundRecoveries" ("ReportId", "FinderId");
-            """);
+        // ------------------------------------------------------------
+        // 2. Create the private chat table.
+        // ------------------------------------------------------------
 
-        // Create the private chat message table.
         db.Database.ExecuteSqlRaw(
             """
-            CREATE TABLE IF NOT EXISTS
-                "UniHopLostFoundChatMessages"
+            CREATE TABLE IF NOT EXISTS "UniHopLostFoundChatMessages"
             (
                 "Id" INTEGER NOT NULL
                     CONSTRAINT "PK_UniHopLostFoundChatMessages"
@@ -86,6 +109,87 @@ public static class LostFoundRecoverySchemaUpgrade
             );
             """);
 
+        // ------------------------------------------------------------
+        // 3. Move chat messages from duplicate recovery records.
+        //
+        // The lowest recovery ID is retained for each ReportId + FinderId.
+        // ORDER BY + LIMIT 1 avoids the SQLite correlated MIN() issue.
+        // ------------------------------------------------------------
+
+        db.Database.ExecuteSqlRaw(
+            """
+            UPDATE "UniHopLostFoundChatMessages"
+            SET "RecoveryId" =
+            (
+                SELECT retained."Id"
+                FROM "LostFoundRecoveries" AS duplicate
+                INNER JOIN "LostFoundRecoveries" AS retained
+                    ON retained."ReportId" = duplicate."ReportId"
+                   AND retained."FinderId" = duplicate."FinderId"
+                WHERE duplicate."Id" =
+                    "UniHopLostFoundChatMessages"."RecoveryId"
+                ORDER BY retained."Id" ASC
+                LIMIT 1
+            )
+            WHERE EXISTS
+            (
+                SELECT 1
+                FROM "LostFoundRecoveries" AS duplicate
+                WHERE duplicate."Id" =
+                    "UniHopLostFoundChatMessages"."RecoveryId"
+                  AND EXISTS
+                  (
+                      SELECT 1
+                      FROM "LostFoundRecoveries" AS other
+                      WHERE other."ReportId" = duplicate."ReportId"
+                        AND other."FinderId" = duplicate."FinderId"
+                        AND other."Id" < duplicate."Id"
+                  )
+            );
+            """);
+
+        // Remove duplicate recovery records only after their chat messages
+        // have been moved to the retained recovery record.
+        //
+        // This uses NOT EXISTS instead of MIN() for SQLite compatibility.
+
+        db.Database.ExecuteSqlRaw(
+            """
+            DELETE FROM "LostFoundRecoveries"
+            WHERE EXISTS
+            (
+                SELECT 1
+                FROM "LostFoundRecoveries" AS retained
+                WHERE retained."ReportId" =
+                    "LostFoundRecoveries"."ReportId"
+                  AND retained."FinderId" =
+                    "LostFoundRecoveries"."FinderId"
+                  AND retained."Id" <
+                    "LostFoundRecoveries"."Id"
+            );
+            """);
+
+        // ------------------------------------------------------------
+        // 4. Enforce one recovery record per report and finder.
+        // ------------------------------------------------------------
+
+        db.Database.ExecuteSqlRaw(
+            """
+            DROP INDEX IF EXISTS
+                "IX_LostFoundRecoveries_ReportId_FinderId";
+            """);
+
+        db.Database.ExecuteSqlRaw(
+            """
+            CREATE UNIQUE INDEX
+                "IX_LostFoundRecoveries_ReportId_FinderId"
+            ON "LostFoundRecoveries" ("ReportId", "FinderId");
+            """);
+
+        // ------------------------------------------------------------
+        // 5. Add indexes for efficient retrieval.
+        // ------------------------------------------------------------
+
         db.Database.ExecuteSqlRaw(
             """
             CREATE INDEX IF NOT EXISTS
@@ -93,6 +197,59 @@ public static class LostFoundRecoverySchemaUpgrade
             ON "UniHopLostFoundChatMessages"
                 ("RecoveryId", "Id");
             """);
+
+        db.Database.ExecuteSqlRaw(
+            """
+            CREATE INDEX IF NOT EXISTS
+                "IX_LostFoundRecoveries_OwnerId_Status"
+            ON "LostFoundRecoveries" ("OwnerId", "Status");
+            """);
+
+        transaction.Commit();
+    }
+
+    /// <summary>
+    /// Checks whether a SQLite table exists.
+    /// </summary>
+    private static bool SqliteTableExists(
+        UniHopDb db,
+        string tableName)
+    {
+        var connection = db.Database.GetDbConnection();
+
+        bool closeAfter = connection.State != ConnectionState.Open;
+
+        if (closeAfter)
+        {
+            connection.Open();
+        }
+
+        try
+        {
+            using var command = connection.CreateCommand();
+
+            command.CommandText =
+                """
+                SELECT COUNT(*)
+                FROM sqlite_master
+                WHERE type = 'table'
+                  AND name = $tableName;
+                """;
+
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "$tableName";
+            parameter.Value = tableName;
+
+            command.Parameters.Add(parameter);
+
+            return Convert.ToInt32(command.ExecuteScalar()) > 0;
+        }
+        finally
+        {
+            if (closeAfter)
+            {
+                connection.Close();
+            }
+        }
     }
 }
-

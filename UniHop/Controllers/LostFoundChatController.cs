@@ -1,8 +1,8 @@
-
+using System.Data;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using System.Security.Claims;
 using UniHop.Data;
 using UniHop.Models;
 using UniHop.Services;
@@ -13,117 +13,126 @@ namespace UniHop.Controllers;
 [Route("lost-found-chat")]
 public sealed class LostFoundChatController(
     UniHopDb db,
-    LostFoundImageStore imageStore, RideAlertDelivery delivery) : Controller
+    LostFoundImageStore imageStore,
+    RideAlertDelivery delivery) : Controller
 {
-    private int Uid =>
-        int.TryParse(
-            User.FindFirstValue(ClaimTypes.NameIdentifier),
-            out var id) ? id : 0;
-
-    // Check whether the logged-in user is allowed
-    // to access this recovery conversation.
-    private async Task<LostFoundRecovery?> AuthorizedRecovery(int id)
+    private int CurrentUserId
     {
-        if (Uid == 0)
+        get
+        {
+            return int.TryParse(
+                User.FindFirstValue(ClaimTypes.NameIdentifier),
+                out int id)
+                ? id
+                : 0;
+        }
+    }
+
+    // =========================================================
+    // RECOVERY ACCESS
+    // Only the finder and original item owner can access a chat.
+    // =========================================================
+
+    private async Task<LostFoundRecovery?> AuthorizedRecovery(
+        int recoveryId)
+    {
+        int userId = CurrentUserId;
+
+        if (userId <= 0)
+        {
             return null;
+        }
 
         return await db.LostFoundRecoveries
             .FirstOrDefaultAsync(x =>
-                x.Id == id &&
-                (x.FinderId == Uid || x.OwnerId == Uid));
+                x.Id == recoveryId &&
+                (x.FinderId == userId ||
+                 x.OwnerId == userId));
     }
 
-    // Create the chat database table automatically.
-    private async Task EnsureChatTable()
-    {
-        if (db.Database.IsSqlServer())
-        {
-            await db.Database.ExecuteSqlRawAsync(@"
-                IF OBJECT_ID(
-                    N'dbo.UniHopLostFoundChatMessages', N'U'
-                ) IS NULL
-                CREATE TABLE dbo.UniHopLostFoundChatMessages (
-                    Id INTEGER IDENTITY(1,1) PRIMARY KEY,
-                    RecoveryId INTEGER NOT NULL,
-                    SenderId INTEGER NOT NULL,
-                    Message NVARCHAR(1000) NOT NULL,
-                    SentUtc DATETIME2 NOT NULL
-                        DEFAULT SYSUTCDATETIME()
-                );
-            ");
-        }
-        else if (db.Database.IsSqlite())
-        {
-            await db.Database.ExecuteSqlRawAsync(@"
-                CREATE TABLE IF NOT EXISTS
-                UniHopLostFoundChatMessages (
-                    Id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    RecoveryId INTEGER NOT NULL,
-                    SenderId INTEGER NOT NULL,
-                    Message TEXT NOT NULL,
-                    SentUtc TEXT NOT NULL DEFAULT
-                        (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
-                );
-            ");
-        }
-        else
-        {
-            throw new NotSupportedException(
-                "Lost & Found chat requires SQL Server or SQLite."
-            );
-        }
-    }
+    // =========================================================
+    // OPEN CHAT
+    // =========================================================
 
-    // Open conversation.
     [HttpGet("{id:int}")]
     public async Task<IActionResult> Index(int id)
     {
         var recovery = await AuthorizedRecovery(id);
 
-        if (recovery == null)
-            return Forbid();
+        if (recovery is null)
+        {
+            return NotFound();
+        }
 
         var report = await db.LostFound
-            .FirstOrDefaultAsync(x => x.Id == recovery.ReportId);
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.Id == recovery.ReportId);
 
-        if (report == null)
+        if (report is null)
+        {
             return NotFound();
+        }
 
-        var otherUserId = Uid == recovery.FinderId
+        int otherUserId = CurrentUserId == recovery.FinderId
             ? recovery.OwnerId
             : recovery.FinderId;
 
         var otherUser = await db.Users
-            .FirstOrDefaultAsync(x => x.Id == otherUserId);
+            .AsNoTracking()
+            .FirstOrDefaultAsync(x =>
+                x.Id == otherUserId);
 
-        ViewBag.RecoveryId = id;
+        ViewBag.RecoveryId = recovery.Id;
         ViewBag.ItemName = report.ItemName;
         ViewBag.OtherParty = otherUser?.FullName ?? "UniHop User";
-        ViewBag.ProofImageUrl = $"/lost-found-chat/{id}/proof";
+        ViewBag.ProofImageUrl =
+            $"/lost-found-chat/{recovery.Id}/proof";
 
-        ViewBag.IsFinder = Uid == recovery.FinderId;
+        ViewBag.IsFinder =
+            CurrentUserId == recovery.FinderId;
+
         ViewBag.FinderConfirmed =
-            recovery.FinderConfirmedAt != null;
+            recovery.FinderConfirmedAt is not null;
+
         ViewBag.OwnerConfirmed =
-            recovery.OwnerConfirmedAt != null;
+            recovery.OwnerConfirmedAt is not null;
+
+        ViewBag.RecoveryStatus = recovery.Status;
+
+        ViewBag.ChatCompleted =
+            recovery.Status == "Completed";
+
+        ViewBag.ReportStatus = report.Status;
 
         return View();
     }
 
-    // Retrieve messages.
+    // =========================================================
+    // RETRIEVE CHAT MESSAGES
+    // Only the latest 100 messages are returned.
+    // =========================================================
+
     [HttpGet("{id:int}/messages")]
     public async Task<IActionResult> Messages(int id)
     {
-        if (await AuthorizedRecovery(id) == null)
-            return Forbid();
+        var recovery = await AuthorizedRecovery(id);
 
-        await EnsureChatTable();
+        if (recovery is null)
+        {
+            return NotFound();
+        }
 
         var messages = new List<object>();
 
         var connection = db.Database.GetDbConnection();
 
-        await connection.OpenAsync();
+        bool openedHere = connection.State != ConnectionState.Open;
+
+        if (openedHere)
+        {
+            await connection.OpenAsync();
+        }
 
         try
         {
@@ -138,10 +147,11 @@ public sealed class LostFoundChatController(
                     ? "OFFSET 0 ROWS FETCH NEXT 100 ROWS ONLY"
                     : "LIMIT 100");
 
-            var p = command.CreateParameter();
-            p.ParameterName = "@rid";
-            p.Value = id;
-            command.Parameters.Add(p);
+            var parameter = command.CreateParameter();
+            parameter.ParameterName = "@rid";
+            parameter.Value = id;
+
+            command.Parameters.Add(parameter);
 
             await using var reader =
                 await command.ExecuteReaderAsync();
@@ -151,7 +161,8 @@ public sealed class LostFoundChatController(
                 messages.Add(new
                 {
                     id = Convert.ToInt64(reader.GetValue(0)),
-                    mine = Convert.ToInt32(reader.GetValue(1)) == Uid,
+                    mine = Convert.ToInt32(reader.GetValue(1))
+                        == CurrentUserId,
                     content = reader.GetString(2),
                     at = Convert.ToString(reader.GetValue(3)) ?? ""
                 });
@@ -159,149 +170,318 @@ public sealed class LostFoundChatController(
         }
         finally
         {
-            await connection.CloseAsync();
+            if (openedHere)
+            {
+                await connection.CloseAsync();
+            }
         }
 
         messages.Reverse();
 
         Response.Headers.CacheControl = "no-store";
+        Response.Headers.Pragma = "no-cache";
 
         return Json(messages);
     }
 
-    // Send a message.
+    // =========================================================
+    // SEND MESSAGE
+    // =========================================================
+
     [HttpPost("{id:int}/send")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Send(
         int id,
-        [FromForm] string message)
+        [FromForm] string? message)
     {
-        var recovery=await AuthorizedRecovery(id);
-        if (recovery == null) return Forbid();
+        var recovery = await AuthorizedRecovery(id);
 
-        message = (message ?? "").Trim();
+        if (recovery is null)
+        {
+            return NotFound();
+        }
 
-        if (message.Length == 0 || message.Length > 1000)
-            return BadRequest("Message must be 1–1000 characters.");
+        if (recovery.Status == "Completed")
+        {
+            return BadRequest(
+                "This conversation has been completed. New messages are disabled.");
+        }
 
-        await EnsureChatTable();
+        message = message?.Trim();
+
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return BadRequest(
+                "Please enter a message.");
+        }
+
+        if (message.Length > 1000)
+        {
+            return BadRequest(
+                "Messages cannot exceed 1000 characters.");
+        }
+
+        int senderId = CurrentUserId;
+
+        int recipientId = senderId == recovery.FinderId
+            ? recovery.OwnerId
+            : recovery.FinderId;
 
         var connection = db.Database.GetDbConnection();
 
-        await connection.OpenAsync();
+        bool openedHere = connection.State != ConnectionState.Open;
+
+        if (openedHere)
+        {
+            await connection.OpenAsync();
+        }
 
         try
         {
             await using var command = connection.CreateCommand();
 
             command.CommandText = db.Database.IsSqlServer()
-                ? @"INSERT INTO UniHopLostFoundChatMessages
-                    (RecoveryId, SenderId, Message, SentUtc)
-                    VALUES (@rid, @sender, @msg, SYSUTCDATETIME())"
-                : @"INSERT INTO UniHopLostFoundChatMessages
-                    (RecoveryId, SenderId, Message, SentUtc)
-                    VALUES (@rid, @sender, @msg,
-                    strftime('%Y-%m-%dT%H:%M:%fZ','now'))";
+                ? """
+                  INSERT INTO UniHopLostFoundChatMessages
+                      (RecoveryId, SenderId, Message, SentUtc)
+                  VALUES
+                      (@rid, @sender, @msg, SYSUTCDATETIME())
+                  """
+                : """
+                  INSERT INTO UniHopLostFoundChatMessages
+                      (RecoveryId, SenderId, Message, SentUtc)
+                  VALUES
+                      (@rid, @sender, @msg,
+                       strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+                  """;
 
-            foreach (var (key, value) in new[]
-            {
-                ("@rid", (object)id),
-                ("@sender", Uid),
-                ("@msg", message)
-            })
-            {
-                var p = command.CreateParameter();
-                p.ParameterName = key;
-                p.Value = value;
-                command.Parameters.Add(p);
-            }
+            AddParameter(command, "@rid", id);
+            AddParameter(command, "@sender", senderId);
+            AddParameter(command, "@msg", message);
 
             await command.ExecuteNonQueryAsync();
         }
         finally
         {
-            await connection.CloseAsync();
+            if (openedHere)
+            {
+                await connection.CloseAsync();
+            }
         }
 
-        var recipient=Uid==recovery.FinderId?recovery.OwnerId:recovery.FinderId;
-        db.RideAlerts.Add(RideAlertDelivery.New(recipient,-id,"LostFoundMessage",User.Identity?.Name??"UniHop user",message));
-        await db.SaveChangesAsync();await delivery.Changed(new[]{recipient});
-        return Ok(new { success = true });
+        // Save a notification for the other conversation participant.
+        db.RideAlerts.Add(
+            RideAlertDelivery.New(
+                recipientId,
+                -id,
+                "LostFoundMessage",
+                User.Identity?.Name ?? "UniHop user",
+                message));
+
+        await db.SaveChangesAsync();
+
+        // Notify the recipient's connected clients.
+        await delivery.Changed(new[] { recipientId });
+
+        return Ok(new
+        {
+            success = true
+        });
     }
 
-    // Display proof image to conversation participants only.
+    // =========================================================
+    // VIEW PROOF IMAGE
+    // Only the finder and item owner can access the image.
+    // =========================================================
+
     [HttpGet("{id:int}/proof")]
     public async Task<IActionResult> Proof(int id)
     {
         var recovery = await AuthorizedRecovery(id);
 
-        if (recovery == null)
-            return Forbid();
+        if (recovery is null)
+        {
+            return NotFound();
+        }
 
         var result = await imageStore.GetAsync(
-            recovery.ProofImageKey
-        );
+            recovery.ProofImageKey);
 
-        if (result.Data == null || result.ContentType == null)
+        if (result.Data is null ||
+            result.ContentType is null)
+        {
             return NotFound();
+        }
 
-        return File(result.Data, result.ContentType);
+        Response.Headers.CacheControl = "private, no-store";
+        Response.Headers.Pragma = "no-cache";
+
+        return File(
+            result.Data,
+            result.ContentType);
     }
+
+    // =========================================================
+    // CONFIRM ITEM RETURN
+    // Both parties must confirm before the report becomes Returned.
+    // =========================================================
 
     [HttpPost("{id:int}/confirm")]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Confirm(int id)
     {
-        var recovery = await AuthorizedRecovery(id);
+        await using var transaction =
+            await db.Database.BeginTransactionAsync();
 
-        if (recovery == null)
-            return Forbid();
+        var recovery = await db.LostFoundRecoveries
+            .FirstOrDefaultAsync(x =>
+                x.Id == id &&
+                (x.FinderId == CurrentUserId ||
+                 x.OwnerId == CurrentUserId));
+
+        if (recovery is null)
+        {
+            return NotFound();
+        }
 
         if (recovery.Status == "Completed")
-            return RedirectToAction(nameof(Index), new { id });
+        {
+            await transaction.RollbackAsync();
 
-        if (Uid == recovery.FinderId)
-        {
-            if (recovery.FinderConfirmedAt == null)
-            {
-                recovery.FinderConfirmedAt = DateTime.UtcNow;
-            }
+            TempData["Success"] =
+                "The item return has already been completed.";
+
+            return RedirectToAction(
+                nameof(Index),
+                new { id });
         }
-        else if (Uid == recovery.OwnerId)
+
+        var report = await db.LostFound
+            .FirstOrDefaultAsync(x =>
+                x.Id == recovery.ReportId);
+
+        if (report is null)
         {
-            if (recovery.OwnerConfirmedAt == null)
+            return NotFound();
+        }
+
+        if (report.Status == "Returned" ||
+            report.Status == "Closed" ||
+            report.Status == "Expired")
+        {
+            await transaction.RollbackAsync();
+
+            TempData["Error"] =
+                "This report is no longer available for return confirmation.";
+
+            return RedirectToAction(
+                nameof(Index),
+                new { id });
+        }
+
+        DateTime now = DateTime.UtcNow;
+        int actorId = CurrentUserId;
+
+        string action;
+        string details;
+
+        if (actorId == recovery.FinderId)
+        {
+            if (recovery.FinderConfirmedAt is not null)
             {
-                recovery.OwnerConfirmedAt = DateTime.UtcNow;
+                await transaction.RollbackAsync();
+
+                TempData["Error"] =
+                    "You have already confirmed the item handover.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new { id });
             }
+
+            recovery.FinderConfirmedAt = now;
+
+            action = "Finder Confirmed Return";
+            details = "The finder confirmed handing over the item.";
+        }
+        else if (actorId == recovery.OwnerId)
+        {
+            if (recovery.OwnerConfirmedAt is not null)
+            {
+                await transaction.RollbackAsync();
+
+                TempData["Error"] =
+                    "You have already confirmed receiving the item.";
+
+                return RedirectToAction(
+                    nameof(Index),
+                    new { id });
+            }
+
+            recovery.OwnerConfirmedAt = now;
+
+            action = "Owner Confirmed Return";
+            details = "The original owner confirmed receiving the item.";
         }
         else
         {
+            await transaction.RollbackAsync();
             return Forbid();
         }
 
-        // Only mark the item as returned after
-        // both participants have confirmed.
-        if (recovery.FinderConfirmedAt != null &&
-            recovery.OwnerConfirmedAt != null)
+        // Complete the recovery only when both parties have confirmed.
+        if (recovery.FinderConfirmedAt is not null &&
+            recovery.OwnerConfirmedAt is not null)
         {
-            var report = await db.LostFound
-                .FirstOrDefaultAsync(
-                    x => x.Id == recovery.ReportId
-                );
-
-            if (report == null)
-                return NotFound();
+            recovery.Status = "Completed";
 
             report.Status = "Returned";
-            report.ClosedAt = DateTime.UtcNow;
+            report.ClosedAt = now;
 
-            recovery.Status = "Completed";
+            action = "Item Successfully Returned";
+
+            details =
+                "Both the finder and original owner confirmed the item return.";
         }
+
+        db.LostFoundActivities.Add(new LostFoundActivity
+        {
+            ReportId = report.Id,
+            ClaimId = null,
+            ActorId = actorId,
+            Action = action,
+            Details = details,
+            CreatedAt = now
+        });
 
         await db.SaveChangesAsync();
 
-        return RedirectToAction(nameof(Index), new { id });
+        await transaction.CommitAsync();
+
+        TempData["Success"] =
+            recovery.Status == "Completed"
+                ? "Both parties have confirmed. The item has been marked as returned."
+                : "Your confirmation has been recorded. Waiting for the other party.";
+
+        return RedirectToAction(
+            nameof(Index),
+            new { id });
     }
 
-}
+    // =========================================================
+    // DATABASE PARAMETER HELPER
+    // =========================================================
 
+    private static void AddParameter(
+        System.Data.Common.DbCommand command,
+        string name,
+        object value)
+    {
+        var parameter = command.CreateParameter();
+
+        parameter.ParameterName = name;
+        parameter.Value = value;
+
+        command.Parameters.Add(parameter);
+    }
+}

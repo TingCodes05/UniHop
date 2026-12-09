@@ -2,220 +2,243 @@
 
 @{
     ViewData["Title"] = "Review Claim";
+
+    string itemName = ViewBag.ItemName as string ?? "Unknown item";
+    string claimantName = ViewBag.ClaimantName as string ?? "Unknown claimant";
+    string claimDetails = ViewBag.ClaimDetails as string ?? "";
+    string proofDetails = ViewBag.ProofDetails as string ?? "";
+    bool hasProofImage = ViewBag.HasProofImage is bool value && value;
 }
 
 <style>
-    .lf-review-page {
-        --lf-pink: #b75b82;
-        --lf-pink-dark: #a45374;
-        --lf-pink-light: #fff0f5;
-        --lf-border: #f1dee5;
-        --lf-text: #513e48;
-        --lf-muted: #8d7782;
-        max-width: 1000px;
+    .lf-review {
+        max-width: 900px;
         margin: 0 auto;
-        padding: 28px 16px 48px;
-        color: var(--lf-text);
+        padding: 28px 18px 50px;
+        color: #493640;
     }
 
-    .lf-review-page * {
-        box-sizing: border-box;
-    }
-
-    .lf-review-back {
-        display: inline-flex;
-        align-items: center;
+    .lf-review-breadcrumb {
+        display: flex;
         gap: 8px;
-        color: var(--lf-pink-dark);
-        text-decoration: none;
-        font-weight: 600;
         margin-bottom: 20px;
+        color: #987d89;
+        font-size: 13px;
     }
 
-    .lf-review-back:hover {
-        color: var(--lf-pink);
-        text-decoration: underline;
+    .lf-review-breadcrumb a {
+        color: #b65d80;
+        font-weight: 700;
+        text-decoration: none;
     }
 
-    .lf-review-heading {
-        margin-bottom: 24px;
-    }
-
-    .lf-review-heading h2 {
-        margin: 0 0 7px;
-        color: var(--lf-text);
-        font-size: clamp(24px, 4vw, 30px);
-        font-weight: 750;
-    }
-
-    .lf-review-heading p {
-        margin: 0;
-        color: var(--lf-muted);
-        font-size: 14px;
-    }
-
-    .lf-review-panel {
-        background: #fff;
-        border: 1px solid var(--lf-border);
-        border-radius: 18px;
-        box-shadow: 0 10px 28px rgba(130, 67, 97, .06);
-        overflow: hidden;
+    .lf-review-header {
         margin-bottom: 22px;
     }
 
-    .lf-review-panel-header {
-        padding: 18px 22px;
-        background: linear-gradient(120deg, #fff5f8, #fffafd);
-        border-bottom: 1px solid var(--lf-border);
+    .lf-review-eyebrow {
+        display: inline-block;
+        margin-bottom: 9px;
+        padding: 6px 11px;
+        border-radius: 20px;
+        background: #fff0f5;
+        color: #b65379;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 1px;
+        text-transform: uppercase;
     }
 
-    .lf-review-panel-header h5 {
+    .lf-review-header h1 {
+        margin: 0 0 8px;
+        color: #754657;
+        font-size: clamp(25px, 4vw, 33px);
+        font-weight: 850;
+    }
+
+    .lf-review-header p {
         margin: 0;
-        color: var(--lf-text);
-        font-size: 16px;
-        font-weight: 750;
-    }
-
-    .lf-review-panel-body {
-        padding: 22px;
-    }
-
-    .lf-review-info {
-        display: grid;
-        grid-template-columns: 160px minmax(0, 1fr);
-        gap: 0;
-        margin: 0;
-    }
-
-    .lf-review-info dt,
-    .lf-review-info dd {
-        padding: 13px 10px;
-        margin: 0;
-        border-bottom: 1px solid #f7edf1;
-        overflow-wrap: anywhere;
-    }
-
-    .lf-review-info dt {
-        color: var(--lf-muted);
-        font-size: 13px;
-        font-weight: 700;
-    }
-
-    .lf-review-info dd {
-        color: var(--lf-text);
+        color: #927d87;
         font-size: 14px;
         line-height: 1.65;
-        white-space: pre-wrap;
     }
 
-    .lf-review-info dt:last-of-type,
-    .lf-review-info dd:last-of-type {
-        border-bottom: 0;
+    .lf-review-card {
+        margin-bottom: 18px;
+        padding: 21px;
+        border: 1px solid #f0dce4;
+        border-radius: 15px;
+        background: #fff;
+        box-shadow: 0 7px 22px rgba(117, 70, 87, .05);
     }
 
-    .lf-review-form {
-        padding: 24px;
+    .lf-review-card h2 {
+        margin: 0 0 17px;
+        color: #754657;
+        font-size: 16px;
+        font-weight: 800;
     }
 
-    .lf-review-form h5 {
-        margin: 0 0 20px;
-        color: var(--lf-text);
-        font-size: 17px;
-        font-weight: 750;
+    .lf-review-info-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 17px;
+    }
+
+    .lf-review-field {
+        min-width: 0;
+    }
+
+    .lf-review-field-full {
+        grid-column: 1 / -1;
     }
 
     .lf-review-label {
-        display: block;
-        margin-bottom: 8px;
-        color: var(--lf-text);
-        font-size: 14px;
-        font-weight: 700;
+        margin-bottom: 7px;
+        color: #987d89;
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: .6px;
+        text-transform: uppercase;
     }
 
-    .lf-review-control {
+    .lf-review-value {
+        color: #5e4853;
+        font-size: 13px;
+        line-height: 1.75;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+    }
+
+    .lf-review-proof {
+        overflow: hidden;
+        border: 1px solid #f0dce4;
+        border-radius: 12px;
+        background: #fffafd;
+    }
+
+    .lf-review-proof img {
         display: block;
         width: 100%;
-        min-height: 46px;
-        padding: 11px 13px;
-        border: 1px solid var(--lf-border);
-        border-radius: 11px;
+        max-height: 480px;
         background: #fff;
-        color: var(--lf-text);
-        font-size: 14px;
-        outline: none;
-        transition: border-color .2s, box-shadow .2s;
+        object-fit: contain;
     }
 
-    .lf-review-control:focus {
-        border-color: var(--lf-pink);
-        box-shadow: 0 0 0 3px rgba(183, 91, 130, .12);
+    .lf-review-proof-caption {
+        padding: 11px 14px;
+        border-top: 1px solid #f0dce4;
+        color: #927d87;
+        font-size: 12px;
     }
 
-    textarea.lf-review-control {
-        min-height: 120px;
-        resize: vertical;
-    }
-
-    .lf-review-validation {
-        display: block;
-        margin-top: 6px;
-        color: #bd4567;
-        font-size: 13px;
-    }
-
-    .lf-review-validation-summary:empty {
-        display: none;
-    }
-
-    .lf-review-validation-summary:not(:empty) {
-        padding: 12px 15px;
-        margin-bottom: 18px;
-        border: 1px solid #f1cbd6;
+    .lf-review-no-proof {
+        padding: 17px;
+        border: 1px dashed #e8ccd8;
         border-radius: 11px;
-        background: #fff4f6;
-        color: #a63f60;
-        font-size: 14px;
+        background: #fffafd;
+        color: #927d87;
+        font-size: 13px;
+        line-height: 1.6;
     }
 
-    .lf-review-notice {
-        display: flex;
-        gap: 12px;
-        padding: 15px 16px;
-        margin: 22px 0;
-        border: 1px solid #f0d7e2;
-        border-radius: 12px;
-        background: #fff7fa;
-        color: #87576b;
-        font-size: 13px;
+    .lf-review-warning {
+        margin-top: 15px;
+        padding: 13px 15px;
+        border-left: 3px solid #d6a04d;
+        border-radius: 0 9px 9px 0;
+        background: #fff9ed;
+        color: #80683f;
+        font-size: 12px;
         line-height: 1.65;
     }
 
-    .lf-review-notice strong {
+    .lf-review-validation {
+        margin-bottom: 15px;
+        padding: 12px 14px;
+        border: 1px solid #f1c8d1;
+        border-radius: 9px;
+        background: #fff4f5;
+        color: #a74455;
+        font-size: 13px;
+    }
+
+    .lf-review-validation ul {
+        margin: 5px 0 0;
+        padding-left: 20px;
+    }
+
+    .lf-review-form-label {
         display: block;
-        margin-bottom: 3px;
-        color: var(--lf-pink-dark);
+        margin-bottom: 8px;
+        color: #765766;
+        font-size: 12px;
+        font-weight: 800;
+    }
+
+    .lf-review-select,
+    .lf-review-textarea {
+        width: 100%;
+        border: 1px solid #ead6df;
+        border-radius: 9px;
+        background: #fff;
+        color: #5e4853;
+        font-size: 13px;
+    }
+
+    .lf-review-select {
+        min-height: 43px;
+        padding: 10px 12px;
+    }
+
+    .lf-review-textarea {
+        min-height: 125px;
+        padding: 12px;
+        resize: vertical;
+        line-height: 1.6;
+    }
+
+    .lf-review-select:focus,
+    .lf-review-textarea:focus {
+        border-color: #c65e87;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(198, 94, 135, .1);
+    }
+
+    .lf-review-hint {
+        margin-top: 7px;
+        color: #9a8490;
+        font-size: 11px;
+        line-height: 1.5;
+    }
+
+    .lf-review-validation-message {
+        margin-top: 6px;
+        color: #bd5361;
+        font-size: 12px;
     }
 
     .lf-review-actions {
         display: flex;
         flex-wrap: wrap;
+        justify-content: flex-end;
         gap: 10px;
-        align-items: center;
+        margin-top: 19px;
     }
 
     .lf-review-btn {
         display: inline-flex;
-        justify-content: center;
+        min-height: 42px;
         align-items: center;
-        min-height: 43px;
-        padding: 10px 19px;
+        justify-content: center;
+        padding: 10px 16px;
         border: 1px solid transparent;
-        border-radius: 10px;
-        font-size: 14px;
-        font-weight: 700;
+        border-radius: 9px;
+        font-size: 12px;
+        font-weight: 800;
         text-decoration: none;
         cursor: pointer;
-        transition: transform .18s, box-shadow .18s, background .18s;
+        transition: .15s ease;
     }
 
     .lf-review-btn:hover {
@@ -223,165 +246,262 @@
     }
 
     .lf-review-btn-primary {
-        background: linear-gradient(125deg, #cd6c94, #b75b82);
-        border-color: #b75b82;
+        background: #c65e87;
         color: #fff;
-        box-shadow: 0 5px 14px rgba(170, 74, 115, .17);
     }
 
     .lf-review-btn-primary:hover {
+        background: #ad4e75;
         color: #fff;
-        box-shadow: 0 7px 17px rgba(170, 74, 115, .23);
     }
 
     .lf-review-btn-secondary {
-        background: #fff0f5;
-        border-color: #f0d7e2;
-        color: #a45374;
+        border-color: #ead6df;
+        background: #fff;
+        color: #805d6d;
     }
 
     .lf-review-btn-secondary:hover {
-        background: #fce5ee;
-        color: #914565;
+        background: #fff5f8;
+        color: #754657;
     }
 
     @@media (max-width: 600px) {
-        .lf-review-page {
-            padding: 20px 12px 36px;
+        .lf-review {
+            padding: 20px 12px 35px;
         }
 
-        .lf-review-panel-body,
-        .lf-review-form {
-            padding: 17px;
-        }
-
-        .lf-review-info {
+        .lf-review-info-grid {
             grid-template-columns: 1fr;
         }
 
-        .lf-review-info dt {
-            padding: 12px 8px 3px;
-            border-bottom: 0;
+        .lf-review-field-full {
+            grid-column: auto;
         }
 
-        .lf-review-info dd {
-            padding: 3px 8px 12px;
+        .lf-review-card {
+            padding: 16px;
         }
 
         .lf-review-actions {
             flex-direction: column;
-            align-items: stretch;
         }
 
-        .lf-review-btn {
+        .lf-review-actions .lf-review-btn {
             width: 100%;
         }
     }
 </style>
 
-<div class="lf-review-page">
+<div class="lf-review">
 
-    <a asp-action="AdminClaims" class="lf-review-back">
-        &larr; Back to Claim Management
-    </a>
+    <nav class="lf-review-breadcrumb" aria-label="Breadcrumb">
+        <a asp-controller="LostFound"
+           asp-action="Index">
+            Lost &amp; Found
+        </a>
 
-    <div class="lf-review-heading">
-        <h2>Review Claim Application</h2>
-        <p>Review the claimant's information and decide whether to approve or reject this application.</p>
-    </div>
+        <span>/</span>
 
-    <section class="lf-review-panel">
-        <div class="lf-review-panel-header">
-            <h5>Claim Information</h5>
+        <a asp-controller="LostFound"
+           asp-action="AdminClaims">
+            Manage Claims
+        </a>
+
+        <span>/</span>
+
+        <span>Review Claim</span>
+    </nav>
+
+    <header class="lf-review-header">
+        <span class="lf-review-eyebrow">Administrator Review</span>
+        <h1>Review Claim</h1>
+        <p>
+            Carefully examine the claimant's explanation and supporting
+            evidence before making a decision.
+        </p>
+    </header>
+
+    @if (TempData["Error"] is string errorMessage)
+    {
+        <div class="lf-review-validation" role="alert">
+            @errorMessage
         </div>
+    }
 
-        <div class="lf-review-panel-body">
-            <dl class="lf-review-info">
+    <section class="lf-review-card">
+        <h2>Claim Information</h2>
 
-                <dt>Claim ID</dt>
-                <dd>@Model.ClaimId</dd>
+        <div class="lf-review-info-grid">
 
-                <dt>Item Name</dt>
-                <dd>@(ViewBag.ItemName ?? "Not available")</dd>
+            <div class="lf-review-field">
+                <div class="lf-review-label">Claim ID</div>
+                <div class="lf-review-value">#@Model.ClaimId</div>
+            </div>
 
-                <dt>Claimant</dt>
-                <dd>@(ViewBag.ClaimantName ?? "Not available")</dd>
+            <div class="lf-review-field">
+                <div class="lf-review-label">Item Name</div>
+                <div class="lf-review-value">@itemName</div>
+            </div>
 
-                <dt>Claim Details</dt>
-                <dd>@(ViewBag.ClaimDetails ?? "No details provided.")</dd>
+            <div class="lf-review-field">
+                <div class="lf-review-label">Claimant</div>
+                <div class="lf-review-value">@claimantName</div>
+            </div>
 
-                <dt>Proof Details</dt>
-                <dd>@(ViewBag.ProofDetails ?? "No proof details provided.")</dd>
+            <div class="lf-review-field">
+                <div class="lf-review-label">Current Decision</div>
+                <div class="lf-review-value">Pending</div>
+            </div>
 
-            </dl>
+            <div class="lf-review-field lf-review-field-full">
+                <div class="lf-review-label">Claim Explanation</div>
+                <div class="lf-review-value">@claimDetails</div>
+            </div>
+
+            @if (!string.IsNullOrWhiteSpace(proofDetails))
+            {
+                <div class="lf-review-field lf-review-field-full">
+                    <div class="lf-review-label">
+                        Additional Identifying Details
+                    </div>
+
+                    <div class="lf-review-value">@proofDetails</div>
+                </div>
+            }
+
         </div>
     </section>
 
-    <section class="lf-review-panel">
-        <form asp-action="ReviewClaim"
-              asp-route-id="@Model.ClaimId"
-              method="post"
-              class="lf-review-form">
+    <section class="lf-review-card">
+        <h2>Supporting Photo Evidence</h2>
 
-            @Html.AntiForgeryToken()
+        @if (hasProofImage)
+        {
+            <div class="lf-review-proof">
 
-            <input type="hidden" asp-for="ClaimId" />
+                <a asp-controller="LostFound"
+                   asp-action="ClaimProofImage"
+                   asp-route-id="@Model.ClaimId"
+                   target="_blank"
+                   rel="noopener noreferrer">
 
-            <h5>Admin Review Decision</h5>
+                    <img src="@Url.Action(
+                             "ClaimProofImage",
+                             "LostFound",
+                             new { id = Model.ClaimId })"
+                         alt="Supporting proof photo submitted by @claimantName"
+                         loading="lazy" />
+
+                </a>
+
+                <div class="lf-review-proof-caption">
+                    Click the photo to open the original uploaded image.
+                </div>
+
+            </div>
+        }
+        else
+        {
+            <div class="lf-review-no-proof">
+                No supporting photo was uploaded for this claim.
+                Please consider the written explanation and other
+                available information when reviewing the application.
+            </div>
+        }
+
+        <div class="lf-review-warning">
+            <strong>Review reminder:</strong>
+            A proof photo alone does not automatically establish ownership.
+            Compare the identifying details with the original report and
+            make a decision based on the available evidence.
+        </div>
+    </section>
+
+    <form asp-controller="LostFound"
+          asp-action="ReviewClaim"
+          asp-route-id="@Model.ClaimId"
+          method="post">
+
+        @Html.AntiForgeryToken()
+
+        <input type="hidden" asp-for="ClaimId" />
+
+        <section class="lf-review-card">
+
+            <h2>Administrator Decision</h2>
 
             <div asp-validation-summary="ModelOnly"
-                 class="lf-review-validation-summary"></div>
+                 class="lf-review-validation"></div>
 
-            <div class="mb-4">
-                <label asp-for="Status" class="lf-review-label">
-                    Review Decision
+            <div class="mb-3">
+                <label asp-for="Status"
+                       class="lf-review-form-label">
+                    Select Decision
                 </label>
 
-                <select asp-for="Status" class="lf-review-control">
-                    <option value="Approved">Approve Claim</option>
-                    <option value="Rejected">Reject Claim</option>
+                <select asp-for="Status"
+                        class="lf-review-select"
+                        required>
+
+                    <option value="Approved">
+                        Approve Claim
+                    </option>
+
+                    <option value="Rejected">
+                        Reject Claim
+                    </option>
+
                 </select>
 
                 <span asp-validation-for="Status"
-                      class="lf-review-validation"></span>
+                      class="lf-review-validation-message"></span>
+
+                <div class="lf-review-hint">
+                    Approving a claim allows the administrator to arrange
+                    a handover. Rejecting a claim records the decision
+                    without approving the claimant.
+                </div>
             </div>
 
-            <div class="mb-3">
-                <label asp-for="ReviewNote" class="lf-review-label">
-                    Admin Review Note
+            <div>
+                <label asp-for="ReviewNote"
+                       class="lf-review-form-label">
+                    Review Note
                 </label>
 
                 <textarea asp-for="ReviewNote"
-                          class="lf-review-control"
-                          rows="4"
-                          placeholder="Explain the reason for your decision."></textarea>
+                          class="lf-review-textarea"
+                          maxlength="1000"
+                          placeholder="Explain the reason for your decision. This note will be recorded in the claim history."></textarea>
 
                 <span asp-validation-for="ReviewNote"
-                      class="lf-review-validation"></span>
-            </div>
+                      class="lf-review-validation-message"></span>
 
-            <div class="lf-review-notice">
-                <div>
-                    <strong>Important</strong>
-                    Approved claims can proceed to handover scheduling.
-                    Rejected claims cannot proceed to handover.
-                    Please review the submitted information carefully before making your decision.
+                <div class="lf-review-hint">
+                    Maximum 1,000 characters. Provide a clear reason,
+                    especially when rejecting a claim.
                 </div>
             </div>
 
             <div class="lf-review-actions">
-                <button type="submit" class="lf-review-btn lf-review-btn-primary">
-                    Submit Review
-                </button>
 
-                <a asp-action="AdminClaims"
+                <a asp-controller="LostFound"
+                   asp-action="AdminClaims"
                    class="lf-review-btn lf-review-btn-secondary">
                     Cancel
                 </a>
+
+                <button type="submit"
+                        class="lf-review-btn lf-review-btn-primary"
+                        onclick="return confirm('Submit this claim review decision?');">
+                    Submit Decision
+                </button>
+
             </div>
 
-        </form>
-    </section>
+        </section>
+
+    </form>
 
 </div>
-}
