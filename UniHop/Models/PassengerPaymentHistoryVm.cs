@@ -38,6 +38,8 @@ public sealed class PassengerPaymentHistoryVm
     public int PendingCount { get; init; }
     public int UnpaidCount { get; init; }
     public int VoidCount { get; init; }
+    public int RejectedCount {get;init;}
+    public int DisputedCount {get;init;}
     public int TotalCount { get; init; }
     public string Status { get; init; } = "All";
     public string Method { get; init; } = "All";

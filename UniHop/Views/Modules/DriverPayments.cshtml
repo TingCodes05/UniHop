@@ -75,6 +75,9 @@
                             </form>
                         }
                     </div>
+                    @if(qr && r.Status=="Pending"){
+                        <details class="p9-proof"><summary>Reject payment proof</summary><form method="post" action="/TripPayment/Review/@r.Id">@Html.AntiForgeryToken()<input type="hidden" name="operation" value="reject"/><label>Reason (required)<textarea name="reason" minlength="3" maxlength="140" required placeholder="Explain what cannot be verified"></textarea></label><button class="btn danger" type="submit">Reject Proof</button><p>Rejection does not refund a bank transfer.</p></form></details>
+                    }
                     @if(r.Status == "Pending" && !r.CanConfirm){<p class="p9-hold"><strong>Cannot confirm yet:</strong> @r.HoldReason</p>}
                 </article>
             }

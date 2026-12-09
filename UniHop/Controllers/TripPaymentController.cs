@@ -109,20 +109,57 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         if(db.Database.IsSqlServer())await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Payments WITH (UPDLOCK) WHERE Id={paymentId}");
         var row=await (from p in db.Payments join b in db.Bookings on p.BookingId equals b.Id where p.Id==paymentId && b.PassengerId==UserId select new{Payment=p,Booking=b}).SingleOrDefaultAsync();
         if(row==null)return NotFound();var payment=row.Payment;
-        if(payment.Status!="Pending" || row.Booking.Status is not ("Boarded" or "Completed") || await db.Payments.AnyAsync(p=>p.BookingId==payment.BookingId && p.Id!=paymentId && p.Status!="Void")) {TempData["Error"]="Only the current pending payment can be corrected.";return Back();}
-        if(operation=="void-cash" && payment.Method=="Cash" && string.IsNullOrWhiteSpace(payment.Reference)){
+        if(payment.Status is not ("Pending" or "Rejected") || row.Booking.Status is not ("Boarded" or "Completed") || await db.Payments.AnyAsync(p=>p.BookingId==payment.BookingId && p.Id!=paymentId && p.Status!="Void")) {TempData["Error"]="Only the current pending or rejected payment can be corrected.";return Back();}
+        if(operation=="void-cash" && payment.Status=="Pending" && payment.Method=="Cash" && string.IsNullOrWhiteSpace(payment.Reference)){
             payment.Status="Void";payment.CorrectionNote="Passenger withdrew unpaid cash selection; no cash received declared.";
             await db.SaveChangesAsync();await tx.CommitAsync();await SmartRideAlerts.Booking(db,delivery,payment.BookingId,"PaymentPending",User.Identity?.Name??"Passenger","Cash selection withdrawn. Check the current payment record before collecting payment.","driver");
             TempData["Toast"]="Unpaid cash selection cancelled. Choose the correct payment method.";return RedirectToAction(nameof(Checkout),new{bookingId=payment.BookingId});
         }
         if(operation=="replace-proof" && payment.Method=="UniHop QR" && receiptImage!=null && receiptImage.Length>0){
             string reference;try{reference=await files.SaveImage(receiptImage);}catch(InvalidOperationException ex){TempData["Error"]=ex.Message;return Back();}
-            payment.Status="Void";payment.CorrectionNote="Superseded receipt only. No refund or reversal of money.";
+            payment.Status="Void";payment.CorrectionNote=JoinNote(payment.CorrectionNote,"Proof superseded; no refund.");
             var replacement=new PaymentRecord{BookingId=payment.BookingId,Amount=payment.Amount,Method=payment.Method,Reference=reference,Status="Pending",RecordedAt=DateTime.UtcNow,CorrectionNote=$"Corrected proof for P-{payment.Id}. Do not pay again."};
             db.Payments.Add(replacement);await db.SaveChangesAsync();await tx.CommitAsync();await SmartRideAlerts.Booking(db,delivery,payment.BookingId,"PaymentPending",User.Identity?.Name??"Passenger","Corrected QR proof submitted. Review the new receipt; do not collect twice.","driver");
             TempData["Toast"]="Corrected proof submitted. Do not pay again.";return RedirectToAction("Details","PassengerPayments",new{id=replacement.Id});
         }
         TempData["Error"]="This correction is not permitted. Actual transfers require manual reconciliation.";return Back();
+    }
+
+    private static string JoinNote(string? prior,string note)
+    {
+        var value=string.IsNullOrWhiteSpace(prior)?note:prior+" | "+note;
+        return value.Length<=200?value:note.Length<=200?note:note[..200]; // Full review messages are also recorded as notifications.
+    }
+
+    [Authorize(Roles="Driver,Passenger,Admin")]
+    [HttpPost("Review/{paymentId:int}")][ValidateAntiForgeryToken]
+    public async Task<IActionResult> Review(int paymentId,string operation,string? reason)
+    {
+        if(UserId<=0)return Forbid();
+        var driver=User.IsInRole("Driver");var passenger=User.IsInRole("Passenger");var admin=User.IsInRole("Admin");
+        IActionResult Back()=>passenger?RedirectToAction("Details","PassengerPayments",new{id=paymentId}):RedirectToAction("Receipt","PaymentCenter",new{id=paymentId});
+        reason=(reason??"").Trim();
+        if(reason.Length is <3 or >140){TempData["Error"]="Enter a reason of 3–140 characters.";return Back();}
+        await using var tx=await db.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+        if(db.Database.IsSqlServer())await db.Database.ExecuteSqlInterpolatedAsync($"SELECT Id FROM Payments WITH (UPDLOCK) WHERE Id={paymentId}");
+        var row=await (from p in db.Payments join b in db.Bookings on p.BookingId equals b.Id join r in db.RideOffers on b.RideOfferId equals r.Id where p.Id==paymentId select new{Payment=p,Booking=b,r.DriverId}).SingleOrDefaultAsync();
+        if(row==null)return NotFound();
+        if(!admin && !(driver&&row.DriverId==UserId) && !(passenger&&row.Booking.PassengerId==UserId))return Forbid();
+        var pay=row.Payment;
+        if(pay.Method!="UniHop QR" || row.Booking.Status is not ("Boarded" or "Completed") || await db.Payments.AnyAsync(p=>p.BookingId==pay.BookingId&&p.Id!=pay.Id&&p.Status!="Void")) {TempData["Error"]="Only the current QR payment can be reviewed.";return Back();}
+        string label;
+        if(driver&&row.DriverId==UserId&&operation=="reject"&&pay.Status=="Pending") {pay.Status="Rejected";label="Driver rejected proof";}
+        else if(passenger&&row.Booking.PassengerId==UserId&&operation=="dispute"&&pay.Status is ("Pending" or "Rejected")){pay.Status="Disputed";label="Passenger requested review";}
+        else if(admin&&operation=="resolve"&&pay.Status=="Disputed"){pay.Status="Rejected";label="Admin reviewed; proof correction needed";}
+        else if(admin&&operation=="reopen"&&pay.Status=="Disputed"){pay.Status="Pending";label="Admin reopened driver verification";}
+        else {TempData["Error"]="This review action is not available for the current status.";return Back();}
+        pay.CorrectionNote=JoinNote(pay.CorrectionNote,label+": "+reason);
+        if(admin)db.AdminActivities.Add(new AdminActivity{ActorId=UserId,TargetId=pay.Id,Action="Payment P-"+pay.Id+" "+label+": "+reason});
+        var recipients=new[]{row.Booking.PassengerId,row.DriverId};
+        if(operation=="dispute")recipients=recipients.Concat(await db.Users.Where(u=>u.Role=="Admin"&&u.Status=="Active").Select(u=>u.Id).ToArrayAsync()).Distinct().ToArray();
+        foreach(var id in recipients.Distinct())db.RideAlerts.Add(RideAlertDelivery.New(id,-pay.BookingId,"PaymentPending","UniHop",$"Payment P-{pay.Id}: {label}. {reason}"));
+        await db.SaveChangesAsync();await tx.CommitAsync();await delivery.Changed(recipients);
+        TempData["Toast"]="Payment review recorded. No money was refunded or transferred.";return Back();
     }
 
     [Authorize(Roles = "Passenger,Admin")]

@@ -50,12 +50,12 @@ public sealed class PassengerPaymentsController(UniHopDb db) : Controller
         rows.AddRange(unpaid);
         return rows;
     }
-    private static string StatusFilter(string? status) => status is "Paid" or "Pending" or "Unpaid" or "Void" or "Other" ? status : "All";
+    private static string StatusFilter(string? status) => status is "Paid" or "Pending" or "Unpaid" or "Void" or "Rejected" or "Disputed" or "Other" ? status : "All";
     private static string MethodFilter(string? method) => method is "Cash" or "UniHop QR" or "Other" ? method : "All";
     private static string SearchFilter(string? q) { var s=(q??"").Trim(); return s.Length>150?s[..150]:s; }
     private static bool OtherMethod(PassengerPaymentRow x) => x.Id>0 && x.Method is not ("Cash" or "UniHop QR");
     private static List<PassengerPaymentRow> Filter(IEnumerable<PassengerPaymentRow> rows,string status,string method,string q,DateTime? from,DateTime? to) => rows
-        .Where(x => (status=="All" || (status=="Other"?x.Status is not ("Paid" or "Pending" or "Unpaid" or "Void"):x.Status==status))
+        .Where(x => (status=="All" || (status=="Other"?x.Status is not ("Paid" or "Pending" or "Unpaid" or "Void" or "Rejected" or "Disputed"):x.Status==status))
             && (method=="All" || (method=="Other"?OtherMethod(x):x.Method==method))
             && (!from.HasValue || FinancePeriod.Local(x.EffectiveDate).Date>=from.Value.Date)
             && (!to.HasValue || FinancePeriod.Local(x.EffectiveDate).Date<=to.Value.Date)
@@ -90,7 +90,7 @@ public sealed class PassengerPaymentsController(UniHopDb db) : Controller
             TotalPaid=paid.Sum(x=>x.Amount),Cash=paid.Where(x=>x.Method=="Cash").Sum(x=>x.Amount),
             Qr=paid.Where(x=>x.Method=="UniHop QR").Sum(x=>x.Amount),Other=paid.Where(OtherMethod).Sum(x=>x.Amount),
             PaidCount=paid.Count,PendingCount=rows.Count(x=>x.Status=="Pending"),UnpaidCount=rows.Count(x=>x.Status=="Unpaid"),
-            VoidCount=rows.Count(x=>x.Status=="Void"),TotalCount=rows.Count,Status=s,Method=m,Search=search,From=from,To=to,
+            VoidCount=rows.Count(x=>x.Status=="Void"),RejectedCount=rows.Count(x=>x.Status=="Rejected"),DisputedCount=rows.Count(x=>x.Status=="Disputed"),TotalCount=rows.Count,Status=s,Method=m,Search=search,From=from,To=to,
             Period=chosenPeriod,Trend=Trend(paid,chosenPeriod),Page=page,PageCount=pages,MatchingCount=filtered.Count });
     }
     [HttpGet("details/{id:int}")]
@@ -98,7 +98,10 @@ public sealed class PassengerPaymentsController(UniHopDb db) : Controller
     {
         if(Uid<=0)return Forbid();
         var row=await Payments(Uid).SingleOrDefaultAsync(x=>x.Id==id);
-        return row==null?NotFound():View(row);
+        if(row==null)return NotFound();
+        var prefix=$"Payment P-{id}:";
+        ViewBag.ReviewHistory=await db.RideAlerts.AsNoTracking().Where(a=>a.RecipientId==Uid&&a.RideRequestId==-row.BookingId&&a.Kind=="PaymentPending"&&a.Detail.StartsWith(prefix)).OrderByDescending(a=>a.Id).Take(30).ToListAsync();
+        return View(row);
     }
     [HttpGet("receipt/{id:int}.pdf")]
     public async Task<IActionResult> Download(int id)

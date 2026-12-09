@@ -14,7 +14,7 @@
     string Percent(decimal n,decimal total)=> (total>0?Math.Clamp(n/total*100m,0m,100m):0m).ToString("0.##",CultureInfo.InvariantCulture)+"%";
     var cashPercent=Percent(Model.Cash,Model.TotalPaid);
     var bothPercent=Percent(Model.Cash+Model.Qr,Model.TotalPaid);
-    var statuses=new[]{("All","All payments",Model.TotalCount),("Paid","Paid",Model.PaidCount),("Pending","Pending",Model.PendingCount),("Unpaid","Unpaid",Model.UnpaidCount),("Void","Void",Model.VoidCount),("Other","Other",Model.TotalCount-Model.PaidCount-Model.PendingCount-Model.UnpaidCount-Model.VoidCount)};
+    var statuses=new[]{("All","All payments",Model.TotalCount),("Paid","Paid",Model.PaidCount),("Pending","Pending",Model.PendingCount),("Unpaid","Unpaid",Model.UnpaidCount),("Rejected","Needs correction",Model.RejectedCount),("Disputed","Under review",Model.DisputedCount),("Void","Void",Model.VoidCount),("Other","Other",Model.TotalCount-Model.PaidCount-Model.PendingCount-Model.UnpaidCount-Model.VoidCount-Model.RejectedCount-Model.DisputedCount)};
 }
 <link rel="stylesheet" href="~/css/unihop-phase-twelve-payments.css" asp-append-version="true" />
 <div class="p12-shell">

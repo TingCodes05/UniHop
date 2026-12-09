@@ -12,11 +12,11 @@
     var hasPlatformQr = (bool)ViewBag.HasPlatformQr;
 }
 <link rel="stylesheet" href="~/css/unihop-phase-three.css" asp-append-version="true" />
-<div class="p3-shell">
+<link rel="stylesheet" href="~/css/unihop-phase-fifteen.css" asp-append-version="true"/><div class="p3-shell p15-checkout">
 <div class="section-head"><div><div class="eyebrow blue">UNIHOP · PAYMENT</div><h1>Pay for Ride</h1><p>Choose a payment method for your ride.</p></div><a class="btn subtle" href="/m/bookings">Back to My Bookings</a></div>
 <div class="panel form-panel unihop-wallet-qr-checkout">
   <div class="p3-pay-summary"><div><h2>Booking B-@booking.Id</h2><div class="p3-driver"><img src="/SmartRide/Photo/@driverId" alt="Assigned driver" /><div><strong>@driverName</strong><p class="p3-muted">@vehicle</p></div></div><p class="muted"><partial name="_RidePlace" model="route" /></p><p class="p3-muted">Trip distance: @(distance.HasValue ? (distance.Value/1000m).ToString("0.00")+" km (estimated)" : "Unavailable for this booking") · @booking.Seats seat(s)</p></div><div class="p3-pay-total"><span>Total Amount to Pay</span><strong>RM @booking.TotalFare.ToString("0.00")</strong></div></div>
-  <section class="p3-section"><h3>Cost Sharing</h3><p>@booking.Seats seat(s) · Average per passenger: RM @((booking.TotalFare/Math.Max(1,booking.Seats)).ToString("0.00"))</p><p>The booking owner pays the total fare. Individual passenger payments are not tracked.</p></section>
+  <section class="p3-section"><partial name="_Phase15Split" model="@((booking.TotalFare,booking.Seats))" /></section>
   @if(TempData["Toast"]!=null){<div class="alert success">@TempData["Toast"]</div>}
   @if (TempData["Error"] is string errorMessage)
   { <div class="alert warning" role="alert">@errorMessage</div> }
@@ -24,6 +24,7 @@
   {
      <div class="alert warning">Payment status: <strong>@existing.Status</strong> · @existing.Method.
          @if (existing.Status == "Pending") { <span>Waiting for your assigned driver to confirm payment.</span> }
+         @if(existing.Status is "Rejected" or "Disputed"){<p>Payment needs attention. Do not pay again; open Payment Details to review the next steps.</p>}
          <a href="/PaymentCenter">Payment History</a> <a href="/my-payments/details/@existing.Id">Payment Details / Corrections</a>
          @if(existing.Status=="Paid"){<a class="btn subtle" href="/PaymentCenter/Receipt/@existing.Id">View E-Receipt</a>}
      </div>
@@ -38,11 +39,11 @@
         <legend>Payment method</legend>
         <label class="uh-wallet-choice" for="uh-method-cash">
           <input id="uh-method-cash" type="radio" name="method" value="Cash" checked />
-          <span class="uh-choice-title">Cash — pay the driver directly</span>
+          <span class="uh-choice-title">Cash<br/><small>Pay the driver directly</small></span>
         </label>
         <label class="uh-wallet-choice" for="uh-method-qr">
           <input id="uh-method-qr" type="radio" name="method" value="UniHop QR" />
-          <span class="uh-choice-title">UniHop QR — pay the platform</span>
+          <span class="uh-choice-title">UniHop QR<br/><small>Scan and upload your receipt</small></span>
         </label>
       </fieldset>
       <div id="uh-cash-description" class="uh-payment-help">Pay cash to your assigned driver. Payment stays Pending until your driver confirms receiving it.</div>

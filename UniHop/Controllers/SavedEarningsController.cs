@@ -14,9 +14,20 @@ public sealed class SavedEarningsController(UniHopDb db) : Controller
     private int Uid=>int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier),out var id)?id:0;
     private IQueryable<SavedEarningsReport> Own=>db.SavedEarningsReports.Where(r=>r.DriverId==Uid);
     [HttpGet("")]
-    public async Task<IActionResult> Index()=>Uid<=0?Forbid():View(await Own.AsNoTracking().OrderByDescending(r=>r.UpdatedAt).ToListAsync());
+    public async Task<IActionResult> Index(string? q,string? method,int page=1)
+    {
+        if(Uid<=0)return Forbid();q=(q??"").Trim();if(q.Length>100)q=q[..100];
+        method=method is "cash" or "qr" or "other" or "all"?method:"any";
+        var rows=Own.AsNoTracking();if(q.Length>0)rows=rows.Where(r=>r.Title.Contains(q));if(method!="any")rows=rows.Where(r=>r.Method==method);
+        var pages=Math.Max(1,(await rows.CountAsync()+7)/8);page=Math.Clamp(page,1,pages);ViewBag.Query=q;ViewBag.Method=method;ViewBag.Page=page;ViewBag.Pages=pages;
+        return View(await rows.OrderByDescending(r=>r.UpdatedAt).ThenByDescending(r=>r.Id).Skip((page-1)*8).Take(8).ToListAsync());
+    }
     [HttpGet("new")]
-    public IActionResult Create(DateTime? start,DateTime? end,string? method)=>Uid<=0?Forbid():View("Form",new SavedEarningsReport{Start=start??FinancePeriod.Today.AddDays(1-FinancePeriod.Today.Day),End=end??FinancePeriod.Today,Method=method is "cash" or "qr" or "other"?method:"all"});
+    public IActionResult Create(DateTime? start,DateTime? end,string? method,string? preset)
+    {
+        if(Uid<=0)return Forbid();var period=FinancePeriod.Resolve(preset,null,null);
+        return View("Form",new SavedEarningsReport{Title=preset switch{"week"=>"Weekly Earnings","month"=>"Monthly Earnings","year"=>"Annual Earnings",_=>""},Start=start??period.Start,End=end??period.End,Method=method is "cash" or "qr" or "other"?method:"all"});
+    }
     [HttpGet("edit/{id:int}")]
     public async Task<IActionResult> Edit(int id){if(Uid<=0)return Forbid();var row=await Own.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==id);return row==null?NotFound():View("Form",row);}
     [HttpPost("save")][ValidateAntiForgeryToken]
@@ -36,6 +47,8 @@ public sealed class SavedEarningsController(UniHopDb db) : Controller
     public async Task<IActionResult> Delete(int id){if(Uid<=0)return Forbid();var deleted=await Own.Where(r=>r.Id==id).ExecuteDeleteAsync();if(deleted==0)return NotFound();TempData["Toast"]="Saved report deleted. Payment records are unchanged.";return RedirectToAction(nameof(Index));}
     [HttpGet("view/{id:int}")]
     public async Task<IActionResult> Details(int id){if(Uid<=0)return Forbid();var row=await Own.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==id);if(row==null)return NotFound();ViewBag.SavedReport=row;return View(await FinanceReports.Build(db,Uid,new FinancePeriod("custom",row.Start,row.End),row.Method));}
+    [HttpGet("print/{id:int}")]
+    public async Task<IActionResult> Print(int id){if(Uid<=0)return Forbid();var row=await Own.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==id);if(row==null)return NotFound();ViewBag.SavedReport=row;return View(await FinanceReports.Build(db,Uid,new FinancePeriod("custom",row.Start,row.End),row.Method));}
     [HttpGet("pdf/{id:int}")]
     public async Task<IActionResult> Pdf(int id){if(Uid<=0)return Forbid();var row=await Own.AsNoTracking().SingleOrDefaultAsync(r=>r.Id==id);if(row==null)return NotFound();var report=await FinanceReports.Build(db,Uid,new FinancePeriod("custom",row.Start,row.End),row.Method);return File(EarningsReportPdf.Create(row.Title,report),"application/pdf",$"UniHop-earnings-{id}.pdf");}
 }

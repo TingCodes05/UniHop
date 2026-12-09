@@ -59,7 +59,7 @@
                 @if(row.Active)
                 {<details class="p11-progress"><summary>Trip progress <span>@row.Status</span></summary><ol>@foreach(var stage in new[]{("Ride requested",true),("Driver accepted",true),("Driver arrived",row.Arrived||b!.Status=="Boarded"),("Passenger boarded",b!.Status=="Boarded"),("Trip completed",false),("Payment confirmed",row.Paid)}){<li class="@(stage.Item2?"done":"")"><span aria-hidden="true">@(stage.Item2?"✓":"○")</span>@stage.Item1</li>}</ol></details>}
                 else if(row.Category=="completed"){<div class="p11-note p11-paid">✓ Trip completed · Payment confirmed</div>}
-                else if(row.Category=="payment"){<div class="p11-note">@(payment?.Status=="Pending"?"Trip completed · Waiting for driver confirmation":"Trip completed · Payment required")</div>}
+                else if(row.Category=="payment"){<div class="p11-note">@(payment?.Status=="Pending"?"Trip completed · Waiting for driver confirmation":payment?.Status is "Rejected" or "Disputed"?"Trip completed · Payment needs attention":"Trip completed · Payment required")</div>}
                 else if(row.Category=="pending"){<div class="p11-note">Waiting for a driver to accept your request.</div>}
                 else if(row.Category=="expired"){<div class="p11-note">This request has expired. Choose a new departure time.</div>}
                 <div class="p11-fare"><div><small>@(b==null?"Estimated fare":"Total fare")</small><strong>RM @row.Fare.ToString("0.00",english)</strong></div>@if(row.Paid){<span class="p11-status completed">Paid</span>}else if(payment?.Status=="Pending"){<span class="p11-status payment">Payment pending</span>}</div>
@@ -71,7 +71,7 @@
                     }
                     @if(bid.HasValue)
                     {
-                        <a class="btn subtle" href="/m/bookings/view/@bid">Trip Details</a>
+                        <a class="btn subtle" href="/ride-requests/details/@bid">Trip Details</a>
                         if(b!.Status=="Completed"){<a class="btn subtle" href="/ride-requests/navigation/booking/@bid">View Trip Route</a>}
                         if(row.Active)
                         {
@@ -84,7 +84,7 @@
                         if(b.Status is "Boarded" or "Completed")
                         {
                             if(row.Paid && payment!=null){<a class="btn subtle" href="/PaymentCenter/Receipt/@payment.Id">Receipt</a><a class="btn subtle" href="/PaymentCenter/Download/@payment.Id">Download Receipt</a>}
-                            else if(payment?.Status=="Pending"){<a class="btn subtle" href="/PaymentCenter/Receipt/@payment.Id">View Payment Status</a>}
+                            else if(payment?.Status is "Pending" or "Rejected" or "Disputed"){<a class="btn subtle" href="/my-payments/details/@payment.Id">View Payment Status</a>}
                             else{<a class="btn primary" href="/TripPayment/Checkout/@bid">Make Payment</a>}
                             if(b.Status=="Completed"&&row.Paid){<a class="btn primary" href="/ride-ratings/rate/@bid">@(row.Reviewed?"Edit Review":"Rate Driver")</a>}
                         }

@@ -41,7 +41,7 @@ public sealed class PaymentCenterController(UniHopDb db) : Controller
                             select new PaymentCenterRow { BookingId=b.Id, Passenger=passenger.FullName, Route=r.Origin+" → "+r.Destination, Amount=b.TotalFare,
                                 Status="Unpaid", Method="—", RecordedAt=b.BookedAt }).ToListAsync();
         records.AddRange(unpaid);
-        var chosenStatus=status is "Paid" or "Pending" or "Void" or "Unpaid"?status:"All";
+        var chosenStatus=status is "Paid" or "Pending" or "Void" or "Unpaid" or "Rejected" or "Disputed"?status:"All";
         var chosenMethod=method is "Cash" or "UniHop QR" or "Other"?method:"All";
         q=(q??"").Trim(); if(q.Length>150)q=q[..150];
         var filtered=records.Where(r=>(chosenStatus=="All"||r.Status==chosenStatus) && (chosenMethod=="All"|| (chosenMethod=="Other"?r.Id>0 && r.Method is not ("Cash" or "UniHop QR"):r.Method==chosenMethod)) &&
@@ -61,7 +61,7 @@ public sealed class PaymentCenterController(UniHopDb db) : Controller
                       join passenger in db.Users.AsNoTracking() on b.PassengerId equals passenger.Id
                       where p.Id==id && (admin || (driver ? r.DriverId==uid : b.PassengerId==uid))
                       select new PaymentReceiptVm { Id=p.Id, BookingId=b.Id, Passenger=passenger.FullName, Route=r.Origin+" → "+r.Destination,
-                          Departure=r.Departure, Seats=b.Seats, Amount=p.Amount, Status=p.Status, Method=p.Method, Reference=p.Reference, RecordedAt=p.RecordedAt }).SingleOrDefaultAsync();
+                          Departure=r.Departure, Seats=b.Seats, Amount=p.Amount, Status=p.Status, Method=p.Method, Reference=p.Reference, RecordedAt=p.RecordedAt, CorrectionNote=p.CorrectionNote }).SingleOrDefaultAsync();
     }
     [HttpGet("Receipt/{id:int}")]
     public async Task<IActionResult> Receipt(int id)
@@ -111,5 +111,6 @@ public sealed class PaymentReceiptVm
     public string Status { get; set; } = "";
     public string Method { get; set; } = "";
     public string Reference { get; set; } = "";
+    public string? CorrectionNote {get;set;}
     public DateTime RecordedAt { get; set; }
 }

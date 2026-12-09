@@ -225,7 +225,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                 TempData["Toast"] = "This ride request already exists. No duplicate request was created.";
                 return RedirectToAction(nameof(Index), new { requestId = duplicate.Value });
             }
-            if(await PassengerBookingConflict.Exists(db,Uid,request.Departure,request.EstimatedDurationSeconds)){ViewBag.Error="This time overlaps another active ride. Choose a different departure.";return View();}
+            if(await PassengerBookingConflict.Find(db,Uid,request.Departure,request.EstimatedDurationSeconds) is string conflict){ViewBag.Error=$"This time overlaps ride {conflict}. Choose a different departure.";return View();}
             db.PassengerRideRequests.Add(request);
             await db.SaveChangesAsync();
             db.RideRequestActivities.Add(new RideRequestActivity{PassengerId=Uid,RequestId=request.Id,Action="Created",Detail=$"Departure: {request.Departure:dd MMM yyyy HH:mm}; {seats} seat(s)."});
@@ -320,7 +320,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                 q.Origin==origin && q.Destination==destination && q.OriginPin==quote.OriginPin && q.DestinationPin==quote.DestinationPin &&
                 (immediate?q.CreatedAt>=replayCutoff:q.Departure==departure));
             if(duplicate){ViewBag.Error="An identical active request already exists. Your changes were not saved.";return View("Create");}
-            if(await PassengerBookingConflict.Exists(db,Uid,savedDeparture,(int)decimal.Ceiling(quote.Minutes)*60,id)){ViewBag.Error="This time overlaps another active ride. Choose a different departure.";return View("Create");}
+            if(await PassengerBookingConflict.Find(db,Uid,savedDeparture,(int)decimal.Ceiling(quote.Minutes)*60,id) is string conflict){ViewBag.Error=$"This time overlaps ride {conflict}. Choose a different departure.";return View("Create");}
             // An acceptance and an edit cannot commit competing stop information.
             var updated = await db.PassengerRideRequests
                 .Where(r => r.Id == id && r.PassengerId == Uid && r.Status == "Open")
@@ -375,6 +375,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         if(changed!=1){TempData["Error"]="This request was already changed.";return RedirectToAction(nameof(Index));}
         db.RideRequestActivities.Add(new RideRequestActivity{PassengerId=Uid,RequestId=id,Action="Cancelled",Detail=reason});
         var recipients=await db.RideAlerts.Where(a=>a.RideRequestId==id && a.Kind=="Request" && a.ReadUtc==null).Select(a=>a.RecipientId).ToListAsync();
+        await db.RideAlerts.Where(a=>a.RideRequestId==id&&a.Kind=="Request"&&a.ReadUtc==null).ExecuteUpdateAsync(a=>a.SetProperty(x=>x.ReadUtc,(DateTime?)DateTime.UtcNow));
         if(request.AcceptedDriverId is int driver){db.RideAlerts.Add(RideAlertDelivery.New(driver,request.BookingId.HasValue?-request.BookingId.Value:id,"RideCancelled",User.Identity?.Name??"Passenger","Passenger cancelled the ride before boarding."));recipients.Add(driver);}
         await db.SaveChangesAsync();await tx.CommitAsync();await delivery.Changed(recipients.Distinct());
         TempData["Toast"]="Ride cancelled.";
@@ -382,7 +383,30 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
         return RedirectToAction(nameof(Index));
     }
     [HttpGet("activity")][Authorize(Roles="Passenger")]
-    public async Task<IActionResult> Activity()=>Uid<=0?Forbid():View(await db.RideRequestActivities.AsNoTracking().Where(a=>a.PassengerId==Uid).OrderByDescending(a=>a.Id).ToListAsync());
+    public async Task<IActionResult> Activity(string? actionType,int page=1)
+    {
+        if(Uid<=0 || Role!="Passenger")return Forbid();
+        var query=db.RideRequestActivities.AsNoTracking().Where(a=>a.PassengerId==Uid);
+        if(actionType is "Created" or "Updated" or "Cancelled" or "Deleted")query=query.Where(a=>a.Action==actionType);else actionType="All";
+        var pages=Math.Max(1,(await query.CountAsync()+11)/12);page=Math.Clamp(page,1,pages);
+        ViewBag.ActionType=actionType;ViewBag.Page=page;ViewBag.Pages=pages;
+        return View(await query.OrderByDescending(a=>a.Id).Skip((page-1)*12).Take(12).ToListAsync());
+    }
+    [Authorize(Roles="Passenger")][HttpGet("details/{id:int}")]
+    public async Task<IActionResult> Details(int id)
+    {
+        if(Uid<=0)return Forbid();
+        var row=await (from b in db.Bookings.AsNoTracking() join r in db.RideOffers.AsNoTracking() on b.RideOfferId equals r.Id join d in db.Users.AsNoTracking() on r.DriverId equals d.Id where b.Id==id&&b.PassengerId==Uid select new PassengerRideCentreRow{Booking=b,Ride=r,DriverName=d.FullName}).SingleOrDefaultAsync();
+        if(row==null)return NotFound();
+        row.Request=await db.PassengerRideRequests.AsNoTracking().Where(r=>r.BookingId==id&&r.PassengerId==Uid).FirstOrDefaultAsync();
+        row.Payment=await db.Payments.AsNoTracking().Where(x=>x.BookingId==id&&x.Status!="Void").OrderByDescending(x=>x.Status=="Paid").ThenByDescending(x=>x.Id).FirstOrDefaultAsync();
+        row.Vehicle=await db.Vehicles.AsNoTracking().SingleOrDefaultAsync(v=>v.Id==row.Ride!.VehicleId);
+        var arrival=await db.RideAlerts.AsNoTracking().Where(a=>a.RecipientId==Uid&&a.RideRequestId==-id&&a.Kind=="Arrived").OrderBy(a=>a.CreatedUtc).Select(a=>(DateTime?)a.CreatedUtc).FirstOrDefaultAsync();
+        row.Arrived=arrival.HasValue;ViewBag.Arrival=arrival;
+        row.Status=PassengerRideCentreRow.ResolveStatus(row.Request?.Status,row.Booking!.Status,row.Paid,row.Payment?.Status=="Pending",row.Arrived,false);
+        if(row.Booking.Status=="Completed" && row.Payment?.Status is ("Rejected" or "Disputed"))row.Status="Payment Needs Attention";
+        return View(row);
+    }
     // Physical deletion is limited to never-accepted, cancelled requests owned by the passenger.
     [Authorize(Roles="Passenger")][HttpPost("delete/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> DeleteCancelled(int id)

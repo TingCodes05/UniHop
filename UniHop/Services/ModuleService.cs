@@ -141,11 +141,11 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     role=="Admin" || (owns.TryGetValue(x.BookingId,out var owned) &&
                     (owned.PassengerId==uid || (role=="Driver" && db.RideOffers.Any(r=>r.Id==owned.RideOfferId && r.DriverId==uid))))).Select(x=>{
                     var row=R(x.Id,"P-"+x.Id,"B-"+x.BookingId,Money(x.Amount),x.Method,x.Status);
-                    row.AllowEdit=role=="Admin" && x.Status=="Pending" && x.Method!="UniHop QR";
+                    row.AllowEdit=role=="Admin" && x.Status=="Pending" && x.Method!="UniHop QR" && string.IsNullOrWhiteSpace(x.Reference);
                     row.AllowDelete=role=="Admin" && x.Status=="Pending" && string.IsNullOrWhiteSpace(x.Reference) &&
                         !db.Payments.Any(p=>p.BookingId==x.BookingId && p.Status=="Paid") && !db.PointsLedger.Any(p=>p.BookingId==x.BookingId);
                     row.CanMarkPaid=role=="Admin" && x.Status=="Pending" && x.Method is not ("UniHop QR" or "Cash") &&
-                        owns.TryGetValue(x.BookingId,out var booking) && booking.Status!="Cancelled";
+                        owns.TryGetValue(x.BookingId,out var booking) && (booking.Status is "Boarded" or "Completed") && x.Amount==booking.TotalFare;
                     return row;
                 }).ToList();break;
             case "reviews":
@@ -373,7 +373,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 }
                 if(id.HasValue)m.Fields.Add(!readOnly && (pay.Method is "Cash" or "UniHop QR")
                     ? Choose("Status","Record status",pay.Status,"Pending","Void")
-                    : Choose("Status","Record status",pay.Status,"Pending","Paid","Void"));break;
+                    : readOnly ? F("Status","Record status",pay.Status,req:false) : Choose("Status","Record status",pay.Status,"Pending","Void"));break;
             case "reviews":
                 var rev=id.HasValue?db.Reviews.Find(id.Value):new TripReview();if(rev==null)break;
                 m.Fields=[Options("BookingId","Completed trip",rev.BookingId>0?rev.BookingId.ToString():"",BookingOptions(uid,role,true)),Choose("Rating","Rating (stars)",rev.Rating.ToString(),"1","2","3","4","5"),F("Comment","Review comment",rev.Comment,"textarea",false)];break;
@@ -670,8 +670,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     b.TotalFare=ride.FarePerSeat*count;
                     if(id.HasValue)
                     {
-                        Check(!db.Payments.Any(x=>x.BookingId==b.Id&&x.Status=="Paid"),"Paid bookings cannot be modified.");
-                        var payment=db.Payments.FirstOrDefault(x=>x.BookingId==b.Id&&x.Status=="Pending");if(payment!=null)payment.Amount=b.TotalFare;
+                        Check(!db.Payments.Any(x=>x.BookingId==b.Id&&x.Status!="Void"),"Bookings with an active payment cannot be modified. Review the payment first.");
                     }
                     break;
                 }
@@ -679,7 +678,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 {
                     var p=id.HasValue?db.Payments.Find(id.Value):new PaymentRecord();Check(p!=null,"Payment record not found.");
                     Check(!id.HasValue || p!.Status!="Paid","Paid payment records are kept for audit and cannot be edited.");
-                    if(id.HasValue)Check(p!.Status=="Pending" && p.Method!="UniHop QR","Platform QR receipts must be confirmed by the assigned driver; other pending records can be edited.");
+                    if(id.HasValue)Check(p!.Status=="Pending" && p.Method!="UniHop QR" && string.IsNullOrWhiteSpace(p.Reference),"Platform QR receipts must be confirmed by the assigned driver; other pending records can be edited.");
                     int bookingId=Int(f,"BookingId");if(id.HasValue&&bookingId==0)bookingId=p!.BookingId;
                     if(id.HasValue)Check(bookingId==p!.BookingId,"Existing payments cannot be moved to another booking.");
                     var b=db.Bookings.Find(bookingId);Check(b!=null,"Booking not found.");
@@ -691,7 +690,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     p!.BookingId=bookingId;p.Amount=b.TotalFare;p.Method=method;p.Reference=Get(f,"Reference");
                     if(!id.HasValue)db.Payments.Add(p);
                     if(id.HasValue){var s=Get(f,"Status");Check(new[]{"Pending","Paid","Void"}.Contains(s),"Invalid payment status.");
-                        Check(s!="Paid" || method!="Cash","Cash must be confirmed by the assigned driver.");p.Status=s;if(s=="Paid")p.ConfirmedAt=DateTime.UtcNow;}
+                        Check(s!="Paid","Use the dedicated payment confirmation action to record payment and award points.");p.Status=s;}
                     break;
                 }
                 case "reviews":
@@ -818,7 +817,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         if(payment==null || payment.Status!="Pending")return(false,"Only pending payments can be marked paid.");
         if(!CanAccess("payments",paymentId,uid,role,true))return(false,"Not permitted to manage this payment.");
         var booking=await db.Bookings.FindAsync(payment.BookingId);
-        if(booking==null||booking.Status=="Cancelled")return(false,"Cannot mark payment for a cancelled booking.");
+        if(booking==null||booking.Status is not ("Boarded" or "Completed"))return(false,"Payment can only be confirmed after boarding.");
+        if(payment.Amount<=0 || payment.Amount!=booking.TotalFare)return(false,"Payment amount does not match the booking fare.");
         if(payment.Method is "UniHop QR" or "Cash")
             return(false,"The assigned driver must confirm this payment.");
         if(await db.Payments.AnyAsync(p=>p.BookingId==booking.Id && p.Id!=payment.Id && p.Status=="Paid"))
@@ -1005,8 +1005,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     else Check(b!.Status is "Requested" or "Confirmed" or "Cancelled","This booking cannot be cancelled/deleted.");
                     if(b.Status is "Requested" or "Confirmed")
                     {
-                        Check(!db.Payments.Any(p=>p.BookingId==id&&p.Status=="Paid"),
-                            "This booking has a paid record. Contact the administrator; refund processing is not available in this demo.");
+                        Check(!db.Payments.Any(p=>p.BookingId==id&&p.Status!="Void"),
+                            "This booking has an active payment record. Review the payment separately; cancellation does not refund funds.");
                         b.Status="Cancelled";
                         foreach(var payment in db.Payments.Where(p=>p.BookingId==id&&p.Status=="Pending"))payment.Status="Void";
                     }

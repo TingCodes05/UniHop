@@ -1,0 +1,1 @@
+(()=>{if(window.p15CopyLoaded)return;window.p15CopyLoaded=true;document.addEventListener('click',async e=>{const b=e.target.closest('[data-p15-copy]');if(!b)return;const s=b.parentElement.querySelector('.p15-copy-status');try{await navigator.clipboard.writeText(b.dataset.p15Copy);s.textContent='Copied.';}catch{s.textContent='Copy unavailable. Select the text above.';}});})();

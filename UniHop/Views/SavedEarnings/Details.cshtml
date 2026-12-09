@@ -1,4 +1,6 @@
 @model FinanceReportVm
 @{var saved=(SavedEarningsReport)ViewBag.SavedReport;ViewData["Title"]=saved.Title;}
 <section class="panel p3-section"><h1>@saved.Title</h1><p>Live report based on your saved filters.</p><div class="form-actions"><a class="btn subtle" href="/earnings-reports">Saved Reports</a><a class="btn subtle" href="/earnings-reports/edit/@saved.Id">Edit Report</a><a class="btn primary" href="/earnings-reports/pdf/@saved.Id">Download PDF</a></div></section>
+<link rel="stylesheet" href="~/css/unihop-phase-fifteen.css" asp-append-version="true"/>
+<div class="p15-shell"><section class="panel p15-panel"><div class="p15-head"><div><h2>Printable Earnings Statement</h2><p>Live report · amounts are calculated from recorded payments.</p></div><a class="btn subtle" href="/earnings-reports/print/@saved.Id" target="_blank" rel="noopener">Print / Save PDF (Unicode)</a></div></section></div>
 <partial name="_FinanceReport" model="Model" />

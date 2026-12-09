@@ -30,6 +30,7 @@ public static class PassengerRideCentre
             t.Request=requestByBooking.GetValueOrDefault(id); t.Payment=paymentByBooking.GetValueOrDefault(id); t.Reviewed=reviewed.Contains(id); t.Arrived=arrivals.Contains(id);
             if(ratings.TryGetValue(t.Ride!.DriverId,out var rating)){t.Rating=rating.Average;t.RatingCount=rating.Count;}
             t.Status=PassengerRideCentreRow.ResolveStatus(t.Request?.Status,t.Booking.Status,t.Paid,t.Payment?.Status=="Pending",t.Arrived,false);
+            if(t.Booking.Status=="Completed" && t.Payment?.Status is ("Rejected" or "Disputed"))t.Status="Payment Needs Attention";
         }
         var now=RideTiming.Now;
         var rows=bookings?trips:requests.Select(r=>{

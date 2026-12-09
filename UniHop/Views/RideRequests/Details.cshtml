@@ -1,0 +1,13 @@
+@model PassengerRideCentreRow
+@using UniHop.Services
+@{
+ ViewData["Title"]="Booking Details";
+ var b=Model.Booking!;var r=Model.Request;var pay=Model.Payment;
+ DateTime? arrived=ViewBag.Arrival;
+ string Stamp(DateTime? d)=>d.HasValue?FinancePeriod.Local(d.Value).ToString("dd MMM yyyy · hh:mm tt"):"Not recorded";
+ var duration=b.BoardedUtc.HasValue&&b.CompletedUtc.HasValue&&b.CompletedUtc>=b.BoardedUtc?(b.CompletedUtc.Value-b.BoardedUtc.Value).TotalMinutes:(double?)null;
+}
+<link rel="stylesheet" href="~/css/unihop-phase-fifteen.css" asp-append-version="true"/>
+<div class="p15-shell"><header class="p15-head"><div><p class="p15-kicker">UNIHOP / YOUR JOURNEY</p><h1>Booking Details</h1><p>B-@b.Id · @Model.Status</p></div><a class="btn subtle p15-no-print" href="/m/bookings">Back to My Bookings</a></header>
+<div class="p15-grid"><section class="panel p15-panel"><h2>Your journey</h2><dl class="p15-list"><dt>Pickup</dt><dd>@PassengerRideCentre.English(Model.Origin)</dd><dt>Destination</dt><dd>@PassengerRideCentre.English(Model.Destination)</dd><dt>Scheduled departure (MYT)</dt><dd>@Model.Departure.ToString("dd MMM yyyy · hh:mm tt")</dd><dt>Estimated distance</dt><dd>@(r?.DistanceMetres is int metres?$"{metres/1000m:0.00} km":"Not recorded")</dd><dt>Actual trip duration</dt><dd>@(duration.HasValue?$"{duration.Value:0} min":"Not recorded")</dd><dt>Passengers</dt><dd>@b.Seats</dd><dt>Fare</dt><dd>RM @b.TotalFare.ToString("N2")</dd><dt>Driver</dt><dd>@Model.DriverName</dd><dt>Vehicle</dt><dd>@(Model.Vehicle==null?"Not available":Model.Vehicle.Make+" "+Model.Vehicle.Model+" · "+Model.Vehicle.PlateNumber)</dd></dl>@if(!string.IsNullOrWhiteSpace(r?.PickupNotes)){<p>Pickup notes: @r.PickupNotes</p>}@if(!string.IsNullOrWhiteSpace(r?.CancellationReason)){<p>Cancellation reason: @r.CancellationReason</p>}</section>
+<section class="panel p15-panel"><h2>Trip timeline</h2><dl class="p15-list"><dt>Ride requested</dt><dd>@Stamp(r?.CreatedAt)</dd><dt>Booking created (not necessarily acceptance)</dt><dd>@Stamp(b.BookedAt)</dd><dt>Driver arrived</dt><dd>@Stamp(arrived)</dd><dt>Passenger boarded</dt><dd>@Stamp(b.BoardedUtc)</dd><dt>Trip completed</dt><dd>@Stamp(b.CompletedUtc)</dd><dt>Payment confirmed</dt><dd>@Stamp(pay?.ConfirmedAt)</dd></dl><p class="p15-muted">Only recorded timestamps are displayed. Older records may be incomplete.</p><div class="p15-actions p15-no-print">@if(pay!=null){<a class="btn subtle" href="/my-payments/details/@pay.Id">Payment Details</a>}@if(pay?.Status=="Paid"){<a class="btn primary" href="@($"/my-payments/receipt/{pay.Id}.pdf")">Receipt PDF</a>}<button class="btn subtle" type="button" onclick="window.print()">Print / Save PDF</button></div></section></div></div>

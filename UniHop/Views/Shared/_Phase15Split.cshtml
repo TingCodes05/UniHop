@@ -1,0 +1,4 @@
+@model ValueTuple<decimal,int>
+@{var cents=(long)Math.Round(Model.Item1*100m,0,MidpointRounding.AwayFromZero);var count=Math.Clamp(Model.Item2,1,10);var basic=cents/count;var remainder=cents%count;var lines=Enumerable.Range(0,count).Select(i=>$"{(i==0?"You":$"Passenger {i+1}")}: RM {(basic+(i<remainder?1:0))/100m:0.00}").ToList();lines.Add($"Total: RM {cents/100m:0.00}");}
+<div class="p15-split"><h3>Fare Breakdown</h3><p>The booking owner pays the total fare. The following is a suggested split only.</p><ul>@foreach(var line in lines){<li>@line</li>}</ul><button type="button" class="btn subtle" data-p15-copy="@string.Join("\n",lines)">Copy Cost Breakdown</button><span class="p15-copy-status" aria-live="polite"></span></div>
+<script src="~/js/unihop-phase-fifteen.js" asp-append-version="true" defer></script>

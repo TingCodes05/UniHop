@@ -12,7 +12,7 @@ public sealed class PassengerRideCentreRow
     public double? Rating { get; set; }
     public int RatingCount { get; set; }
     public string Status { get; set; } = "Unavailable";
-    public string Category => Status switch { "Pending" or "Requested" => "pending", "Accepted" or "Driver arrived" or "In Progress" => "active", "Awaiting Payment" or "Payment Pending" => "payment", "Completed" => "completed", "Cancelled" => "cancelled", "Expired" => "expired", _ => "other" };
+    public string Category => Status switch { "Pending" or "Requested" => "pending", "Accepted" or "Driver arrived" or "In Progress" => "active", "Awaiting Payment" or "Payment Pending" or "Payment Needs Attention" => "payment", "Completed" => "completed", "Cancelled" => "cancelled", "Expired" => "expired", _ => "other" };
     public bool Active => Booking?.Status is "Confirmed" or "Boarded";
     public bool Paid => Payment?.Status == "Paid";
     public string Origin => !string.IsNullOrWhiteSpace(Booking?.PickupPoint) ? Booking!.PickupPoint : Ride?.Origin ?? Request?.Origin ?? "Unavailable";

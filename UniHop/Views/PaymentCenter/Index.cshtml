@@ -10,7 +10,7 @@
 <header class="pc-heading"><div><div class="pc-eyebrow">UNIHOP · COST SHARING</div><h1>Payment Center</h1><p class="pc-muted">Track payments and receipts for your campus journeys.</p></div><a href="/m/payments" class="pc-primary">Manage payment records</a></header>
 <section class="pc-panel"><form class="p3-filter" method="get" action="/PaymentCenter">
 <div class="form-group"><label for="pc-q">Search</label><input id="pc-q" name="q" type="search" value="@ViewBag.Search" placeholder="Booking ID or route" maxlength="150" /></div>
-<div class="form-group"><label for="pc-status">Status</label><select id="pc-status" name="status">@foreach(var x in new[]{"All","Paid","Pending","Unpaid","Void"}){<option value="@x" selected="@(status==x)">@x</option>}</select></div>
+<div class="form-group"><label for="pc-status">Status</label><select id="pc-status" name="status">@foreach(var x in new[]{"All","Paid","Pending","Rejected","Disputed","Unpaid","Void"}){<option value="@x" selected="@(status==x)">@x</option>}</select></div>
 <div class="form-group"><label for="pc-method">Method</label><select id="pc-method" name="method">@foreach(var x in new[]{"All","Cash","UniHop QR","Other"}){<option value="@x" selected="@(method==x)">@x</option>}</select></div>
 <div class="form-group"><label for="pc-start">From</label><input id="pc-start" name="start" type="date" value="@ViewBag.Start" /></div>
 <div class="form-group"><label for="pc-end">To</label><input id="pc-end" name="end" type="date" value="@ViewBag.End" /></div>
