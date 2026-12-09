@@ -155,7 +155,7 @@ public sealed class GoogleRouteFareService(HttpClient http)
         var candidates = AddressCandidates(text);
         foreach (var candidate in candidates)
         {
-            var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=my&q=" + Uri.EscapeDataString(candidate);
+            var url = "https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=my&accept-language=en&q=" + Uri.EscapeDataString(candidate);
             using var response = await GetJson(url, cancellationToken);
             if (response.RootElement.ValueKind != JsonValueKind.Array || response.RootElement.GetArrayLength() == 0)
                 continue;

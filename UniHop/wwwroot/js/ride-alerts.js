@@ -167,6 +167,7 @@
         }
         const ids = new Set(next.map(a => String(a.id)));
         for (const box of [...toasts.children]) if (!ids.has(box.dataset.alert)) box.remove();
+        document.dispatchEvent(new CustomEvent('unihop:eligible-requests',{detail:next.filter(a=>a.kind==='Request').map(a=>a.rideRequestId)}));
         const unseen = next.filter(a => !seen.has(a.id));
         for (const a of unseen) seen.add(a.id);
         if (unseen.length) {
@@ -176,6 +177,7 @@
             for(const a of unseen.filter(a=>['TripCompleted','PaymentPaid','Withdrawal','Safety'].includes(a.kind)).reverse())window.UniHopSmart?.show(a);
             const popup = unseen.filter(a => opensRequest(a) || visibleChat() !== a.rideRequestId).slice(0,3);
             for (const a of popup.reverse()) {
+                if(a.kind==='Request' && root.dataset.role==='Driver') document.dispatchEvent(new CustomEvent('unihop:request-popup',{detail:a.rideRequestId}));
                 const box = card(a,true);
                 toasts.prepend(box);
                 while (toasts.children.length > 3) toasts.lastElementChild.remove();

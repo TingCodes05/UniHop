@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="~/css/unihop-phase-two.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-five.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-four.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/unihop-phase-six.css" asp-append-version="true" />
 </head>
 <body class="@(renderAppLayout ? "app-layout" : "guest-layout") @(renderAppLayout && (role is "Driver" or "Passenger") ? "phase-mobile-app" : "")">
 @if(renderAppLayout)
@@ -151,7 +152,7 @@ else
 {
   <div class="guest-theme-control"><button type="button" class="theme-switch" data-theme-toggle aria-label="Switch to dark mode"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button></div><main class="auth-wrap">@RenderBody()</main>
 }
-@if (renderAppLayout && (role == "Driver" || role == "Passenger")) { <partial name="_RideAlerts" /><script defer src="~/js/ride-place-names.js" data-url="@Url.Action("PlaceName", "RideRequests")" asp-append-version="true"></script> }
+@if (renderAppLayout && (role == "Driver" || role == "Passenger")) { <div id="p6-active-trip" hidden data-url="@Url.Content("~/phase-six/active-trip")" data-role="@role"></div> <partial name="_RideAlerts" /><script defer src="~/js/ride-place-names.js" data-url="@Url.Action("PlaceName", "RideRequests")" asp-append-version="true"></script> }
 @if (!renderAppLayout || role == "Admin") { <script defer src="~/js/smart-ride.js" asp-append-version="true"></script> }
 <script src="~/js/unihop-theme.js" asp-append-version="true"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>
@@ -159,5 +160,6 @@ else
 <script src="~/js/unihop-phase-one.js" asp-append-version="true" defer></script>
 @await RenderSectionAsync("Scripts",required:false)
 <script defer src="~/js/unihop-phase-five.js" asp-append-version="true"></script>
+<script defer src="~/js/unihop-phase-six.js" asp-append-version="true"></script>
 </body>
 </html>

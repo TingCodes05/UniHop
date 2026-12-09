@@ -1,6 +1,15 @@
 @model UniHop.Models.AppUser
 @{ViewData["Title"]="My Profile";}
 <div class="section-head"><div><div class="eyebrow blue">ACCOUNT SETTINGS</div><h1>My Profile</h1><p>Keep your campus contact and emergency information up to date.</p></div><a class="btn subtle" href="/">← Back to dashboard</a></div>
+<div class="p6-profile">
+<section class="p6-card p6-profile-hero">
+ @if(Model.Role is "Driver" or "Passenger"){<img class="smart-avatar large" src="/SmartRide/Photo/@Model.Id" alt="Your profile picture"/>}
+ else{<partial name="_PhaseSixIcon" model='"users"'/>}
+ <div><h2>@Model.FullName</h2><p>@Model.Role · TAR UMT Sabah</p><small>Account status: @Model.Status · Member since @Model.JoinedAt.Year</small></div>
+ @if(Model.Role=="Passenger"){<div class="p6-profile-stat"><strong>@Model.Points</strong><small>Reward points</small></div>}
+ </section>
+ @if(Model.Role is "Driver" or "Passenger"){<section class="p6-card p6-profile-overview" data-url="@Url.Content("~/phase-six/profile-stats")"><div><small>Rating received</small><strong id="p6-profile-rating">—</strong></div><div><small>Completed trips</small><strong id="p6-profile-completed">—</strong></div><div><small>Member since</small><strong>@Model.JoinedAt.Year</strong></div></section>}
+ @if(Model.Role=="Driver"){<section class="p6-card"><h2>Driver Settings</h2><div class="p6-quick-grid"><a class="p6-quick-item" href="/m/vehicles">My Vehicles →</a><a class="p6-quick-item" href="/DocumentRenewal">Verification Documents →</a><a class="p6-quick-item" href="/DriverPayout#p3-bank">Bank Account →</a></div></section>}
 @if(Model.Role is "Driver" or "Passenger"){
  <section class="panel form-panel"><h2>Profile picture</h2>
  <img id="smart-profile-preview" class="smart-avatar large" src="/SmartRide/Photo/@Model.Id" alt="Your profile picture"/>
@@ -10,7 +19,7 @@
  <button class="btn primary" type="submit">Save picture</button></form></section>
 }
 @if(Model.Role is "Driver" or "Passenger") {<section class="panel"><h2>Notification preferences</h2><label><input type="checkbox" data-smart-sound-toggle /> Notification sound</label><button type="button" class="btn subtle small" data-smart-test-sound>Test sound</button><p>Sound settings are saved on this browser. Click Test sound to enable audio playback.</p></section>}
-<div class="panel form-panel">
+<div class="panel form-panel"><h2>Personal information &amp; security</h2>
 @if(ViewBag.Error!=null){<div class="alert error">@ViewBag.Error</div>}
 <form method="post" action="/Account/Profile" enctype="multipart/form-data" id="profileForm">@Html.AntiForgeryToken()
   <div class="form-grid">
@@ -47,3 +56,5 @@
      </form>
    </div>
  }
+
+</div>

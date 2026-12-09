@@ -1,16 +1,52 @@
-@{ViewData["Title"]="Operations Overview";var days=(DateTime[])ViewBag.Days;var completed=(int[])ViewBag.CompletedDays;var cancelled=(int[])ViewBag.CancelledDays;int max=Math.Max(1,Math.Max(completed.Max(),cancelled.Max()));}
-<div class="section-head"><div><div class="eyebrow blue">UNIHOP · ADMINISTRATION</div><h1>Operations Overview</h1><p>Manage your campus carpooling platform.</p></div><a class="btn subtle" href="/AdminOperations/Activity">Activity log</a></div>
-<div class="phase4-metrics">
- @foreach(var item in new[]{("Total users",((int)ViewBag.TotalUsers).ToString()),("Active drivers",((int)ViewBag.ActiveDrivers).ToString()),("Completed bookings",((int)ViewBag.Completed).ToString()),("Recorded commission","RM "+((decimal)ViewBag.Commission).ToString("0.00"))}){<div class="panel phase4-metric"><small>@item.Item1</small><strong>@item.Item2</strong></div>}
+@model PhaseSixAdminVm
+@using System.Globalization
+@{
+ ViewData["Title"]="Operations Overview";
+ var peak=Math.Max(1,Model.Days.Max(d=>Math.Max(d.Completed,d.Cancelled)));
+ var tick=Math.Max(1,(int)Math.Ceiling(peak/4.0)); var top=tick*4;
+ string F(double n)=>n.ToString("0.##",CultureInfo.InvariantCulture);
+ var groups=new[]{
+ ("Users & verification",new[]{("Users","Manage accounts","users","/m/users"),("Driver Approvals","Review applications","user-check","/Account/DriverApprovals"),("Vehicles","Vehicle records","car","/m/vehicles"),("Document Renewals","Review documents","file","/DocumentRenewal")}),
+ ("Rides & finance",new[]{("Bookings","Manage bookings","calendar","/m/bookings"),("Payments","Payment records","payment","/m/payments"),("Commission Report","Revenue analysis","chart","/CommissionReport"),("Withdrawals","Withdrawal records","wallet","/AdminWithdrawals")}),
+ ("Safety & administration",new[]{("Safety","Safety reports","shield","/Features/Safety"),("Lost & Found","Manage lost items","box","/lostfound"),("Referral Approvals","Review referrals","gift","/Features/Referrals"),("Activity Log","Admin history","activity","/AdminOperations/Activity")})};
+}
+<div class="p6-dashboard" id="p6-dashboard">
+ <header class="p6-heading"><div><div class="eyebrow blue">UNIHOP · ADMINISTRATION</div><h1>Operations Overview</h1><p>Monitor, manage and keep your campus moving.</p></div><a class="btn subtle" href="/AdminOperations/Activity">Activity log →</a></header>
+ <section class="p6-search p6-card"><label for="p6-search">Search UniHop</label><input id="p6-search" type="search" autocomplete="off" placeholder="Search users, student IDs, bookings, vehicles or payments…" data-url="@Url.Action("Search","AdminOperations")"/><div id="p6-search-results" aria-live="polite" hidden></div></section>
+ <div class="p6-refresh"><span id="p6-refresh-status" role="status">Live dashboard · Malaysia time</span><button type="button" class="btn subtle small" id="p6-refresh">Refresh</button></div>
+ <div id="p6-data" data-period="@Model.Period" class="p6-data">
+ <div class="p6-metrics">
+ @foreach(var m in Model.Totals){<section class="p6-card p6-metric"><partial name="_PhaseSixIcon" model="m.Icon"/><span>@m.Label</span><strong>@m.Value</strong><small>@m.Detail</small></section>}
+ </div>
+ <section class="p6-card"><div class="p6-section-title"><div><h2>Today's Overview</h2><p>Activity today · Malaysia time</p></div><partial name="_PhaseSixIcon" model='"calendar"'/></div><div class="p6-today">
+ @foreach(var m in Model.Today){<div class="p6-today-item"><partial name="_PhaseSixIcon" model="m.Icon"/><div><strong>@m.Value</strong><span>@m.Label</span></div></div>}
+ </div></section>
+ <div class="p6-pair">
+ <section class="p6-card"><h2>Action Required</h2><p>Items that need your attention</p><div class="p6-list">
+ @foreach(var t in Model.Tasks){<a class="p6-task" href="@t.Url"><partial name="_PhaseSixIcon" model="t.Icon"/><span>@t.Label</span><strong class="@(t.Count>0?"p6-count-hot":"")">@t.Count</strong><span aria-hidden="true">›</span></a>}
+ </div></section>
+ <section class="p6-card"><h2>Weekly Booking Activity</h2><p>Bookings created over the last 7 days, by current status</p><div class="p6-chart-total"><strong>@Model.Days.Sum(d=>d.Completed)</strong><span>Completed bookings</span></div>
+ <svg class="p6-chart" viewBox="0 0 440 225" role="img" aria-label="Completed and cancelled bookings over the last seven days">
+ @for(int j=0;j<=4;j++){var y=184-j*38;<line x1="34" x2="430" y1="@y" y2="@y" class="p6-gridline"/><g><text x="25" y="@(y+4)" text-anchor="end" class="p6-axis">@(j*tick)</text></g>}
+ @for(int i=0;i<Model.Days.Count;i++){var d=Model.Days[i];var x=48+i*55;var h=152.0*d.Completed/top;var c=152.0*d.Cancelled/top;
+ if(d.Completed>0){<rect x="@x" y="@F(184-h)" width="18" height="@F(h)" rx="4" fill="#a64b7b"><title>@d.Date.ToString("dd MMM"): @d.Completed completed</title></rect><g><text class="p6-axis" x="@(x+9)" y="@F(178-h)" text-anchor="middle">@d.Completed</text></g>}
+ if(d.Cancelled>0){<rect x="@(x+20)" y="@F(184-c)" width="18" height="@F(c)" rx="4" fill="#85858d"><title>@d.Date.ToString("dd MMM"): @d.Cancelled cancelled</title></rect><g><text class="p6-axis" x="@(x+29)" y="@F(178-c)" text-anchor="middle">@d.Cancelled</text></g>}
+ <g><text class="p6-axis" x="@(x+19)" y="207" text-anchor="middle">@d.Date.ToString("ddd")</text></g>}
+ </svg><div class="p6-legend"><span><i style="background:#a64b7b"></i>Completed</span><span><i style="background:#85858d"></i>Cancelled</span></div></section>
+ </div>
+ <div class="p6-pair">
+ <section class="p6-card"><h2>Ride Status Overview</h2><p>All accepted booking records by current status</p><partial name="_PhaseSixDonut" model="Model.Statuses"/><p class="p6-open-requests">Open ride requests (before booking): <strong>@Model.PendingRequests</strong></p></section>
+ <section class="p6-card"><div class="p6-section-title"><div><h2>Recent Activity</h2><p>Latest recorded platform updates</p></div><a href="/AdminOperations/Activity" class="p6-link">Admin log →</a></div>
+ @if(Model.Events.Count==0){<p class="p6-empty">No recorded activity yet.</p>}
+ @foreach(var e in Model.Events){<a class="p6-event" href="@e.Url"><partial name="_PhaseSixIcon" model="e.Icon"/><div><strong>@e.Title</strong><small>@e.Detail</small><small>@FinancePeriod.Local(e.At).ToString("dd MMM · HH:mm")</small></div><span aria-hidden="true">›</span></a>}
+ </section></div>
+ <section class="p6-card"><div class="p6-section-title"><div><h2>Platform Analytics</h2><p>@Model.PeriodLabel</p></div><nav class="p6-period" aria-label="Analytics period">
+ @foreach(var p in new[]{("today","Today"),("week","This Week"),("month","This Month")}){<a href="@Url.Action("Index","AdminOperations",new{period=p.Item1})" class="@(Model.Period==p.Item1?"selected":"")" aria-current="@(Model.Period==p.Item1?"true":null)">@p.Item2</a>}
+ </nav></div><div class="p6-today">@foreach(var m in Model.Analytics){<div class="p6-today-item"><partial name="_PhaseSixIcon" model="m.Icon"/><div><strong>@m.Value</strong><span>@m.Label</span></div></div>}</div>
+ <div class="p6-pair p6-analytics-bottom"><div><h3>Booking Completion Rate</h3><p>Of bookings created in the selected period</p>@{var rate=Model.BookingCount==0?0:100.0*Model.CompletedCount/Model.BookingCount;}
+ <div class="p6-rate"><strong>@(Model.BookingCount==0?"—":F(rate)+"%")</strong><small>@Model.CompletedCount of @Model.BookingCount bookings</small></div><progress max="100" value="@F(rate)"></progress></div><div><h3>Payment Distribution</h3><p>Paid completed-trip records by payment method</p><partial name="_PhaseSixDonut" model="Model.Payments"/></div></div></section>
+ </div>
+ <section class="p6-card p6-quick"><h2>Quick Management</h2><p>Quick access to your management tools.</p>
+ @foreach(var group in groups){<div class="p6-quick-group"><h3>@group.Item1</h3><div class="p6-quick-grid">@foreach(var item in group.Item2){<a href="@item.Item4" class="p6-quick-item"><partial name="_PhaseSixIcon" model="item.Item3"/><strong>@item.Item1</strong><small>@item.Item2</small><span class="p6-arrow" aria-hidden="true">→</span></a>}</div></div>}
+ </section>
 </div>
-<div class="phase4-operations-grid">
-<section class="panel approval-panel"><h2>Action required</h2>
- @foreach(var item in new[]{("Pending driver applications",(int)ViewBag.Pending,"/Account/DriverApprovals"),("Expiring or expired vehicle documents",(int)ViewBag.Expiry,"/Features/ExpiryAlerts"),("Open safety reports",(int)ViewBag.Safety,"/Features/Safety"),("Pending referrals",(int)ViewBag.Referrals,"/Features/Referrals"),("Pending document renewals",(int)ViewBag.Renewals,"/DocumentRenewal")}){<a class="phase4-task" href="@item.Item3"><span>@item.Item1</span><strong>@item.Item2 →</strong></a>}
-</section>
-<section class="panel approval-panel"><h2>Weekly booking activity</h2><p>Bookings created in the last seven days, by current status.</p><div class="phase4-chart" aria-label="Completed and cancelled bookings by creation date">
- @for(int i=0;i<days.Length;i++){<div class="phase4-bar-group"><div class="phase4-bars"><div class="phase4-bar" style="height:@(100*completed[i]/max)%" title="Completed @completed[i]">@completed[i]</div><div class="phase4-bar cancelled" style="height:@(100*cancelled[i]/max)%" title="Cancelled @cancelled[i]">@cancelled[i]</div></div><small>@days[i].ToString("ddd")</small></div>}
- </div><p class="input-help">Pink: completed · Grey: cancelled</p></section>
-</div>
-<section class="panel approval-panel"><h2>Quick management</h2><div class="phase4-quick">
- @foreach(var item in new[]{("Users","/m/users"),("Vehicles","/m/vehicles"),("Bookings","/m/bookings"),("Payments","/m/payments"),("Commission report","/CommissionReport"),("Withdrawals","/AdminWithdrawals"),("Safety","/Features/Safety"),("Driver approvals","/Account/DriverApprovals"),("Activity log","/AdminOperations/Activity")}){<a class="btn subtle" href="@item.Item2">@item.Item1 →</a>}
-</div></section>

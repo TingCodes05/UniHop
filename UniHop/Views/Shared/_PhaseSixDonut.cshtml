@@ -1,0 +1,7 @@
+@model List<PhaseSixCount>
+@using System.Globalization
+@{var total=Model.Sum(x=>x.Count);double offset=0;string F(double n)=>n.ToString("0.####",CultureInfo.InvariantCulture);}
+<div class="p6-donut-layout"><svg viewBox="0 0 160 160" role="img" aria-label="Total @total">
+<circle cx="80" cy="80" r="58" stroke="currentColor" opacity=".12" stroke-width="20" fill="none"/>
+@foreach(var item in Model){if(total>0&&item.Count>0){var share=100.0*item.Count/total;<circle cx="80" cy="80" r="58" stroke="@item.Color" stroke-width="20" fill="none" pathLength="100" stroke-dasharray="@F(share) @F(100-share)" stroke-dashoffset="@F(-offset)" transform="rotate(-90 80 80)"><title>@item.Label: @item.Count</title></circle>offset+=share;}}
+<text x="80" y="80" text-anchor="middle" class="p6-donut-number">@total</text><text x="80" y="98" text-anchor="middle" class="p6-axis">Total</text></svg><div class="p6-donut-legend">@foreach(var item in Model){<div><i style="background:@item.Color"></i><span>@item.Label</span><strong>@item.Count</strong></div>}</div></div>
