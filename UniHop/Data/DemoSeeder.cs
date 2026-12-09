@@ -25,7 +25,6 @@ public static class DemoSeeder
         var b2=new Booking{RideOfferId=completed.Id,PassengerId=passenger.Id,Seats=1,PickupPoint="Library",TotalFare=5m,Status="Completed"};
         db.Bookings.AddRange(b1,b2);db.SaveChanges();
         db.Payments.AddRange(new PaymentRecord{BookingId=b1.Id,Amount=6m,Method="Cash",Status="Pending"},new PaymentRecord{BookingId=b2.Id,Amount=5m,Method="DuitNow (record only)",Reference="DEMO-1003",Status="Paid"});
-        db.Rewards.AddRange(new Reward{Title="Campus Café Voucher",Description="Demo redemption voucher",PointsRequired=300,Quantity=10,ValidUntil=DateTime.Today.AddMonths(5)},new Reward{Title="Priority Pickup Badge",Description="Non-cash demo reward",PointsRequired=150,Quantity=20,ValidUntil=DateTime.Today.AddMonths(3)});
         db.Reviews.Add(new TripReview{BookingId=b2.Id,ReviewerId=passenger.Id,Rating=5,Comment="Punctual and comfortable ride."});
         db.LostFound.Add(new LostFoundReport{ReporterId=passenger2.Id,Type="Lost",ItemName="Black wireless earbuds",Category="Electronics",Description="Last seen after evening trip",Location="Library entrance",IncidentDate=DateTime.Today.AddDays(-1)});
         db.PointsLedger.Add(new PointsEntry{UserId=passenger.Id,Delta=480,Reason="Demo opening points"});

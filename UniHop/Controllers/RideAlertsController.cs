@@ -28,6 +28,11 @@ public sealed class RideAlertsController(UniHopDb db, RideAlertDelivery delivery
             try {await DocumentExpiryReminder.Check(db,id);}
             catch(Exception ex) when(ex is System.Data.Common.DbException or DbUpdateException or OperationCanceledException) {db.ChangeTracker.Clear();}
         }
+        if(!driver)
+        {
+            try {await RewardExpiryReminder.Check(db,id);}
+            catch(Exception ex) when(ex is System.Data.Common.DbException or DbUpdateException or OperationCanceledException) {db.ChangeTracker.Clear();}
+        }
         var own=db.RideAlerts.AsNoTracking().Where(a=>a.RecipientId==id);
         var unread=own.Where(a=>a.ReadUtc==null && (a.RideRequestId<=0 || db.PassengerRideRequests.Any(r=>r.Id==a.RideRequestId &&
              (a.Kind=="Request" ? accepting && r.Status=="Open" && (r.IsImmediate?r.Departure>=cutoff:r.Departure>now) : r.Status=="Accepted" && (driver?r.AcceptedDriverId==id:r.PassengerId==id)))));

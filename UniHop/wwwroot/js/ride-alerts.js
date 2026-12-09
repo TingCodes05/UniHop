@@ -109,12 +109,13 @@
     window.openUniHopChat = openChat;
     window.UniHopRide = {openChat, chatThrough, chatSeen, startCall: (id,name) => voice.dial(Number(id),name)};
     const opensRequest = a => a.kind === 'Request' || a.kind === 'Accepted';
-    const labels = {Request:'New ride request', RequestRemoved:'Ride request deleted', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', ScheduledReminder:'Scheduled ride reminder', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
+    const labels = {Request:'New ride request', RequestRemoved:'Ride request deleted', Accepted:'Ride accepted', Message:'New message', MissedCall:'Missed call', BookingAccepted:'Booking accepted', BookingRejected:'Booking declined', Arrived:'Driver arrived', Boarded:'Passenger boarded', TripCompleted:'Trip completed', ScheduledReminder:'Scheduled ride reminder', PointsExpiry:'Reward points expiry', PaymentPending:'Payment submitted', PaymentPaid:'Payment confirmed', Withdrawal:'Withdrawal approved', Safety:'In-app SOS alert', LostFoundMessage:'Lost & Found message'};
     function action(a) {
         if(a.rideRequestId<=0){
             post('read/'+a.id).catch(()=>{});
             if(a.kind==='ScheduledReminder')location.assign('/live-trip/'+(-a.rideRequestId));
             else if(a.kind==='DocExpiry')location.assign('/DocumentRenewal');
+            else if(a.kind==='PointsExpiry')location.assign('/campus-rewards?tab=expiry');
             else if(a.kind==='LostFoundMessage')location.assign('/lost-found-chat/'+(-a.rideRequestId));
             else if(a.kind==='PaymentPending')location.assign('/m/payments');
             else if(['TripCompleted','PaymentPaid','Withdrawal','Safety'].includes(a.kind))window.UniHopSmart?.show(a);

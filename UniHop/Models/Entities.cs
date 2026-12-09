@@ -130,6 +130,9 @@ public class TripReview
 }
 public class Reward
 {
+    public int? OutletId { get; set; }
+    [Range(1,1000)] public int? VoucherValue { get; set; }
+    [StringLength(40)] public string? ImageKey { get; set; }
     public int Id { get; set; }
     [Required, StringLength(90)] public string Title { get; set; } = "";
     [StringLength(300)] public string Description { get; set; } = "";
@@ -140,6 +143,14 @@ public class Reward
 }
 public class RewardRedemption
 {
+    [StringLength(36)] public string? RequestKey { get; set; }
+    [StringLength(40)] public string? Code { get; set; }
+    [StringLength(90)] public string? RewardTitle { get; set; }
+    [StringLength(90)] public string? OutletName { get; set; }
+    public int? VoucherValue { get; set; }
+    public DateTime? ValidUntil { get; set; }
+    public DateTime? UsedAt { get; set; }
+    public int? UsedById { get; set; }
     public int Id { get; set; }
     public int UserId { get; set; }
     public int RewardId { get; set; }

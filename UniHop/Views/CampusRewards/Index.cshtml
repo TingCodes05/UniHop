@@ -1,0 +1,63 @@
+@model CampusRewardsVm
+@using System.Globalization
+@{
+    var admin=User.IsInRole("Admin");
+    ViewData["Title"]=admin?"Rewards Management":"My Rewards";
+    var culture=CultureInfo.GetCultureInfo("en-MY");
+    string OutletName(Reward r)=>Model.Outlets.FirstOrDefault(o=>o.Id==r.OutletId)?.Name??"UniHop";
+    string Date(DateTime d)=>d.ToString("dd MMM yyyy",culture);
+    var tabs=admin?new[]{("catalogue","Reward Catalogue"),("outlets","Outlets"),("redemptions","Redemption Records"),("verify","Verify Code")}:new[]{("catalogue","Explore Rewards"),("redemptions","My Redemptions"),("history","Points History"),("expiry","Points Expiry")};
+}
+<link rel="stylesheet" href="~/css/unihop-phase-thirteen.css" asp-append-version="true" />
+<div class="rw13">
+<header class="rw13-head"><div><small class="rw13-kicker">UNIHOP / CAMPUS REWARDS</small><h1>@ViewData["Title"]</h1><p>@(admin?"Manage campus outlets, rewards, inventory and redemptions.":"Every journey brings you closer to your next campus reward.")</p></div><a class="btn" href="/campus-rewards/export?type=@(Model.Tab=="catalogue"||Model.Tab=="outlets"?"catalogue":Model.Tab=="history"||Model.Tab=="expiry"?"history":"redemptions")">Export CSV ↓</a></header>
+<div class="rw13-notice">Campus project simulation. Vouchers are for in-system demonstration and are not authorised store discounts. Actual use requires outlet agreement.</div>
+@if(admin){
+<div class="rw13-stats"><div class="rw13-card"><small>Available rewards</small><strong>@Model.RewardCount</strong></div><div class="rw13-card"><small>Available stock</small><strong>@Model.Stock</strong></div><div class="rw13-card"><small>Total redemptions</small><strong>@Model.RedeemedCount</strong></div><div class="rw13-card"><small>Points redeemed</small><strong>@Model.PointsSpent</strong><small>@Model.UsedCount vouchers used</small></div></div>
+<section class="rw13-card"><h2>Most redeemed rewards</h2>@if(Model.Popular.Count==0){<p>No redemption data yet.</p>}else{foreach(var item in Model.Popular){<div class="rw13-line"><b>@item.Name</b><small>@item.Count redemptions · @item.Points pts</small></div><progress max="@Model.Popular[0].Count" value="@item.Count"></progress>}}</section>
+}else{
+<div class="rw13-hero"><div><small>AVAILABLE REWARD POINTS</small><strong>@Model.Balance <span>pts</span></strong><p>Earn 1 point for every eligible RM1 spent.</p></div><div><small>Available rewards</small><h2>@Model.RewardCount</h2><small>My redemptions</small><h2>@Model.RedeemedCount</h2></div></div>
+@if(Model.Next is Reward next){var progress=Math.Clamp(100d*Model.Balance/Math.Max(1,next.PointsRequired),0,100);<section class="rw13-card"><div class="rw13-line"><div><small>Your next reward</small><h3>@next.Title</h3></div><strong>@((int)progress)%</strong></div><progress value="@progress.ToString(CultureInfo.InvariantCulture)" max="100"></progress><div class="rw13-line"><small>@Model.Balance / @next.PointsRequired pts</small><b>@(Model.Balance>=next.PointsRequired?"Ready to redeem":$"{next.PointsRequired-Model.Balance} points to go")</b></div></section>}
+<div class="rw13-shortcuts"><a href="/campus-rewards?tab=history" class="rw13-card"><b>Points history</b><small>Earned, spent and expired</small></a><a href="/campus-rewards?tab=expiry" class="rw13-card"><b>Points expiry</b><small>@Model.Expiring pts expiring within 30 days</small></a><a href="/campus-rewards?tab=redemptions" class="rw13-card"><b>My redemptions</b><small>View your vouchers</small></a><a href="/Features/Referrals" class="rw13-card"><b>Invite friends</b><small>Referral programme</small></a></div>
+}
+<nav class="rw13-tabs" aria-label="Rewards sections">
+@foreach(var t in tabs){<a class="@(Model.Tab==t.Item1?"selected":"")" href="/campus-rewards?tab=@t.Item1">@t.Item2</a>}
+</nav>
+@if(Model.Tab=="catalogue"){
+<div class="rw13-head"><div><h2>@(admin?"Reward Catalogue":"Explore Rewards")</h2><p>@(admin?"Create and manage vouchers.":"Choose your favourite campus outlet.")</p></div>@if(admin){<a class="btn primary" href="/campus-rewards/reward/edit">+ Add Reward</a>}</div>
+@if(!admin){<div class="rw13-outlets"><a class="rw13-card @(Model.Outlet==0?"rw13-selected":"")" href="/campus-rewards">All outlets</a>@foreach(var o in Model.Outlets){<a class="rw13-card @(Model.Outlet==o.Id?"rw13-selected":"")" href="/campus-rewards?outlet=@o.Id">@if(o.ImageKey!=null){<img class="rw13-logo" src="/campus-rewards/image/@o.ImageKey" alt=""/>}<b>@o.Name</b></a>}</div>}
+<form method="get" action="/campus-rewards" class="rw13-filter"><input type="hidden" name="tab" value="catalogue"/><input name="q" value="@Model.Query" placeholder="Search rewards..." aria-label="Search rewards"/><select name="outlet" aria-label="Outlet"><option value="0">All outlets</option>@foreach(var o in Model.Outlets){<option value="@o.Id" selected="@(Model.Outlet==o.Id)">@o.Name</option>}</select>@if(!admin){<label class="rw13-check"><input type="checkbox" name="redeemable" value="true" checked="@Model.Redeemable"/> Redeemable only</label>}<button class="btn primary">Apply</button><a class="btn" href="/campus-rewards">Clear</a></form>
+<div class="rw13-catalogue">
+@foreach(var r in Model.Rewards){
+    var outlet=Model.Outlets.FirstOrDefault(o=>o.Id==r.OutletId);
+    var available=r.Active&&r.Quantity>0&&r.ValidUntil.Date>=FinancePeriod.Today&&(r.OutletId==null||outlet?.Active==true);
+    var can=available&&Model.Balance>=r.PointsRequired;
+    var progress=Math.Clamp(100d*Model.Balance/Math.Max(1,r.PointsRequired),0,100);
+    <article class="rw13-card rw13-reward">
+        <div class="rw13-art">@if(r.ImageKey!=null){<img src="/campus-rewards/image/@r.ImageKey" alt="" loading="lazy"/>}else{<span class="rw13-articon" aria-hidden="true">@((OutletName(r)=="Campus Bakery")?"♨":"✦")</span>}<span class="rw13-cost">@r.PointsRequired pts</span></div>
+        <div class="rw13-body"><small>@OutletName(r)</small><h3>@r.Title</h3>@if(r.VoucherValue.HasValue){<b>Voucher value: RM @r.VoucherValue.Value</b>}<p>@r.Description</p><div class="rw13-line"><span>@r.Quantity available</span><span class="rw13-tag @(available?"good":"")">@(available?"Available":!r.Active||outlet?.Active==false?"Inactive":r.ValidUntil.Date<FinancePeriod.Today?"Expired":"Out of stock")</span></div><small>Valid until @Date(r.ValidUntil)</small>
+        @if(admin){<div class="rw13-actions"><a class="btn" href="/campus-rewards/reward/edit/@r.Id">Edit Reward</a><form method="post" action="/campus-rewards/reward/toggle/@r.Id">@Html.AntiForgeryToken()<input type="hidden" name="active" value="@((!r.Active).ToString().ToLowerInvariant())"/><button class="btn">@(r.Active?"Deactivate":"Activate")</button></form></div>}
+        else{<progress value="@progress.ToString(CultureInfo.InvariantCulture)" max="100"></progress><small>@(Model.Balance<r.PointsRequired?$"{r.PointsRequired-Model.Balance} more points needed":"Points requirement met")</small>@if(can){<a class="btn primary" href="/campus-rewards/confirm/@r.Id">Redeem Reward</a>}else{<button class="btn" disabled>@(!available?"Unavailable":"Not Enough Points")</button>}}
+        </div>
+    </article>
+}
+</div>
+@if(Model.Rewards.Count==0){<div class="rw13-card rw13-empty"><h3>No matching rewards</h3><p>Try a different outlet or clear the filters.</p><a class="btn" href="/campus-rewards">Explore all rewards</a></div>}
+}else if(Model.Tab=="outlets"&&admin){
+<div class="rw13-head"><h2>Campus Outlets</h2><a class="btn primary" href="/campus-rewards/outlet/edit">+ Add Outlet</a></div><div class="rw13-catalogue">@foreach(var o in Model.Outlets){<article class="rw13-card"><div class="rw13-line">@if(o.ImageKey!=null){<img class="rw13-logo" src="/campus-rewards/image/@o.ImageKey" alt=""/>}<h3>@o.Name</h3><span class="rw13-tag">@(o.Active?"Active":"Inactive")</span></div><a class="btn" href="/campus-rewards/outlet/edit/@o.Id">Edit Outlet</a></article>}</div>
+}else if(Model.Tab=="redemptions"){
+<h2>@(admin?"Redemption Records":"My Redemptions")</h2>
+<form class="rw13-filter" method="get" action="/campus-rewards"><input type="hidden" name="tab" value="redemptions"/><input name="q" value="@Model.Query" placeholder="Search redemptions" aria-label="Search redemptions"/><button class="btn primary">Search</button></form>
+<div class="rw13-catalogue">@foreach(var r in Model.Redemptions){var status=CampusRewardsVm.Status(r);<article class="rw13-card"><div class="rw13-line"><div><small>@(r.OutletName??"UniHop")</small><h3>@(r.RewardTitle??Model.Names.GetValueOrDefault(r.RewardId,"Reward"))</h3></div><span class="rw13-tag @(status=="Available"?"good":"")">@status</span></div>@if(r.VoucherValue.HasValue){<b>Voucher value: RM @r.VoucherValue.Value</b>}<b>@r.PointsSpent pts redeemed</b><small>Redeemed @Date(FinancePeriod.Local(r.RedeemedAt))</small>@if(r.ValidUntil.HasValue){<small>Valid until @Date(r.ValidUntil.Value)</small>}@if(admin){<small>Passenger: @Model.Users.GetValueOrDefault(r.UserId,"Account #"+r.UserId)</small>}@if(!admin&&status=="Available"&&r.Code!=null){<div class="rw13-voucher"><div class="rw13-qr" data-reward-qr="@r.Code"></div><small>REDEMPTION CODE</small><code>@r.Code</code><button type="button" class="btn" data-copy-code="@r.Code">Copy Code</button></div>}@if(status=="Legacy record"){<small>Historical redemption. No new voucher code was issued.</small>}@if(r.UsedAt.HasValue){<small>Used @Date(FinancePeriod.Local(r.UsedAt.Value))</small>}</article>}</div>
+@if(Model.Redemptions.Count==0){<div class="rw13-card rw13-empty"><h3>No redemptions yet</h3><p>@(admin?"No matching records.":"Your redeemed rewards will appear here.")</p></div>}
+}else if(Model.Tab=="verify"&&admin){<section class="rw13-card rw13-form"><h2>Verify a redemption code</h2><p>Scan the voucher with a QR reader or enter its code. Review the result before marking it used.</p><form method="post" action="/campus-rewards/verify">@Html.AntiForgeryToken()<label>Voucher code<input name="code" required maxlength="28" placeholder="UNI-..." autocomplete="off"/></label><button class="btn primary">Verify Code</button></form></section>
+}else if(!admin){
+<h2>@(Model.Tab=="expiry"?"Upcoming Points Expiry":"Points History")</h2>
+@if(Model.Tab=="history"){<div class="rw13-stats"><div class="rw13-card"><small>Total points earned</small><strong>@Model.Earned</strong></div><div class="rw13-card"><small>Points redeemed</small><strong>@Model.PointsSpent</strong></div><div class="rw13-card"><small>Expired points</small><strong>@Model.ExpiredPoints</strong></div></div>}
+<div class="rw13-card"><div class="rw13-line"><b>Available balance</b><strong>@Model.Balance pts</strong></div>@if(Model.Tab=="expiry"){<p>Points with the earliest expiry are used first. Existing one-year validity is unchanged.</p>}
+@foreach(var l in Model.Ledger){<div class="rw13-ledger"><div><b>@l.Reason</b><small>@Date(FinancePeriod.Local(l.RecordedAt))</small>@if(Model.Tab=="expiry"&&l.ExpiresAt.HasValue){<small>Expires @Date(FinancePeriod.Local(l.ExpiresAt.Value))</small>}</div><strong class="@(l.Delta>0?"rw13-positive":"")">@(Model.Tab=="expiry"?l.RemainingPoints.ToString():l.Delta.ToString("+0;-0;0")) pts</strong></div>}
+@if(Model.Ledger.Count==0){<p>No points records to show.</p>}</div>
+}
+@if(Model.Pages>1&&(Model.Tab is "catalogue" or "redemptions" or "history" or "expiry")){<div class="rw13-pagination">@if(Model.Page>1){<a class="btn" asp-action="Index" asp-route-tab="@Model.Tab" asp-route-q="@Model.Query" asp-route-outlet="@Model.Outlet" asp-route-redeemable="@Model.Redeemable" asp-route-page="@(Model.Page-1)">Previous</a>}<small>Page @Model.Page of @Model.Pages</small>@if(Model.Page<Model.Pages){<a class="btn" asp-action="Index" asp-route-tab="@Model.Tab" asp-route-q="@Model.Query" asp-route-outlet="@Model.Outlet" asp-route-redeemable="@Model.Redeemable" asp-route-page="@(Model.Page+1)">Next</a>}</div>}
+</div>
+@section Scripts {<script src="~/js/unihop-qr.js" asp-append-version="true"></script><script src="~/js/unihop-phase-thirteen.js" asp-append-version="true"></script>}

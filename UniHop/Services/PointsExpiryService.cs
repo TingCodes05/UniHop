@@ -48,10 +48,9 @@ public sealed class PointsExpiryService(UniHopDb db)
         }
 
         // Use a transaction to keep ledger reconciliation and balance updates together.
-        await using var transaction =
-            await db.Database.BeginTransactionAsync(
-                IsolationLevel.Serializable,
-                cancellationToken);
+        await using var transaction = db.Database.CurrentTransaction is null
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken)
+            : null;
 
         var user = await db.Users
             .FirstOrDefaultAsync(
@@ -60,7 +59,7 @@ public sealed class PointsExpiryService(UniHopDb db)
 
         if (user is null)
         {
-            await transaction.CommitAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return;
         }
 
@@ -208,6 +207,6 @@ public sealed class PointsExpiryService(UniHopDb db)
 
         await db.SaveChangesAsync(cancellationToken);
 
-        await transaction.CommitAsync(cancellationToken);
+        if (transaction is not null) await transaction.CommitAsync(cancellationToken);
     }
 }

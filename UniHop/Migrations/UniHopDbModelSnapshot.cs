@@ -766,9 +766,31 @@ namespace UniHop.Migrations
                     b.Property<DateTime>("ValidUntil")
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("OutletId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int?>("VoucherValue")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ImageKey")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
                     b.HasKey("Id");
 
+                    b.HasIndex("OutletId");
+
                     b.ToTable("Rewards");
+                });
+
+            modelBuilder.Entity("UniHop.Models.RewardOutlet", b =>
+                {
+                    b.Property<int>("Id").ValueGeneratedOnAdd().HasColumnType("INTEGER");
+                    b.Property<bool>("Active").HasColumnType("INTEGER");
+                    b.Property<string>("Name").IsRequired().HasMaxLength(90).HasColumnType("TEXT");
+                    b.Property<string>("ImageKey").HasMaxLength(40).HasColumnType("TEXT");
+                    b.HasKey("Id");
+                    b.ToTable("RewardOutlets");
                 });
 
             modelBuilder.Entity("UniHop.Models.RewardRedemption", b =>
@@ -789,7 +811,39 @@ namespace UniHop.Migrations
                     b.Property<int>("UserId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("RequestKey")
+                        .HasMaxLength(36)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Code")
+                        .HasMaxLength(40)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("RewardTitle")
+                        .HasMaxLength(90)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("OutletName")
+                        .HasMaxLength(90)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("VoucherValue")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("ValidUntil")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("UsedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("UsedById")
+                        .HasColumnType("INTEGER");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("Code").IsUnique().HasFilter("[Code] IS NOT NULL");
+
+                    b.HasIndex("RequestKey").IsUnique().HasFilter("[RequestKey] IS NOT NULL");
 
                     b.HasIndex("RewardId");
 
@@ -1256,6 +1310,11 @@ namespace UniHop.Migrations
                         .HasForeignKey("ReferrerId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("UniHop.Models.Reward", b =>
+                {
+                    b.HasOne("UniHop.Models.RewardOutlet", null).WithMany().HasForeignKey("OutletId").OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("UniHop.Models.RewardRedemption", b =>

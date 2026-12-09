@@ -18,6 +18,7 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
     public DbSet<Booking> Bookings => Set<Booking>();
     public DbSet<PaymentRecord> Payments => Set<PaymentRecord>();
     public DbSet<TripReview> Reviews => Set<TripReview>();
+    public DbSet<RewardOutlet> RewardOutlets => Set<RewardOutlet>();
     public DbSet<Reward> Rewards => Set<Reward>();
     public DbSet<RewardRedemption> Redemptions => Set<RewardRedemption>();
     public DbSet<LostFoundReport> LostFound => Set<LostFoundReport>();
@@ -87,6 +88,9 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
         b.Entity<LostFoundRecovery>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.FinderId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<LostFoundRecovery>().HasOne<AppUser>().WithMany().HasForeignKey(x => x.OwnerId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<LostFoundRecovery>().HasIndex(x => new { x.ReportId, x.FinderId });
+        b.Entity<Reward>().HasOne<RewardOutlet>().WithMany().HasForeignKey(x=>x.OutletId).OnDelete(DeleteBehavior.Restrict);
+        b.Entity<RewardRedemption>().HasIndex(x=>x.Code).IsUnique().HasFilter("[Code] IS NOT NULL");
+        b.Entity<RewardRedemption>().HasIndex(x=>x.RequestKey).IsUnique().HasFilter("[RequestKey] IS NOT NULL");
         b.Entity<RewardRedemption>().HasOne<Reward>().WithMany().HasForeignKey(x=>x.RewardId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<RewardRedemption>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.UserId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Referral>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.ReferrerId).OnDelete(DeleteBehavior.Restrict);

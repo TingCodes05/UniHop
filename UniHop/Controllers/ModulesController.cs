@@ -18,6 +18,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("")]
     public async Task<IActionResult> Index(string module, bool upcoming = false, bool legacy = false, string? tab = null, string? q = null, string? method = null, int page = 1, string? type = null, string? sort = null, DateTime? from = null, DateTime? to = null)
     {
+        if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return RedirectToAction("Index", "CampusRewards");
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase) && (!legacy || Role!="Driver"))return Redirect("/ride-ratings");
         // Older driver dashboards and bookmarks pointed at the management list.
         if (Role == "Driver" && string.Equals(module, "rides", StringComparison.OrdinalIgnoreCase))
@@ -82,6 +83,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("export")]
     public IActionResult Export(string module, bool upcoming = false)
     {
+        if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return RedirectToAction("Export", "CampusRewards");
         if (Role == "Passenger" && module.Equals("payments", StringComparison.OrdinalIgnoreCase))
             return RedirectToAction("Export", "PassengerPayments");
         // Export the same role-scoped rows visible in the module list.
@@ -120,6 +122,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("create")]
     public IActionResult Create(string module)
     {
+        if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return Role=="Admin"?Redirect("/campus-rewards/reward/edit"):Denied();
         if(module=="vehicles")return Role=="Driver"?Redirect("/vehicle-centre/add"):Denied();
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(string.Equals(module,"users",StringComparison.OrdinalIgnoreCase))return Denied();
@@ -148,6 +151,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpPost("create")][ValidateAntiForgeryToken]
     public async Task<IActionResult> CreatePost(string module)
     {
+        if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return Denied();
         if(module=="vehicles")return Denied();
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(string.Equals(module,"users",StringComparison.OrdinalIgnoreCase))return Denied();
@@ -164,6 +168,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("edit/{id:int}")]
     public IActionResult Edit(string module,int id)
     {
+        if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return Role=="Admin"?Redirect($"/campus-rewards/reward/edit/{id}"):Denied();
         if(module=="vehicles")return Redirect($"/vehicle-centre/edit/{id}");
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
@@ -172,6 +177,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpPost("edit/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> EditPost(string module,int id)
     {
+        if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return Denied();
         if(module=="vehicles")return Denied();
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
@@ -297,6 +303,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("delete/{id:int}")]
     public IActionResult Delete(string module, int id)
     {
+        if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return Denied();
         if(module=="vehicles")return Redirect($"/vehicle-centre/details/{id}");
         if(module=="users")return RedirectToAction(nameof(ConfirmAccountStatus),new {module,id,operation="block"});
         if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
@@ -312,6 +319,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeletePost(string module, int id)
     {
+        if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return Denied();
         if(module=="vehicles")return Denied();
         if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
             return Denied();

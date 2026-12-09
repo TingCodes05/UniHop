@@ -52,7 +52,7 @@
           <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">My Bookings</a>
           <details class="unihop-nav-group"><summary>Payments & Rewards</summary><div class="unihop-nav-menu">
           <a class="@((path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/my-payments",System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/my-payments">My Payment History</a>
-          <a class="@(path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rewards">My Rewards</a>
+          <a class="@((path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/campus-rewards", System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/m/rewards">My Rewards</a>
           <a class="@(path.StartsWith("/PointsExpiry", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/PointsExpiry">Points Expiry</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
@@ -107,7 +107,7 @@
           </div></details>
           <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
           <a class="@(path.StartsWith("/ride-ratings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-ratings">Review Management</a>
-          <a class="@(path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rewards">Rewards Management</a>
+          <a class="@((path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/campus-rewards", System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/m/rewards">Rewards Management</a>
           <a class="@(path.StartsWith("/lostfound", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/lostfound">Lost & Found Management</a>
           </div></details>
           <a class="@(path.StartsWith("/Features/Safety", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/Safety">Safety Reports</a>

@@ -40,7 +40,7 @@ public class PointsExpiryController(UniHopDb db) : Controller
         var utcNow = DateTime.UtcNow;
         var sevenDaysLater = utcNow.AddDays(7);
         var thirtyDaysLater = utcNow.AddDays(30);
-        var today = DateTime.Today;
+        var today = FinancePeriod.Today;
 
         // Retrieve the user's positive points batches that still
         // contain unused points.
@@ -83,6 +83,7 @@ public class PointsExpiryController(UniHopDb db) : Controller
                     reward.Active &&
                     reward.Quantity > 0 &&
                     reward.ValidUntil >= today &&
+                    (reward.OutletId == null || db.RewardOutlets.Any(o=>o.Id==reward.OutletId&&o.Active)) &&
                     reward.PointsRequired <= user.Points,
                 cancellationToken);
 
