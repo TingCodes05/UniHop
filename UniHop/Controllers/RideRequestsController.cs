@@ -15,9 +15,15 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     private string Role => User.FindFirstValue(ClaimTypes.Role)??"";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public async Task<IActionResult> Index(int? requestId, string? mode)
+    public async Task<IActionResult> Index(int? requestId, string? mode, string? tab = null, string? q = null, string? type = null, string? sort = null, DateTime? from = null, DateTime? to = null, int page = 1)
     {
         if(Role is not ("Passenger" or "Driver" or "Admin"))return Denied();
+        if(Role=="Passenger")
+        {
+            if(Uid<=0)return Forbid();
+            Response.Headers["Cache-Control"]="private, no-store";
+            return View("~/Views/RideRequests/PassengerCentre.cshtml", await PassengerRideCentre.Load(db,Uid,false,tab,q,type,sort,from,to,page,requestId));
+        }
         var requests=db.PassengerRideRequests.AsNoTracking().AsQueryable();
         if(Role=="Passenger")requests=requests.Where(x=>x.PassengerId==Uid);
         else if(Role=="Driver")
@@ -131,6 +137,31 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
 
     [HttpGet("new")]
     public IActionResult Create()=>Role=="Passenger"?View():Denied();
+    [Authorize(Roles="Passenger")][HttpGet("repeat")]
+    public async Task<IActionResult> Repeat(int? requestId, int? bookingId)
+    {
+        if(Uid<=0 || (requestId.HasValue==bookingId.HasValue))return NotFound();
+        var request = requestId.HasValue ? await db.PassengerRideRequests.AsNoTracking().FirstOrDefaultAsync(r=>r.Id==requestId && r.PassengerId==Uid)
+            : await db.PassengerRideRequests.AsNoTracking().FirstOrDefaultAsync(r=>r.BookingId==bookingId && r.PassengerId==Uid);
+        if(requestId.HasValue && request==null)return NotFound();
+        bookingId ??=request?.BookingId;
+        var trip = bookingId.HasValue ? await (from b in db.Bookings.AsNoTracking() join r in db.RideOffers.AsNoTracking() on b.RideOfferId equals r.Id
+            where b.Id==bookingId && b.PassengerId==Uid select new {Booking=b,Ride=r}).SingleOrDefaultAsync() : null;
+        if(bookingId.HasValue && trip==null)return NotFound();
+        var origin=trip==null?request!.Origin:string.IsNullOrWhiteSpace(trip.Booking.PickupPoint)?trip.Ride.Origin:trip.Booking.PickupPoint;
+        var destination=trip?.Ride.Destination??request!.Destination;
+        string? originPin=request?.Origin==origin?request?.OriginPin:null;
+        string? destinationPin=request?.Destination==destination?request?.DestinationPin:null;
+        ViewBag.OriginPin=originPin??MapPin.Parse(origin)?.Coordinates;
+        ViewBag.DestinationPin=destinationPin??MapPin.Parse(destination)?.Coordinates;
+        var englishOrigin=PassengerRideCentre.English(origin);var englishDestination=PassengerRideCentre.English(destination);
+        // Keep a valid original address if translation would exceed the existing schema limit.
+        ViewBag.Origin=englishOrigin.Length<=110?englishOrigin:origin;
+        ViewBag.Destination=englishDestination.Length<=110?englishDestination:destination;
+        ViewBag.Seats=Math.Clamp(trip?.Booking.Seats??request!.Seats,1,7);
+        ViewBag.DepartureMode="scheduled";ViewBag.Departure="";ViewBag.PickupNotes="";
+        return View("Create");
+    }
     private static bool IsCampus(string s)
     {
         if (s.Contains("TARUMT", StringComparison.OrdinalIgnoreCase) ||

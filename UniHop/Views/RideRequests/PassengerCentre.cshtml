@@ -1,0 +1,98 @@
+@model UniHop.Models.PassengerRideCentreVm
+@using UniHop.Services
+@using System.Globalization
+@using Microsoft.AspNetCore.WebUtilities
+@{
+    ViewData["Title"] = Model.Bookings ? "My Bookings" : "My Ride Requests";
+    var english = CultureInfo.GetCultureInfo("en-MY");
+    var categories = new[]{("all","All rides","car"),("pending","Pending","calendar"),("active","In progress","car"),("payment","Payment due / pending","wallet"),("completed","Completed","check"),("cancelled","Cancelled","file"),("expired","Expired","calendar"),("other","Unavailable","file")};
+    string FilterUrl(string tab, int page=1) => QueryHelpers.AddQueryString(Model.Url,new Dictionary<string,string?>{["tab"]=tab,["q"]=Model.Search,["type"]=Model.Type,["sort"]=Model.Sort,["from"]=Model.From?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)??"",["to"]=Model.To?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)??"",["page"]=page.ToString(CultureInfo.InvariantCulture)});
+    string DateLabel(DateTime date) => date==default?"Unavailable":date.ToString("dd MMM yyyy · h:mm tt",english);
+    int Count(string key)=>Model.Counts.GetValueOrDefault(key);
+}
+<link rel="stylesheet" href="~/css/unihop-phase-eleven-rides.css" asp-append-version="true" />
+<main class="p11-centre">
+    <header class="p11-heading"><div><span class="p11-kicker">UNIHOP / PASSENGER</span><h1>@ViewData["Title"]</h1><p>@(Model.Bookings?"Track accepted journeys, payment records and trip history.":"Manage your requests and track their progress from booking to payment.")</p></div><div class="p11-actions"><a class="btn subtle" href="@(Model.Bookings?"/ride-requests":"/m/bookings")">@(Model.Bookings?"My Ride Requests":"My Bookings")</a>@if(Model.Bookings){<a class="btn subtle" href="/m/bookings/export">Export CSV</a>}<a class="btn primary" href="/ride-requests/new">+ Request a Ride</a></div></header>
+    @if(TempData["Error"]!=null){<div class="alert error" role="alert">@TempData["Error"]</div>}
+    @if(TempData["Toast"]!=null){<div class="alert success" role="status">@TempData["Toast"]</div>}
+    <section class="p11-metrics" aria-label="Ride overview">
+    @foreach(var item in categories.Where(c=>c.Item1 is "pending" or "active" or "completed" or "cancelled"))
+    {<a class="p11-card p11-metric @(Model.Tab==item.Item1?"selected":"")" href="@FilterUrl(item.Item1)"><span class="p11-icon"><partial name="_PhaseSixIcon" model="item.Item3" /></span><span>@item.Item2</span><strong>@Count(item.Item1)</strong></a>}
+    </section>
+    <section class="p11-card p11-workspace">
+        <div class="p11-heading"><div><h2>Your @(Model.Bookings?"booked trips":"ride requests")</h2><p>Choose a status or search for a specific journey.</p></div><a class="btn subtle small" href="@FilterUrl(Model.Tab,Model.Page)">Refresh</a></div>
+        <nav class="p11-tabs" aria-label="Ride status">
+        @foreach(var item in categories.Where(c=>c.Item1!="other"||Count("other")>0))
+        {<a href="@FilterUrl(item.Item1)" class="@(Model.Tab==item.Item1?"active":"")" aria-current="@(Model.Tab==item.Item1?"page":null)">@item.Item2 <span>@Count(item.Item1)</span></a>}
+        </nav>
+        <form method="get" action="@Model.Url" class="p11-filters"><input type="hidden" name="tab" value="@Model.Tab" />
+            <label>Search<input type="search" name="q" maxlength="150" value="@Model.Search" placeholder="Location, driver or booking ID" /></label>
+            <label>Ride type<select name="type"><option value="all" selected="@(Model.Type=="all")">All ride types</option><option value="now" selected="@(Model.Type=="now")">Ride Now</option><option value="scheduled" selected="@(Model.Type=="scheduled")">Schedule Ride</option></select></label>
+            <label>Sort by<select name="sort"><option value="new" selected="@(Model.Sort=="new")">Newest first</option><option value="old" selected="@(Model.Sort=="old")">Oldest first</option><option value="high" selected="@(Model.Sort=="high")">Highest fare</option><option value="low" selected="@(Model.Sort=="low")">Lowest fare</option></select></label>
+            <label>From departure date<input type="date" name="from" value="@(Model.From?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture))" /></label>
+            <label>To departure date<input type="date" name="to" value="@(Model.To?.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture))" /></label>
+            <div class="p11-actions"><button class="btn primary" type="submit">Apply</button><a class="btn subtle" href="@Model.Url">Clear</a></div>
+        </form>
+        <p class="p11-result">@Model.MatchingCount matching ride(s) · Malaysia time</p>
+        @if(Model.Rows.Count==0)
+        {<div class="p11-empty"><span class="p11-icon"><partial name="_PhaseSixIcon" model='"calendar"' /></span><h3>No rides found</h3><p>@(Count("all")==0?"Your next journey starts here.":"Try a different filter or search term.")</p><a class="btn primary" href="@(Count("all")==0?"/ride-requests/new":Model.Url)">@(Count("all")==0?"Request a Ride":"Clear filters")</a></div>}
+        else
+        {<div class="p11-grid">
+        @foreach(var row in Model.Rows)
+        {
+            var b=row.Booking;var r=row.Request;var bid=b?.Id;var rid=r?.Id;var payment=row.Payment;
+            var repeat=rid.HasValue?$"/ride-requests/repeat?requestId={rid}":$"/ride-requests/repeat?bookingId={bid}";
+            var cardId=rid.HasValue?$"request-{rid}":$"booking-{bid}";
+            var typeIcon=row.RideType=="now"?"car":"calendar";
+            <article class="p11-card p11-ride" id="@cardId">
+                <header class="p11-ride-head"><span class="p11-icon"><partial name="_PhaseSixIcon" model="typeIcon" /></span><div><h3>@(row.RideType=="now"?"Ride Now":"Schedule Ride")</h3><small>@(rid.HasValue?$"R-{rid}":"Legacy booking") @(bid.HasValue?$" · B-{bid}":"")</small></div><span class="p11-status @row.Category">@row.Status</span></header>
+                <div class="p11-route"><div><span class="p11-dot"></span><div><small>Pickup</small><strong><partial name="_RidePlace" model="PassengerRideCentre.English(row.Origin)" /></strong></div></div><div><span class="p11-dot destination"></span><div><small>Destination</small><strong><partial name="_RidePlace" model="PassengerRideCentre.English(row.Destination)" /></strong></div></div></div>
+                @if(!string.IsNullOrWhiteSpace(r?.PickupNotes)){<p class="p11-note"><strong>Pickup notes:</strong> @r.PickupNotes</p>}
+                <div class="p11-facts"><div><small>@(row.RideType=="now"?"Requested departure":"Scheduled departure")</small><strong>@DateLabel(row.Departure)</strong></div><div><small>Passengers</small><strong>@row.Seats seat(s)</strong></div><div><small>Distance</small><strong>@(r?.DistanceMetres is int metres?(metres/1000m).ToString("0.00",english)+" km": "Unavailable")</strong></div><div><small>Estimated travel</small><strong>@(r?.EstimatedDurationSeconds is int seconds?Math.Ceiling(seconds/60d).ToString("0",english)+" min":"Unavailable")</strong></div></div>
+                @if(r?.EstimatedDurationSeconds is int duration && duration>=0 && (row.Category is "pending" or "active"))
+                {<p class="p11-note">Estimated arrival: <strong>@(r.IsImmediate?(b?.BoardedUtc is DateTime boarded?DateLabel(boarded.AddHours(8).AddSeconds(duration)):"After pickup + "+Math.Ceiling(duration/60d)+" min"):DateLabel(row.Departure.AddSeconds(duration)))</strong></p>}
+                @if(b?.BoardedUtc is DateTime start && b.CompletedUtc is DateTime finish && finish>=start){<p class="p11-note">Actual trip duration: <strong>@Math.Ceiling((finish-start).TotalMinutes) min</strong></p>}
+                @if(row.Ride!=null && bid.HasValue && row.Category!="cancelled")
+                {<div class="p11-driver"><img class="smart-avatar" src="/SmartRide/Photo/@row.Ride.DriverId" alt="Driver profile" loading="lazy"/><div><strong>@row.DriverName</strong><small>@(row.Vehicle==null?"Vehicle details unavailable":row.Vehicle.Make+" "+row.Vehicle.Model+" · "+row.Vehicle.PlateNumber+" · "+row.Vehicle.Colour)</small><small>@(row.Rating.HasValue?"★ "+row.Rating.Value.ToString("0.0",english)+" / 5 · "+row.RatingCount+" reviews":"Not rated yet")</small><a class="p11-link" href="/ride-ratings/driver/@bid">Driver reviews</a></div><img class="p11-car-photo" data-p11-photo src="/vehicle-centre/trip-photo/@bid" alt="Assigned vehicle" hidden loading="lazy"/></div>}
+                @if(row.Active)
+                {<details class="p11-progress"><summary>Trip progress <span>@row.Status</span></summary><ol>@foreach(var stage in new[]{("Ride requested",true),("Driver accepted",true),("Driver arrived",row.Arrived||b!.Status=="Boarded"),("Passenger boarded",b!.Status=="Boarded"),("Trip completed",false),("Payment confirmed",row.Paid)}){<li class="@(stage.Item2?"done":"")"><span aria-hidden="true">@(stage.Item2?"✓":"○")</span>@stage.Item1</li>}</ol></details>}
+                else if(row.Category=="completed"){<div class="p11-note p11-paid">✓ Trip completed · Payment confirmed</div>}
+                else if(row.Category=="payment"){<div class="p11-note">@(payment?.Status=="Pending"?"Trip completed · Waiting for driver confirmation":"Trip completed · Payment required")</div>}
+                else if(row.Category=="pending"){<div class="p11-note">Waiting for a driver to accept your request.</div>}
+                else if(row.Category=="expired"){<div class="p11-note">This request has expired. Choose a new departure time.</div>}
+                <div class="p11-fare"><div><small>@(b==null?"Estimated fare":"Total fare")</small><strong>RM @row.Fare.ToString("0.00",english)</strong></div>@if(row.Paid){<span class="p11-status completed">Paid</span>}else if(payment?.Status=="Pending"){<span class="p11-status payment">Payment pending</span>}</div>
+                <div class="p11-actions p11-card-actions">
+                    @if(r!=null && b==null && r.Status=="Open")
+                    {
+                        if(row.Category=="pending"){<a class="btn primary" href="/ride-requests/edit/@rid">Edit Request</a>}
+                        <form method="post" action="/ride-requests/cancel/@rid" data-p5-once data-p11-confirm="Cancel this open ride request?">@Html.AntiForgeryToken()<button type="submit" class="btn subtle">Cancel Request</button></form>
+                    }
+                    @if(bid.HasValue)
+                    {
+                        <a class="btn subtle" href="/m/bookings/view/@bid">Trip Details</a>
+                        if(b!.Status=="Completed"){<a class="btn subtle" href="/ride-requests/navigation/booking/@bid">View Trip Route</a>}
+                        if(row.Active)
+                        {
+                            <a class="btn primary" href="/live-trip/@bid">Live Trip Centre</a>
+                            if(r?.Status=="Accepted" && r.AcceptedDriverId.HasValue)
+                            {<button class="btn subtle" type="button" data-p11-chat="@rid">Contact Driver</button>}
+                        }
+                        if(b!.Status=="Requested"&&!row.Paid){<a class="btn subtle" href="/m/bookings/edit/@bid">Change Seats</a><a class="btn subtle" href="/m/bookings/delete/@bid">Cancel Booking</a>}
+                        if(b.Status is "Boarded" or "Completed")
+                        {
+                            if(row.Paid && payment!=null){<a class="btn subtle" href="/PaymentCenter/Receipt/@payment.Id">Receipt</a><a class="btn subtle" href="/PaymentCenter/Download/@payment.Id">Download Receipt</a>}
+                            else if(payment?.Status=="Pending"){<a class="btn subtle" href="/PaymentCenter/Receipt/@payment.Id">View Payment Status</a>}
+                            else{<a class="btn primary" href="/TripPayment/Checkout/@bid">Make Payment</a>}
+                            if(b.Status=="Completed"&&row.Paid){<a class="btn primary" href="/ride-ratings/rate/@bid">@(row.Reviewed?"Edit Review":"Rate Driver")</a>}
+                        }
+                    }
+                    @if(row.CanRepeat){<a class="btn subtle" href="@repeat">@(row.Category=="expired"?"Request Again":"Book Again")</a>}
+                    @if(r!=null && r.Status=="Cancelled" && !r.BookingId.HasValue && !r.AcceptedDriverId.HasValue){<form method="post" action="/ride-requests/delete/@rid" data-p5-once data-p11-confirm="Permanently delete this cancelled request?">@Html.AntiForgeryToken()<button class="btn subtle p11-danger" type="submit">Delete Request</button></form>}
+                </div>
+            </article>
+        }
+        </div>}
+        <footer class="p11-pagination"><span>Page @Model.Page of @Model.PageCount</span><div class="p11-actions">@if(Model.Page>1){<a class="btn subtle" href="@FilterUrl(Model.Tab,Model.Page-1)">Previous</a>}@if(Model.Page<Model.PageCount){<a class="btn subtle" href="@FilterUrl(Model.Tab,Model.Page+1)">Next</a>}</div></footer>
+    </section>
+</main>
+<script defer src="~/js/unihop-phase-eleven-rides.js" asp-append-version="true"></script>

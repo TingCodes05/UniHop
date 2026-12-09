@@ -16,7 +16,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public async Task<IActionResult> Index(string module, bool upcoming = false, bool legacy = false, string? tab = null, string? q = null, string? method = null, int page = 1)
+    public async Task<IActionResult> Index(string module, bool upcoming = false, bool legacy = false, string? tab = null, string? q = null, string? method = null, int page = 1, string? type = null, string? sort = null, DateTime? from = null, DateTime? to = null)
     {
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase) && (!legacy || Role!="Driver"))return Redirect("/ride-ratings");
         // Older driver dashboards and bookmarks pointed at the management list.
@@ -24,6 +24,12 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
             return RedirectToAction(nameof(Index), new { module = "bookings", upcoming = true });
         if (!ModuleService.CanSee(module, Role)) return Denied();
         if (module=="vehicles") return Redirect("/vehicle-centre");
+        if (Role == "Passenger" && module.Equals("bookings", StringComparison.OrdinalIgnoreCase))
+        {
+            if(Uid<=0)return Forbid();
+            Response.Headers["Cache-Control"]="private, no-store";
+            return View("~/Views/RideRequests/PassengerCentre.cshtml", await PassengerRideCentre.Load(db,Uid,true,tab,q,type,sort,from,to,page));
+        }
         if (Role == "Driver" && module.Equals("payments", StringComparison.OrdinalIgnoreCase))
             return await DriverPayments(tab, q, method, page);
         return View("~/Views/Modules/Index.cshtml", service.List(module, Uid, Role, upcoming));
