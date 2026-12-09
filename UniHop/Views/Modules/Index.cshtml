@@ -131,6 +131,7 @@
  @if(Model.Slug=="bookings" && (role=="Driver" || role=="Passenger") && (bookingStatus is "Confirmed" or "Boarded" or "Completed")){<a class="link-action" href="/live-trip/@row.Id">Live Trip Centre</a>}
  @if (Model.Slug == "bookings" && row.RideRequestId is int chatRequest)
  {<button class="link-action button-link" type="button" onclick="openUniHopChat(@chatRequest)">Message or call @(role == "Driver" ? "passenger" : "driver")</button>}
+ @if(Model.Slug=="bookings"&&role=="Passenger"&&bookingStatus=="Completed"){<a class="link-action p8-booking-review" href="/ride-ratings/rate/@row.Id" hidden data-review-booking="@row.Id">Rate / Edit Review</a>}
  @if(Model.Slug=="bookings"&&role=="Passenger"&&row.CanRecordPayment) {<a class="link-action" href="/m/payments">Payment History</a>}
  @if(role=="Passenger" && (bookingStatus=="Boarded" || bookingStatus=="Completed"))
  {<a class="link-action" asp-controller="RideRequests" asp-action="BookingNavigation" asp-route-bookingId="@row.Id">View trip details</a>}

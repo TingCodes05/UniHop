@@ -1,0 +1,22 @@
+@model UniHop.Models.RatingRideVm
+@using UniHop.Models
+@{var rating=Model.Review?.Rating??0;var chosen=RatingTags.Read(Model.Review?.Tags);}
+<form method="post" action="/ride-ratings/rate/@Model.BookingId" class="p8-form" data-rating-form>
+ @Html.AntiForgeryToken()
+ <div class="p8-center"><span class="p8-success">✓</span><h2>@(Model.Review==null?"Payment confirmed":"Edit your review")</h2><p>Completed ride · B-@Model.BookingId</p></div>
+ <div class="p8-center"><img class="p8-avatar" src="/SmartRide/Photo/@Model.DriverId" alt="Driver profile picture"/><h3>How was your ride?</h3><strong>@Model.DriverName</strong><small>@Model.Vehicle</small></div>
+ <fieldset class="p8-field"><legend>Select your rating</legend><div class="p8-stars">
+ @for(var n=1;n<=5;n++){<label class="p8-star"><input type="radio" name="rating" value="@n" checked="@(rating==n)" required aria-label="@n stars"/><span aria-hidden="true" class="@(n<=rating?"filled":"")">★</span></label>}
+ </div><strong class="p8-center" data-rating-label aria-live="polite">Select 1–5 stars</strong></fieldset>
+ <fieldset class="p8-field" data-tags-group="positive" hidden="@(rating<4)"><legend>What did you like?</legend><div class="p8-tags">
+ @foreach(var tag in RatingTags.Positive){<label><input type="checkbox" name="tags" value="@tag" checked="@(chosen.Contains(tag))" disabled="@(rating<4)"/><span>@tag</span></label>}
+ </div></fieldset>
+ <fieldset class="p8-field" data-tags-group="improvement" hidden="@(rating<1||rating>3)"><legend>What could be improved?</legend><div class="p8-tags">
+ @foreach(var tag in RatingTags.Improvement){<label><input type="checkbox" name="tags" value="@tag" checked="@(chosen.Contains(tag))" disabled="@(rating<1||rating>3)"/><span>@tag</span></label>}
+ </div></fieldset>
+ <div data-rating-safety hidden="@(rating<1||rating>2)"><a href="/Features/Safety" target="_blank" rel="noopener">Report a safety concern separately</a></div>
+ <label>Additional comments (optional)<textarea name="comment" rows="3" maxlength="300" placeholder="Tell us about your ride experience...">@(Model.Review?.Comment ?? "")</textarea></label><small class="p8-count" data-rating-count>0/300</small>
+ @if(Model.Review?.IsHidden==true){<p class="p8-note">This review is currently hidden by an administrator. Editing it will not remove moderation.</p>}
+ <button class="btn primary" type="submit">@(Model.Review==null?"Submit Review":"Save Changes")</button>
+ <a class="btn subtle" href="/ride-ratings" data-rate-later>@(Model.Review==null?"Rate Later":"Back to Reviews")</a>
+</form>

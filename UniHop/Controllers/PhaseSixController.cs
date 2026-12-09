@@ -35,7 +35,7 @@ public sealed class PhaseSixController(UniHopDb db):Controller
                   select b;
         var completed=await trips.CountAsync();
         var ratings=await (from b in trips join review in db.Reviews.AsNoTracking() on b.Id equals review.BookingId
-                           where review.ReviewerId!=Uid select review.Rating).ToListAsync();
+                           where review.ReviewerId!=Uid && !review.IsHidden && db.Payments.Any(p=>p.BookingId==b.Id&&p.Status=="Paid") select review.Rating).ToListAsync();
         return Json(new {completed,rating=ratings.Count==0?(double?)null:Math.Round(ratings.Average(),1),ratingCount=ratings.Count});
     }
     [Authorize(Roles="Driver")]

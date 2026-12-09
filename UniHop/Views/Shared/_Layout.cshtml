@@ -33,6 +33,7 @@
   <link rel="stylesheet" href="~/css/unihop-phase-five.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-four.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-six.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/unihop-phase-eight.css" asp-append-version="true" />
 </head>
 <body class="@(renderAppLayout ? "app-layout" : "guest-layout") @(renderAppLayout && (role is "Driver" or "Passenger") ? "phase-mobile-app" : "")">
 @if(renderAppLayout)
@@ -55,7 +56,7 @@
           <a class="@(path.StartsWith("/PointsExpiry", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/PointsExpiry">Points Expiry</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
-          <a class="@(path.StartsWith("/m/reviews", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/reviews">Reviews & Ratings</a>
+          <a class="@(path.StartsWith("/ride-ratings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-ratings">Reviews & Ratings</a>
           <a class="@(path.StartsWith("/lostfound", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/lostfound">Lost & Found</a>
           <a class="@(path.StartsWith("/Features/Referrals", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/Referrals">Referrals</a>
           </div></details>
@@ -78,7 +79,7 @@
           <a class="@(path.StartsWith("/DriverEarnings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/DriverEarnings">Driver Earnings</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
-          <a class="@(path.StartsWith("/m/reviews", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/reviews">My Trip Reviews</a>
+          <a class="@(path.StartsWith("/ride-ratings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-ratings">My Ratings &amp; Reviews</a>
           <a class="@(path.StartsWith("/lostfound", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/lostfound">Lost & Found</a>
           </div></details>
           <a class="@(path.StartsWith("/Features/ExpiryAlerts", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/Features/ExpiryAlerts">Document Expiry Alerts</a>
@@ -105,7 +106,7 @@
           <a href="/PaymentCenter">Payment Centre</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
-          <a class="@(path.StartsWith("/m/reviews", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/reviews">Review Management</a>
+          <a class="@(path.StartsWith("/ride-ratings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-ratings">Review Management</a>
           <a class="@(path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rewards">Rewards Management</a>
           <a class="@(path.StartsWith("/lostfound", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/lostfound">Lost & Found Management</a>
           </div></details>
@@ -161,5 +162,7 @@ else
 @await RenderSectionAsync("Scripts",required:false)
 <script defer src="~/js/unihop-phase-five.js" asp-append-version="true"></script>
 <script defer src="~/js/unihop-phase-six.js" asp-append-version="true"></script>
+@if(renderAppLayout && role=="Passenger"){<div hidden data-rating-poll="/ride-ratings/pending" data-rating-account="@(User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value)"></div>}
+<script defer src="~/js/unihop-phase-eight.js" asp-append-version="true"></script>
 </body>
 </html>

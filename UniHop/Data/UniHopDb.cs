@@ -55,7 +55,7 @@ public class UniHopDb(DbContextOptions<UniHopDb> options) : DbContext(options)
         b.Entity<DriverDocument>().HasIndex(x=>new {x.DriverId,x.Kind}).IsUnique();
         b.Entity<DriverDocument>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.DriverId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<Referral>().HasIndex(x=>x.NewUserId).IsUnique();
-        b.Entity<TripReview>().HasIndex(x=>x.BookingId).IsUnique();
+        b.Entity<TripReview>().HasIndex(x=>new {x.BookingId,x.ReviewerId}).IsUnique();
         b.Entity<RideOffer>().Ignore(x=>x.FarePerSeat);
         b.Entity<Vehicle>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.OwnerId).OnDelete(DeleteBehavior.Restrict);
         b.Entity<RideOffer>().HasOne<AppUser>().WithMany().HasForeignKey(x=>x.DriverId).OnDelete(DeleteBehavior.Restrict);

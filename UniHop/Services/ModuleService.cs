@@ -164,7 +164,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                         reviewsQuery = reviewsQuery.Where(x => db.Bookings.Any(b =>
                             b.Id == x.BookingId && b.PassengerId == uid));
                     else if (role == "Driver")
-                        reviewsQuery = reviewsQuery.Where(x => db.Bookings.Any(b =>
+                        reviewsQuery = reviewsQuery.Where(x => x.ReviewerId==uid && db.Bookings.Any(b =>
                             b.Id == x.BookingId && db.RideOffers.Any(r =>
                                 r.Id == b.RideOfferId && r.DriverId == uid)));
                     else if (role != "Admin")
@@ -402,7 +402,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 ((role == "Passenger" && b.PassengerId == uid) ||
                  (role == "Driver" && !editing && db.RideOffers.Any(r =>
                      r.Id == b.RideOfferId && r.DriverId == uid))))),
-            "reviews" => db.Reviews.Any(x => x.Id == id &&
+            "reviews" => db.Reviews.Any(x => x.Id == id && x.ReviewerId==uid &&
                 (editing ? x.ReviewerId == uid :
                     db.Bookings.Any(b => b.Id == x.BookingId &&
                         ((role == "Passenger" && b.PassengerId == uid) ||
@@ -696,8 +696,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 }
                 case "reviews":
                     {
-                        Check(role is "Passenger" or "Driver",
-                            "Only passengers and drivers can submit reviews.");
+                        Check(role == "Driver",
+                            "Passengers must use the ride rating page.");
 
                         var review = id.HasValue
                             ? db.Reviews.Find(id.Value)
@@ -722,6 +722,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
 
                         Check(booking != null && booking.Status == "Completed",
                             "Only a completed ride may be reviewed.");
+                        Check(db.Payments.Any(p=>p.BookingId==bookingId&&p.Status=="Paid"), "Payment must be confirmed before reviewing a ride.");
 
                         bool isPassenger = booking!.PassengerId == uid;
 

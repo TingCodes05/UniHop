@@ -117,6 +117,8 @@ public class TripReview
     public int ReviewerId { get; set; }
     [Range(1,5)] public int Rating { get; set; } = 5;
     [StringLength(500)] public string Comment { get; set; } = "";
+    [StringLength(300)] public string? Tags { get; set; }
+    public bool IsHidden { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
 public class Reward

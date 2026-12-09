@@ -1,0 +1,39 @@
+@model UniHop.Models.RatingDashboardVm
+@using UniHop.Models
+@using System.Globalization
+@{ViewData["Title"]=Model.Heading;var visible=Model.Reviews.Where(x=>!x.Review.IsHidden).ToList();var total=visible.Count;var avg=total==0?"—":visible.Average(x=>x.Review.Rating).ToString("0.0",CultureInfo.InvariantCulture);var low=visible.Count(x=>x.Review.Rating<=2);}
+<div class="p8-page">
+<header class="section-head"><div><div class="eyebrow">UNIHOP / RATINGS &amp; REVIEWS</div><h1>@Model.Heading</h1><p>@(Model.Mode=="Passenger"?"Share feedback on your completed and paid rides.":"Feedback from verified passengers on completed and paid rides.")</p></div>
+@if(Model.Mode=="Public"){<a class="btn subtle" href="/live-trip/@Model.BookingId">Back to trip</a>}
+@if(Model.Mode=="Admin"){<a class="btn subtle" href="/m/reviews/export">Export all review records</a>}
+@if(Model.Mode=="Driver"){<a class="btn subtle" href="/m/reviews?legacy=true">Reviews you have written</a>}
+</header>
+@if(Model.Mode=="Passenger"){
+ var pending=Model.Rides.Count(x=>x.Review==null);
+ <div class="p8-metrics"><div class="p8-card"><small>Awaiting your review</small><strong>@pending</strong></div><div class="p8-card"><small>Reviewed rides</small><strong>@(Model.Rides.Count-pending)</strong></div></div>
+ <h2>My Completed Rides</h2>
+ @if(Model.Rides.Count==0){<section class="p8-card p8-center"><h3>No eligible rides yet</h3><p>Once a ride is completed and paid, you can leave a review here.</p><a class="btn subtle" href="/m/bookings">My Bookings</a></section>}
+ @foreach(var ride in Model.Rides.OrderBy(x=>x.Review!=null)){
+ <article class="p8-card p8-review"><div class="p8-flex"><img class="p8-avatar small" src="/SmartRide/Photo/@ride.DriverId" alt=""/><div class="p8-grow"><strong>@ride.DriverName</strong><small>B-@ride.BookingId · @ride.Departure.ToString("dd MMM yyyy")</small><small>@ride.Vehicle</small></div><a class="btn @(ride.Review==null?"primary":"subtle")" href="/ride-ratings/rate/@ride.BookingId">@(ride.Review==null?"Rate Driver":"Edit Review")</a></div>
+ <p>@ride.Origin → @ride.Destination</p>
+ @if(ride.Review!=null){<div class="p8-gold" aria-label="@ride.Review.Rating out of 5">@(new string('★',Math.Clamp(ride.Review.Rating,0,5)))@(new string('☆',5-Math.Clamp(ride.Review.Rating,0,5)))</div><p>@ride.Review.Comment</p><div class="p8-tags">@foreach(var tag in RatingTags.Read(ride.Review.Tags)){<span class="p8-chip">@tag</span>}</div>@if(ride.Review.IsHidden){<small>Hidden by administrator</small>}}
+ else{<small>Payment confirmed · awaiting your rating</small>}
+ </article>}
+}else{
+ <div class="p8-metrics"><div class="p8-card"><small>Average rating</small><strong>@avg @(total>0?"/ 5":"")</strong><span class="p8-gold">★</span></div><div class="p8-card"><small>Visible reviews</small><strong>@total</strong></div>
+ @if(Model.Mode=="Admin"){<div class="p8-card"><small>Low ratings (1–2 stars)</small><strong>@low</strong></div><div class="p8-card"><small>Reviewed drivers</small><strong>@visible.Select(x=>x.DriverId).Distinct().Count()</strong></div>}
+ @if(Model.Mode=="Public"){<div class="p8-card"><small>Completed rides</small><strong>@Model.Completed</strong></div>}
+ </div>
+ <div class="p8-pair"><section class="p8-card"><h2>Rating distribution</h2><p>@(total==0?"No ratings yet":"Based on "+total+" visible reviews")</p>
+ @for(var n=5;n>=1;n--){var count=visible.Count(x=>x.Review.Rating==n);var pct=total==0?0:100.0*count/total;<div class="p8-bar-row"><span>@n ★</span><div class="p8-track"><div style="width:@(pct.ToString("0.##",CultureInfo.InvariantCulture))%"></div></div><span>@count</span></div>}
+ </section><section class="p8-card"><h2>What passengers appreciate</h2><div class="p8-appreciation">@foreach(var tag in RatingTags.Positive){var count=visible.Count(x=>RatingTags.Read(x.Review.Tags).Contains(tag));<div><strong>@tag</strong><small>@count mentions</small></div>}</div></section></div>
+ <section class="p8-card"><div class="p8-flex"><h2 class="p8-grow">Recent Reviews</h2>@if(Model.Mode!="Public"){<form method="get" action="/ride-ratings" class="p8-filter"><label>Filter stars<select name="stars"><option value="0">All ratings</option>@for(var n=5;n>=1;n--){<option value="@n" selected="@(Model.Stars==n)">@n star(s)</option>}</select></label><button class="btn subtle" type="submit">Apply</button></form>}</div>
+ @{var filtered=Model.Reviews.Where(x=>Model.Stars==0||x.Review.Rating==Model.Stars).ToList();}
+ @if(filtered.Count==0){<p class="p8-note">No reviews match this selection.</p>}
+ @foreach(var item in filtered){var rev=item.Review;<article class="p8-review"><div class="p8-flex"><div class="p8-grow"><strong>@(Model.Mode=="Admin"?item.DriverName:"Verified Passenger")</strong><small>@rev.CreatedAt.AddHours(8).ToString("dd MMM yyyy") @if(Model.Mode=="Admin"){<text> · B-@rev.BookingId · Reviewer #@rev.ReviewerId</text>}</small></div><span class="p8-gold" aria-label="@rev.Rating out of 5">@(new string('★',Math.Clamp(rev.Rating,0,5)))@(new string('☆',5-Math.Clamp(rev.Rating,0,5)))</span></div>
+ @if(!string.IsNullOrWhiteSpace(rev.Comment)){<p>@rev.Comment</p>}<div class="p8-tags">@foreach(var tag in RatingTags.Read(rev.Tags)){<span class="p8-chip">@tag</span>}</div>
+ @if(Model.Mode=="Admin"){<form method="post" action="/ride-ratings/moderate/@rev.Id" class="p8-flex">@Html.AntiForgeryToken()<input type="hidden" name="hide" value="@(rev.IsHidden?"false":"true")"/><small class="p8-grow">@(rev.IsHidden?"Hidden from rating summaries":"Visible")</small><button type="submit" class="btn subtle" onclick="return confirm('Change this review’s visibility? The original review will be retained.')">@(rev.IsHidden?"Restore Review":"Hide Review")</button></form>}
+ </article>}
+ </section>
+}
+</div>

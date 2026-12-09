@@ -15,8 +15,9 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     private string Role=>User.FindFirstValue(ClaimTypes.Role)??"Passenger";
     private IActionResult Denied()=>RedirectToAction("Denied","Home");
     [HttpGet("")]
-    public IActionResult Index(string module, bool upcoming = false)
+    public IActionResult Index(string module, bool upcoming = false, bool legacy = false)
     {
+        if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase) && (!legacy || Role!="Driver"))return Redirect("/ride-ratings");
         // Older driver dashboards and bookmarks pointed at the management list.
         if (Role == "Driver" && string.Equals(module, "rides", StringComparison.OrdinalIgnoreCase))
             return RedirectToAction(nameof(Index), new { module = "bookings", upcoming = true });
@@ -62,6 +63,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("create")]
     public IActionResult Create(string module)
     {
+        if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(string.Equals(module,"users",StringComparison.OrdinalIgnoreCase))return Denied();
         if(!ModuleService.CanEdit(module,Role))return Denied();
         if((Role=="Admin" || Role=="Driver") && module=="rides")return Denied();
@@ -88,6 +90,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpPost("create")][ValidateAntiForgeryToken]
     public async Task<IActionResult> CreatePost(string module)
     {
+        if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(string.Equals(module,"users",StringComparison.OrdinalIgnoreCase))return Denied();
         if(!ModuleService.CanEdit(module,Role))return Denied();
         if((Role=="Admin" || Role=="Driver") && module=="rides")return Denied();
@@ -102,12 +105,14 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("edit/{id:int}")]
     public IActionResult Edit(string module,int id)
     {
+        if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
         return View("~/Views/Modules/Form.cshtml",service.Form(module,id,Uid,Role));
     }
     [HttpPost("edit/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> EditPost(string module,int id)
     {
+        if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
         var saved=await service.Save(module,id,Request.Form,Uid,Role);
         if(saved.ok){TempData["Toast"]=saved.message;return Redirect("/m/"+module);}
