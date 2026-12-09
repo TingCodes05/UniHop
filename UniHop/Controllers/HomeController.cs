@@ -105,8 +105,7 @@ public class HomeController(UniHopDb db, WalletWithdrawalService withdrawals):Co
         }
         else
         {
-            vm.Vehicles=await db.Vehicles.AsNoTracking().Where(v=>v.OwnerId==uid && v.InsuranceExpiry.Date>=now.Date && v.RoadTaxExpiry.Date>=now.Date &&
-                db.DriverApplications.Any(a=>a.DriverId==uid && a.VehicleId==v.Id && a.LicenceExpiry.Date>=now.Date)).ToListAsync();
+            vm.Vehicles=await VehicleEligibility.Query(db,now.Date).AsNoTracking().Where(v=>v.OwnerId==uid).ToListAsync();
             var threshold=now.Date.AddDays(30);
             vm.Alerts=await db.Vehicles.CountAsync(v=>v.OwnerId==uid && (v.InsuranceExpiry<=threshold || v.RoadTaxExpiry<=threshold ||
                 db.DriverApplications.Any(a=>a.DriverId==uid && a.VehicleId==v.Id && a.LicenceExpiry<=threshold)));
@@ -138,12 +137,10 @@ public class HomeController(UniHopDb db, WalletWithdrawalService withdrawals):Co
         // A Driver account offers rides, while a Passenger account searches for rides.
         if(!User.IsInRole("Passenger"))return RedirectToAction(nameof(Denied));
         // Hide inactive drivers and expired vehicle paperwork from passenger search.
+        var eligible=VehicleEligibility.Query(db,RideTiming.Now.Date);
         var query=db.RideOffers.Where(x=>x.Status=="Scheduled"&&x.Departure>DateTime.Now &&
             db.Users.Any(u=>u.Id==x.DriverId&&u.Role=="Driver"&&u.Status=="Active") &&
-            db.Vehicles.Any(v=>v.Id==x.VehicleId&&v.OwnerId==x.DriverId&&
-                v.InsuranceExpiry>=DateTime.Today&&v.RoadTaxExpiry>=DateTime.Today) &&
-            !db.DriverApplications.Any(a=>a.DriverId==x.DriverId &&
-                (a.VehicleId!=x.VehicleId || a.LicenceExpiry<DateTime.Today)));
+            !db.Vehicles.Any(v=>v.Id==x.VehicleId&&v.IsDisabled) && eligible.Any(v=>v.Id==x.VehicleId&&v.OwnerId==x.DriverId));
         if(!string.IsNullOrWhiteSpace(origin))query=query.Where(x=>x.Origin.Contains(origin));
         if(!string.IsNullOrWhiteSpace(destination))query=query.Where(x=>x.Destination.Contains(destination));
         if(date.HasValue)query=query.Where(x=>x.Departure.Date==date.Value.Date);

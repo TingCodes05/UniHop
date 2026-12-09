@@ -15,16 +15,17 @@ public static class DocumentExpiryReminder
         {
             var app=await db.DriverApplications.AsNoTracking().SingleOrDefaultAsync(a=>a.DriverId==uid);
             if(app==null)return;
-            var vehicle=await db.Vehicles.AsNoTracking().SingleOrDefaultAsync(v=>v.Id==app.VehicleId&&v.OwnerId==uid);
-            if(vehicle==null)return;
+            var vehicles=await db.Vehicles.AsNoTracking().Where(v=>v.OwnerId==uid&&(v.VerificationStatus=="Approved"||(v.Id==app.VehicleId&&v.VerificationStatus==null))).ToListAsync();
             var due=new List<string>();
-            foreach(var item in new[]{("Driving licence",app.LicenceExpiry),("Insurance",vehicle.InsuranceExpiry),("Road tax",vehicle.RoadTaxExpiry)})
+            void Add(string label,DateTime expiry)
             {
-                int days=(item.Item2.Date-today).Days;
-                if(days>30)continue;
-                string stage=days<0?"expired":days<=1?"within 1 day":days<=7?"within 7 days":"within 30 days";
-                due.Add($"{vehicle.PlateNumber}: {item.Item1} {stage} (expiry {item.Item2:yyyy-MM-dd}). Open Document Renewal to update.");
+                int days=(expiry.Date-today).Days;
+                if(days>30)return;
+                string stage=days<0?"expired":days<=1?"within 1 day":days<=7?"within 7 days":days<=14?"within 14 days":"within 30 days";
+                due.Add($"{label} {stage} (expiry {expiry:yyyy-MM-dd}). Open Vehicle Centre to update.");
             }
+            Add("Driving licence",app.LicenceExpiry);
+            foreach(var vehicle in vehicles){Add(vehicle.PlateNumber+": Insurance",vehicle.InsuranceExpiry);Add(vehicle.PlateNumber+": Road tax",vehicle.RoadTaxExpiry);}
             if(due.Count==0)return;
             await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var existing=await db.RideAlerts.AsNoTracking().Where(a=>a.RecipientId==uid&&a.Kind=="DocExpiry"&&due.Contains(a.Detail)).Select(a=>a.Detail).ToListAsync();

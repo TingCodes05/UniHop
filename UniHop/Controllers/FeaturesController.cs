@@ -25,9 +25,10 @@ public class FeaturesController(UniHopDb db, RideAlertDelivery delivery):Control
             : new Dictionary<int,AppUser>();
         ViewBag.DriverContacts=driverContacts;
         var driverIds=vehicles.Select(v=>v.OwnerId).Distinct().ToList();
-        var licenceDates=db.DriverApplications.AsNoTracking()
+        var licenceByDriver=db.DriverApplications.AsNoTracking()
             .Where(a=>driverIds.Contains(a.DriverId))
-            .ToDictionary(a=>a.VehicleId,a=>a.LicenceExpiry);
+            .ToList().GroupBy(a=>a.DriverId).ToDictionary(g=>g.Key,g=>g.First().LicenceExpiry);
+        var licenceDates=vehicles.Where(v=>licenceByDriver.ContainsKey(v.OwnerId)).ToDictionary(v=>v.Id,v=>licenceByDriver[v.OwnerId]);
         ViewBag.LicenceDates=licenceDates;
         var expiringVehicles=vehicles.Where(v=>v.InsuranceExpiry<=threshold || v.RoadTaxExpiry<=threshold ||
             (licenceDates.TryGetValue(v.Id,out var licenceExpiry)&&licenceExpiry<=threshold))

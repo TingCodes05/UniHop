@@ -1,0 +1,32 @@
+@model VehicleCentreRow
+@using System.Globalization
+@{
+    var v=Model.Vehicle;bool admin=User.IsInRole("Admin");ViewData["Title"]="Vehicle Details";var today=FinancePeriod.Today;
+    string D(DateTime d)=>d.ToString("dd MMM yyyy",CultureInfo.InvariantCulture);
+}
+<link rel="stylesheet" href="~/css/unihop-phase-nine-payments.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/unihop-phase-ten-vehicles.css" asp-append-version="true" />
+<div class="p9-payments p10-vehicles">
+ <header class="p9-heading"><div><span class="p9-eyebrow">UNIHOP / VEHICLE MANAGEMENT</span><h1>@v.Make @v.Model</h1><p>@v.PlateNumber · @v.PassengerCapacity passenger seats · @Model.Status</p></div><a class="btn subtle" href="/vehicle-centre">← All vehicles</a></header>
+ <div class="p9-records"><section class="p9-card p9-workspace">
+    @if(Model.Documents.Contains("Photo")){<img class="p10-car-photo" src="/vehicle-centre/document/@v.Id/Photo" alt="Vehicle photo" />}
+    <h2>Vehicle information</h2><div class="p10-detail-grid"><div><small>Registration plate</small><strong>@v.PlateNumber</strong></div><div><small>Colour</small><strong>@v.Colour</strong></div><div><small>Capacity</small><strong>@v.PassengerCapacity seats</strong></div><div><small>Availability</small><strong>@(v.IsDisabled?"Inactive":Model.Eligible?"Eligible":"Not eligible")</strong></div><div><small>Insurance expiry</small><strong>@D(v.InsuranceExpiry)</strong></div><div><small>Road tax expiry</small><strong>@D(v.RoadTaxExpiry)</strong></div><div><small>Licence expiry</small><strong>@(Model.LicenceExpiry.HasValue?D(Model.LicenceExpiry.Value):"Not recorded")</strong></div><div><small>Driver</small><strong>@Model.Owner</strong></div></div>
+    @if(!admin){<a class="btn subtle" href="/vehicle-centre/edit/@v.Id">Edit Vehicle</a>}
+    @if(v.VerificationReason!=null){<p class="p9-hold">@v.VerificationReason</p>}
+ </section><section class="p9-card p9-workspace"><h2>Verification documents</h2><p>Private evidence is available only to the vehicle owner and Admin.</p>
+ @foreach(var doc in new[]{("Photo","Vehicle photo"),("VOC","Vehicle ownership certificate (VOC)"),("Insurance","Insurance proof"),("RoadTax","Road tax proof")}){<div class="p10-doc"><span class="p9-icon">▧</span><div><strong>@doc.Item2</strong><small>@(Model.Documents.Contains(doc.Item1)?"File available":"No file on record")</small></div>@if(Model.Documents.Contains(doc.Item1)){<a class="p9-link" target="_blank" rel="noopener" href="/vehicle-centre/document/@v.Id/@doc.Item1">View</a>}</div>}
+ @if(admin&&Model.Status=="Pending"){
+ <form class="p10-form" method="post" action="/vehicle-centre/verify/@v.Id" data-p10-review>@Html.AntiForgeryToken()<input type="hidden" name="version" value="@Model.Version"/><label>Rejection reason (required when rejecting)<textarea name="reason" maxlength="180"></textarea></label><label class="p10-check"><input type="checkbox" name="inspected" value="true" data-p10-verified/> I have inspected all uploaded documents and vehicle details.</label><div class="p9-actions"><button class="btn primary" name="decision" value="approve" type="submit" data-p10-approve disabled>Approve vehicle</button><button class="btn subtle" name="decision" value="reject" type="submit">Reject vehicle</button></div></form>
+ }
+ @if(!admin&&(Model.Status is "Rejected" or "Unverified")&&!Model.Primary){<a class="btn primary" href="/vehicle-centre/edit/@v.Id">Submit / resubmit verification</a>}
+ </section></div>
+ <section id="renewal" class="p9-card p9-workspace"><h2>Document renewal</h2>
+ @if(Model.Primary){<p>Manage driving licence, insurance and road tax for the registration vehicle through the existing reviewed renewal workflow.</p><a class="btn primary" href="/DocumentRenewal">Open Document Renewal</a>}
+ else if(v.PendingRenewalKind!=null){<div class="p9-hold"><strong>Pending Admin review</strong><p>@v.PendingRenewalKind · Requested expiry @(v.PendingRenewalExpiry.HasValue?D(v.PendingRenewalExpiry.Value):"—")</p></div><a class="p9-link" href="/vehicle-centre/renewal-evidence/@v.Id" target="_blank" rel="noopener">View renewal evidence</a>
+ @if(admin){<form class="p10-form" method="post" action="/vehicle-centre/renewal-decision/@v.Id" data-p10-review>@Html.AntiForgeryToken()<input type="hidden" name="version" value="@v.PendingRenewalKey"/><label>Rejection reason<textarea name="reason" maxlength="180"></textarea></label><label class="p10-check"><input type="checkbox" name="inspected" value="true" data-p10-verified/> I have inspected the renewal evidence.</label><div class="p9-actions"><button class="btn primary" type="submit" name="decision" value="approve" data-p10-approve disabled>Approve renewal</button><button class="btn subtle" type="submit" name="decision" value="reject">Reject renewal</button></div></form>}}
+ else if(!admin&&Model.Status=="Approved"){<form class="p10-form" method="post" action="/vehicle-centre/renew/@v.Id" enctype="multipart/form-data">@Html.AntiForgeryToken()<label>Document<select name="kind" required><option value="Insurance">Insurance</option><option value="RoadTax">Road tax</option></select></label><label>New expiry date<input type="date" name="expiry" min="@today.AddDays(1).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)" required /></label><label>Renewal evidence (max 5 MB)<input type="file" name="document" accept=".pdf,.jpg,.jpeg,.png,.webp" required /></label><button type="submit" class="btn primary">Submit renewal</button><small>Approved expiry dates remain unchanged until Admin approves the renewal.</small></form>}
+ else{<p>No pending renewal. Additional vehicles must be verified first.</p>}
+ </section>
+ <section class="p9-card p9-workspace"><h2>Verification & Renewal History</h2><p>Recorded decisions and status changes for this vehicle.</p>@if(Model.History.Count==0){<p>No Phase 10 history yet.</p>}@foreach(var h in Model.History){<div class="p10-history"><strong>@h.Action</strong><small>@FinancePeriod.Local(h.CreatedUtc).ToString("dd MMM yyyy, HH:mm",CultureInfo.InvariantCulture) · MYT</small></div>}</section>
+</div>
+<script src="~/js/unihop-phase-ten-vehicles.js" asp-append-version="true" defer></script>

@@ -49,7 +49,7 @@ public sealed class PhaseSixController(UniHopDb db):Controller
         var now=RideTiming.Now;var cutoff=now.AddMinutes(-RideTiming.ImmediateMinutes);
         var r=await db.PassengerRideRequests.AsNoTracking().SingleOrDefaultAsync(q=>q.Id==id&&q.Status=="Open"&&q.PassengerId!=Uid&&(q.IsImmediate?q.Departure>=cutoff:q.Departure>now));
         if(r==null)return NotFound();
-        var vehicles=await db.Vehicles.AsNoTracking().Where(v=>v.OwnerId==Uid&&v.PassengerCapacity>=r.Seats&&v.InsuranceExpiry.Date>=now.Date&&v.RoadTaxExpiry.Date>=now.Date&&db.DriverApplications.Any(a=>a.DriverId==Uid&&a.VehicleId==v.Id&&a.LicenceExpiry.Date>=now.Date)).Select(v=>new{v.Id,v.PlateNumber,v.PassengerCapacity}).ToListAsync();
+        var vehicles=await VehicleEligibility.Query(db,r.IsImmediate?now.Date:r.Departure.Date).AsNoTracking().Where(v=>v.OwnerId==Uid&&v.PassengerCapacity>=r.Seats).Select(v=>new{v.Id,v.PlateNumber,v.PassengerCapacity}).ToListAsync();
         var name=await db.Users.AsNoTracking().Where(u=>u.Id==r.PassengerId).Select(u=>u.FullName).SingleOrDefaultAsync();
         return Json(new {id=r.Id,passenger=name??"Passenger",r.Origin,r.Destination,r.Seats,r.IsImmediate,departure=r.Departure.ToString("dd MMM yyyy HH:mm"),r.DistanceMetres,r.EstimatedDurationSeconds,gross=r.TotalFare,net=CommissionCalculator.DriverShare(r.TotalFare),defaultVehicleId=driver.DefaultVehicleId,vehicles});
     }

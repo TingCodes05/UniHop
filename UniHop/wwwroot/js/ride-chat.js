@@ -25,7 +25,7 @@
                     const item=document.createElement('div'), stamp=document.createElement('small');
                     item.className='bubble '+e.css; item.textContent=e.text;
                     const time=new Date(e.at);
-                    stamp.textContent=isNaN(time)?e.at:time.toLocaleString();
+                    stamp.textContent=isNaN(time)?e.at:time.toLocaleString('en-MY',{timeZone:'Asia/Kuching'});
                     item.append(stamp); return item;
                 }));
                 if (!events.length) lines.textContent='Your conversation starts here.';

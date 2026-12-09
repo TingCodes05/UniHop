@@ -23,6 +23,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
         if (Role == "Driver" && string.Equals(module, "rides", StringComparison.OrdinalIgnoreCase))
             return RedirectToAction(nameof(Index), new { module = "bookings", upcoming = true });
         if (!ModuleService.CanSee(module, Role)) return Denied();
+        if (module=="vehicles") return Redirect("/vehicle-centre");
         if (Role == "Driver" && module.Equals("payments", StringComparison.OrdinalIgnoreCase))
             return await DriverPayments(tab, q, method, page);
         return View("~/Views/Modules/Index.cshtml", service.List(module, Uid, Role, upcoming));
@@ -109,6 +110,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("create")]
     public IActionResult Create(string module)
     {
+        if(module=="vehicles")return Role=="Driver"?Redirect("/vehicle-centre/add"):Denied();
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(string.Equals(module,"users",StringComparison.OrdinalIgnoreCase))return Denied();
         if(!ModuleService.CanEdit(module,Role))return Denied();
@@ -136,6 +138,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpPost("create")][ValidateAntiForgeryToken]
     public async Task<IActionResult> CreatePost(string module)
     {
+        if(module=="vehicles")return Denied();
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(string.Equals(module,"users",StringComparison.OrdinalIgnoreCase))return Denied();
         if(!ModuleService.CanEdit(module,Role))return Denied();
@@ -151,6 +154,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("edit/{id:int}")]
     public IActionResult Edit(string module,int id)
     {
+        if(module=="vehicles")return Redirect($"/vehicle-centre/edit/{id}");
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
         return View("~/Views/Modules/Form.cshtml",service.Form(module,id,Uid,Role));
@@ -158,6 +162,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpPost("edit/{id:int}")][ValidateAntiForgeryToken]
     public async Task<IActionResult> EditPost(string module,int id)
     {
+        if(module=="vehicles")return Denied();
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
         if(!service.CanAccess(module,id,Uid,Role,true))return Denied();
         var saved=await service.Save(module,id,Request.Form,Uid,Role);
@@ -169,6 +174,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("view/{id:int}")]
     public IActionResult Details(string module,int id)
     {
+        if(module=="vehicles")return Redirect($"/vehicle-centre/details/{id}");
         if(!service.CanAccess(module,id,Uid,Role))return Denied();
         return View("~/Views/Modules/Form.cshtml",service.Form(module,id,Uid,Role,true));
     }
@@ -279,6 +285,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpGet("delete/{id:int}")]
     public IActionResult Delete(string module, int id)
     {
+        if(module=="vehicles")return Redirect($"/vehicle-centre/details/{id}");
         if(module=="users")return RedirectToAction(nameof(ConfirmAccountStatus),new {module,id,operation="block"});
         if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
             return Denied();
@@ -293,6 +300,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> DeletePost(string module, int id)
     {
+        if(module=="vehicles")return Denied();
         if (module == "reviews" || (Role == "Admin" && module == "vehicles"))
             return Denied();
 

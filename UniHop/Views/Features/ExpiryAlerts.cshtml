@@ -1,38 +1,22 @@
-@model List<UniHop.Models.Vehicle>
+@model List<Vehicle>
+@using System.Globalization
 @{
-    ViewData["Title"]="Vehicle Expiry Alerts";
+    ViewData["Title"]="Vehicle Document Expiry Alerts";
     var licenceDates=ViewBag.LicenceDates as Dictionary<int,DateTime> ?? new Dictionary<int,DateTime>();
-    var driverContacts=ViewBag.DriverContacts as Dictionary<int,UniHop.Models.AppUser> ?? new Dictionary<int,UniHop.Models.AppUser>();
-    bool isAdmin=User.IsInRole("Admin");
-    var today=UniHop.Models.FinancePeriod.Today;
-    string TimeLeft(DateTime date){var days=(date.Date-today).Days;return days<0?"Expired":days==0?"Expires today":days+" days remaining";}
+    var contacts=ViewBag.DriverContacts as Dictionary<int,AppUser> ?? new Dictionary<int,AppUser>();
+    bool admin=User.IsInRole("Admin");var today=FinancePeriod.Today;
+    string DateText(DateTime d)=>d.ToString("dd MMM yyyy",CultureInfo.InvariantCulture);
 }
-<div class="section-head"><div><div class="eyebrow blue">DRIVER TOOLS</div><h1>Vehicle Document Expiry Alerts</h1><p>Documents expiring within the next 30 days: licence, insurance and road tax.</p></div><div class="table-tools"><a class="btn subtle" href="/m/vehicles">Manage vehicles</a><a class="btn primary" href="/DocumentRenewal">Document renewal</a></div></div>
-<div class="highlight-bar"><div><strong>@Model.Count vehicle(s) need attention</strong><span>@(isAdmin ? "Use the contact links to prepare a reminder in your email or messaging app; messages are not sent automatically." : "In-app alerts are generated when you use UniHop. Renew expired paperwork before accepting new rides.")</span></div><span class="pill warning">30-day window</span></div>
-<div class="panel padded-table"><div class="panel-head"><div><h3>Upcoming document expiries</h3><p>Driving licence, insurance and road tax validity</p></div></div><div class="table-scroll"><table class="data-table"><thead><tr>@if(isAdmin){<th>Driver</th>}<th>Vehicle</th><th>Insurance expiry</th><th>Road tax expiry</th><th>Licence expiry</th><th>Document status</th><th>Action</th></tr></thead><tbody>
-@foreach(var v in Model)
-{
-    driverContacts.TryGetValue(v.OwnerId,out var driver);
-    var message=Uri.EscapeDataString($"Hello {driver?.FullName}, UniHop records show that a vehicle document is expiring soon. Please update your licence, insurance or road tax information in your profile.");
-    var subject=Uri.EscapeDataString("UniHop vehicle document expiry reminder");
-    <tr>
-        @if(isAdmin){<td><b>@driver?.FullName</b><br/><small>@driver?.Email</small></td>}
-        <td><b>@v.PlateNumber</b><br/><small>@v.Make @v.Model</small></td>
-        <td>@v.InsuranceExpiry.ToString("dd MMM yyyy")<small class="phase4-expiry">@TimeLeft(v.InsuranceExpiry)</small></td>
-        <td>@v.RoadTaxExpiry.ToString("dd MMM yyyy")<small class="phase4-expiry">@TimeLeft(v.RoadTaxExpiry)</small></td>
-        <td>@(licenceDates.TryGetValue(v.Id,out var expiry)?expiry.ToString("dd MMM yyyy"):"—") @if(licenceDates.ContainsKey(v.Id)){<small class="phase4-expiry">@TimeLeft(expiry)</small>}</td>
-        <td><span class="pill warning">Action required</span></td>
-        <td>
-            @if(isAdmin && driver is not null)
-            {
-                <a class="link-action" href="mailto:@driver.Email?subject=@subject&amp;body=@message">Email reminder</a>
-                @if(!string.IsNullOrWhiteSpace(driver.Phone)){<a class="link-action" href="sms:@driver.Phone?body=@message">SMS reminder</a>}
-            }
-            else
-            {
-                <a class="link-action" href="/DocumentRenewal">Update documents</a>
-            }
-        </td>
-    </tr>
+<link rel="stylesheet" href="~/css/unihop-phase-nine-payments.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/unihop-phase-ten-vehicles.css" asp-append-version="true" />
+<div class="p9-payments p10-vehicles">
+<header class="p9-heading"><div><span class="p9-eyebrow">UNIHOP / DOCUMENT CENTRE</span><h1>Document Expiry Alerts</h1><p>Review expired documents and those due within the next 30 days.</p></div><div class="p9-actions"><a class="btn subtle" href="/vehicle-centre">Manage Vehicles</a><a class="btn primary" href="/DocumentRenewal">Licence Renewal</a></div></header>
+<section class="p9-card p9-workspace"><div class="p9-heading"><div><h2>@Model.Count vehicle(s) need attention</h2><p>@(admin?"Contact links open your email or messaging app; messages are not sent automatically.":"In-app reminders appear as you use UniHop. Expired paperwork prevents new rides.")</p></div><span class="p9-status pending">30-day window</span></div>
+<div class="p9-records">
+@foreach(var v in Model){
+    contacts.TryGetValue(v.OwnerId,out var driver);var docs=new List<(string Label,DateTime Expiry)>{("Insurance",v.InsuranceExpiry),("Road tax",v.RoadTaxExpiry)};if(licenceDates.TryGetValue(v.Id,out var licence)){docs.Add(("Driving licence",licence));}
+    <article class="p9-record"><div class="p9-record-head"><span class="p9-icon">!</span><div class="p9-person"><h3>@v.Make @v.Model</h3><small>@v.PlateNumber @if(admin){<text>· @driver?.FullName</text>}</small></div></div>
+    @foreach(var doc in docs){var days=(doc.Expiry.Date-today).Days;<div class="p10-doc"><div><strong>@doc.Label</strong><small>@DateText(doc.Expiry)</small></div><span class="p9-status @(days<0?"closed":days<=30?"pending":"paid")">@(days<0?"Expired":days==0?"Expires today":days<=30?days+" days left":"Valid")</span></div>}
+    <div class="p9-actions"><a class="btn primary" href="/vehicle-centre/details/@v.Id#renewal">@(admin?"Review Vehicle":"Renew Documents")</a>@if(admin&&driver!=null){var message=Uri.EscapeDataString("UniHop: please review your vehicle document expiry dates.");<a class="btn subtle" href="mailto:@driver.Email?subject=UniHop%20document%20reminder&amp;body=@message">Email reminder</a>}</div></article>
 }
-</tbody></table></div>@if(!Model.Any()){<div class="empty-state">No driver vehicle documents are due to expire within the next 30 days.</div>}</div>
+</div>@if(Model.Count==0){<div class="p9-empty"><span class="p9-icon">✓</span><h3>No documents due soon</h3><p>No recorded vehicle document expires within the next 30 days.</p></div>}</section></div>

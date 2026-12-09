@@ -32,7 +32,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             ViewBag.Mode=mode;
         }
         ViewBag.Role=Role;
-        ViewBag.Vehicles=Role=="Driver"?await db.Vehicles.Where(v=>v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today && db.DriverApplications.Any(a=>a.DriverId==Uid && a.VehicleId==v.Id && a.LicenceExpiry.Date>=DateTime.Today)).ToListAsync():new List<Vehicle>();
+        ViewBag.Vehicles=Role=="Driver"?await VehicleEligibility.Query(db,RideTiming.Now.Date).Where(v=>v.OwnerId==Uid).ToListAsync():new List<Vehicle>();
         ViewBag.Passengers=await db.Users.AsNoTracking().ToDictionaryAsync(u=>u.Id,u=>u.FullName);
         var bookings = db.Bookings.AsNoTracking();
         ViewBag.BookingStatuses = Role switch
@@ -361,9 +361,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     {
         if(Role!="Driver")return Denied();
         var user=await db.Users.AsNoTracking().FirstOrDefaultAsync(x=>x.Id==Uid && x.Status=="Active" && x.Role=="Driver" && x.AcceptingRideRequests);
-        var vehicle=await db.Vehicles.AsNoTracking().FirstOrDefaultAsync(v=>v.Id==vehicleId && v.OwnerId==Uid && v.InsuranceExpiry.Date>=DateTime.Today && v.RoadTaxExpiry.Date>=DateTime.Today);
+        var vehicle=await VehicleEligibility.Query(db,RideTiming.Now.Date).AsNoTracking().FirstOrDefaultAsync(v=>v.Id==vehicleId && v.OwnerId==Uid);
         if(user==null||vehicle==null){TempData["Error"]="Switch Online on your dashboard and select a vehicle with valid documents.";return RedirectToAction(nameof(Index));}
-        if(!await db.DriverApplications.AnyAsync(a=>a.DriverId==Uid && a.VehicleId==vehicleId && a.LicenceExpiry.Date>=DateTime.Today)) {TempData["Error"]="Driver application approval is required.";return RedirectToAction(nameof(Index));}
         await using var transaction=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         try
         {
@@ -387,6 +386,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             var unbooked=await db.RideOffers.AsNoTracking().Where(r=>r.Status=="Scheduled" && (r.DriverId==Uid || r.VehicleId==vehicleId) && !db.Bookings.Any(b=>b.RideOfferId==r.Id && b.Status!="Cancelled")).Select(r=>r.Departure).ToListAsync();
             if(unbooked.Any(d=>RideTiming.Overlaps(departure,request.EstimatedDurationSeconds,d,null)) || existing.Any(x=>(x.Status=="Boarded" && departure<=now.AddMinutes(RideTiming.BufferMinutes)) || RideTiming.Overlaps(departure,request.EstimatedDurationSeconds,x.Departure,x.Duration)))
             {TempData["Error"]="This ride overlaps an existing driver, vehicle or passenger booking (including pickup buffer).";return RedirectToAction(nameof(Index));}
+            if(!await VehicleEligibility.Query(db,departure.Date).AnyAsync(v=>v.Id==vehicleId&&v.OwnerId==Uid&&v.PassengerCapacity>=request.Seats))
+            {TempData["Error"]="Vehicle is inactive, unverified or its documents expire before departure.";return RedirectToAction(nameof(Index));}
             var ride=new RideOffer{DriverId=Uid,VehicleId=vehicleId,Origin=request.Origin,Destination=request.Destination,Departure=departure,SeatsOffered=request.Seats,EstimatedTripCost=request.TotalFare,Status="Scheduled"};
             db.RideOffers.Add(ride);await db.SaveChangesAsync();
             var booking=new Booking{RideOfferId=ride.Id,PassengerId=request.PassengerId,Seats=request.Seats,PickupPoint=request.Origin,Status="Confirmed",TotalFare=request.TotalFare};

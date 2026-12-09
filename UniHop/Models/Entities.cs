@@ -72,6 +72,13 @@ public class Vehicle
     [Range(1,10)] public int PassengerCapacity { get; set; } = 3;
     public DateTime InsuranceExpiry { get; set; } = DateTime.Today.AddYears(1);
     public DateTime RoadTaxExpiry { get; set; } = DateTime.Today.AddYears(1);
+    [StringLength(20)] public string? VerificationStatus { get; set; }
+    public bool IsDisabled { get; set; }
+    [StringLength(180)] public string? VerificationReason { get; set; }
+    [StringLength(20)] public string? PendingRenewalKind { get; set; }
+    public DateTime? PendingRenewalExpiry { get; set; }
+    [StringLength(42)] public string? PendingRenewalKey { get; set; }
+    [StringLength(30)] public string? PendingRenewalMime { get; set; }
 }
 public class RideOffer
 {

@@ -143,7 +143,7 @@
         actions.className = 'ra-actions';
         if(a.kind!=='RequestRemoved')actions.append(button(a.rideRequestId<=0?'View details':opensRequest(a)?'View request':'Open chat',()=>action(a)));
         else actions.append(document.createTextNode('Request no longer available.'));
-        if(!toast && a.createdUtc)detail.append(document.createElement('br'),document.createTextNode(new Date(a.createdUtc.endsWith('Z')?a.createdUtc:a.createdUtc+'Z').toLocaleString()));
+        if(!toast && a.createdUtc)detail.append(document.createElement('br'),document.createTextNode(new Date(a.createdUtc.endsWith('Z')?a.createdUtc:a.createdUtc+'Z').toLocaleString('en-MY',{timeZone:'Asia/Kuching'})));
         if (toast) {
             actions.append(button('Dismiss', () => box.remove()));
         } else if(!a.readUtc) {

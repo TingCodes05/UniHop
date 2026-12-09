@@ -1,0 +1,44 @@
+@model VehicleCentreVm
+@using System.Globalization
+@{
+    bool admin=User.IsInRole("Admin");ViewData["Title"]=admin?"Vehicle Management":"My Vehicles";
+    var today=FinancePeriod.Today;
+}
+<link rel="stylesheet" href="~/css/unihop-phase-nine-payments.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/unihop-phase-ten-vehicles.css" asp-append-version="true" />
+<div class="p9-payments p10-vehicles">
+    <header class="p9-heading"><div><span class="p9-eyebrow">UNIHOP / VEHICLE MANAGEMENT</span><h1>@ViewData["Title"]</h1><p>Manage vehicle availability, verification and document expiry dates.</p></div><div class="p9-actions"><a class="btn subtle" href="/m/vehicles/export">Export CSV</a>@if(!admin){<a class="btn primary" href="/vehicle-centre/add">+ Add Vehicle</a>}</div></header>
+    <section class="p9-metrics">
+        @foreach(var metric in new[]{("Registered vehicles",Model.Total,"Vehicles on record"),("Active & eligible",Model.Active,"Ready for new rides"),("Current expiry dates",Model.Valid,"Insurance and road tax"),("Documents need attention",Model.Expiring,"Expired or due within 30 days")}){
+            <div class="p9-card p9-metric"><span class="p9-icon" aria-hidden="true">@((metric.Item1=="Registered vehicles")?"▤":metric.Item1=="Active & eligible"?"✓":metric.Item1=="Current expiry dates"?"▧":"!")</span><small>@metric.Item1</small><strong>@metric.Item2</strong><p>@metric.Item3</p></div>
+        }
+    </section>
+    <section class="p9-card p9-workspace">
+        <div class="p9-heading"><div><h2>Registered Vehicles</h2><p>@Model.Pending vehicle(s) have a pending verification or additional-vehicle renewal.</p></div><a class="p9-link" href="/vehicle-centre?filter=Pending">Pending review →</a></div>
+        <form class="p9-filters" action="/vehicle-centre" method="get"><label>Search vehicles<input name="q" type="search" maxlength="100" value="@Model.Search" placeholder="Plate, make, model or driver" /></label><label>Status<select name="filter">@foreach(var f in new[]{"All","Pending","Eligible","Attention","Inactive"}){<option value="@f" selected="@(Model.Filter==f)">@f</option>}</select></label><button class="btn primary" type="submit">Filter</button><a class="btn subtle" href="/vehicle-centre">Clear</a></form>
+        <div class="p9-records">
+        @foreach(var row in Model.Rows){var v=row.Vehicle;
+            <article class="p9-record p10-vehicle">
+                @if(row.Documents.Contains("Photo")){<img class="p10-car-photo" src="/vehicle-centre/document/@v.Id/Photo" alt="Vehicle photo" loading="lazy" />}
+                else{<div class="p10-car-placeholder" aria-label="No vehicle photo"><svg viewBox="0 0 64 40" width="90" height="56" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 28v-9l7-3 7-10h23l8 10 4 3v9H8Z"/><path d="M16 16h37M24 6l-4 10m22-10 6 10"/><circle cx="18" cy="28" r="5" fill="currentColor"/><circle cx="48" cy="28" r="5" fill="currentColor"/></svg><small>Vehicle photo not uploaded</small></div>}
+                <div class="p9-record-head"><div class="p9-person"><h3>@v.Make @v.Model</h3><small>@v.PassengerCapacity passenger seats · @v.Colour</small>@if(admin){<small>Driver: @row.Owner</small>}</div><strong class="p10-plate">@v.PlateNumber</strong></div>
+                <div class="p10-statusline"><span class="p9-status @(row.Eligible?"paid":row.Status=="Pending"?"pending":"closed")">@(row.Eligible?"Eligible for rides":v.IsDisabled?"Inactive":row.Status=="Approved"?"Not currently eligible":row.Status)</span>@if(row.Default){<span class="p9-status paid">★ Default vehicle</span>}@if(row.Primary){<span class="p9-status closed">Registration vehicle</span>}</div>
+                @if(row.Status=="Rejected"){<p class="p9-hold">@v.VerificationReason</p>}
+                <h3>Document status</h3>
+                @foreach(var doc in new[]{("Vehicle insurance",v.InsuranceExpiry),("Road tax",v.RoadTaxExpiry)}){var days=(doc.Item2.Date-today).Days;<div class="p10-doc"><span class="p9-icon" aria-hidden="true">▧</span><div><strong>@doc.Item1</strong><small>Expires @doc.Item2.ToString("dd MMM yyyy",CultureInfo.InvariantCulture)</small></div><span class="p9-status @(days<0?"closed":days<=30?"pending":"paid")">@(days<0?"Expired":days<=30?days+" days left":"Valid")</span></div>}
+                @if(v.PendingRenewalKind!=null){<p class="p9-hold">@v.PendingRenewalKind renewal awaiting Admin review.</p>}
+                <div class="p9-actions p10-card-actions"><a class="btn subtle" href="/vehicle-centre/details/@v.Id">View Details</a>@if(!admin){<a class="btn subtle" href="/vehicle-centre/edit/@v.Id">Edit Vehicle</a><a class="btn subtle" href="@(row.Primary?"/DocumentRenewal":$"/vehicle-centre/details/{v.Id}#renewal")">Renew Documents</a>}</div>
+                @if(!admin&&row.Eligible&&!row.Default){<form method="post" action="/vehicle-centre/default/@v.Id">@Html.AntiForgeryToken()<button type="submit" class="btn subtle p10-full">Set as Default Vehicle</button></form>}
+                @if(row.Status=="Approved"||v.IsDisabled){<form method="post" action="/vehicle-centre/status/@v.Id" data-p10-confirm="@(v.IsDisabled?"Activate this vehicle?":"Deactivate this vehicle? Existing rides must be finished first.")">@Html.AntiForgeryToken()<input type="hidden" name="disabled" value="@(v.IsDisabled?"false":"true")"/><button type="submit" class="btn subtle p10-full">@(v.IsDisabled?"Activate Vehicle":"Deactivate Vehicle")</button></form>}
+            </article>
+        }
+        </div>
+        @if(Model.Rows.Count==0){<div class="p9-empty"><span class="p9-icon">▤</span><h3>No matching vehicles</h3><p>@(admin?"No vehicle matches these filters.":"Add your vehicle or change the filters.")</p></div>}
+    </section>
+    <section class="p9-card p9-workspace"><div><h2>Document Centre</h2><p>Manage your approved documents and renewal decisions.</p></div><div class="p10-centre-links">
+        <a href="/Features/ExpiryAlerts"><span class="p9-icon">!</span><div><strong>Document Expiry Alerts</strong><small>Check upcoming expiry dates</small></div><span>→</span></a>
+        <a href="/DocumentRenewal"><span class="p9-icon">▧</span><div><strong>Licence & Registration Vehicle</strong><small>Submit or review renewed documents</small></div><span>→</span></a>
+        <a href="/vehicle-centre?filter=Pending"><span class="p9-icon">◷</span><div><strong>Pending Verification & Renewals</strong><small>Track pending vehicle submissions</small></div><span>→</span></a>
+    </div></section>
+</div>
+<script src="~/js/unihop-phase-ten-vehicles.js" asp-append-version="true" defer></script>

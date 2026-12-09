@@ -1,0 +1,32 @@
+@model VehicleEditVm
+@using System.Globalization
+@{
+    bool adding=Model.Id==0;bool submit=adding||Model.Resubmit;ViewData["Title"]=adding?"Add a Vehicle":"Edit Vehicle";
+}
+<link rel="stylesheet" href="~/css/unihop-phase-nine-payments.css" asp-append-version="true" />
+<link rel="stylesheet" href="~/css/unihop-phase-ten-vehicles.css" asp-append-version="true" />
+<div class="p9-payments p10-vehicles"><header class="p9-heading"><div><span class="p9-eyebrow">UNIHOP / VEHICLE MANAGEMENT</span><h1>@ViewData["Title"]</h1><p>@(submit?"Enter your vehicle details and submit evidence for Admin verification.":"Update your vehicle photo. Verified identity and capacity are locked; contact Admin for corrections.")</p></div><a class="btn subtle" href="/vehicle-centre">← All vehicles</a></header>
+@if(Model.Status=="Pending") {<section class="p9-card"><h2>Awaiting verification</h2><p>You can edit again if Admin requests a resubmission.</p></section>}
+else{
+<form class="p9-card p9-workspace p10-form" method="post" enctype="multipart/form-data" action="/vehicle-centre/save" data-p10-wizard="@(submit?"true":"false")">
+@Html.AntiForgeryToken()<input type="hidden" name="Id" value="@Model.Id"/>
+@if(submit){<div class="p10-steps" aria-label="Registration steps"><span data-p10-indicator="1">1 · Vehicle details</span><span data-p10-indicator="2">2 · Documents</span><span data-p10-indicator="3">3 · Review</span></div>}
+<section data-p10-step="1"><h2>Vehicle details</h2><div class="p10-form-grid">
+<label>Registration plate *<input name="PlateNumber" value="@Model.PlateNumber" maxlength="16" required readonly="@(!submit)" /></label>
+<label>Vehicle brand *<input name="Make" value="@Model.Make" maxlength="60" required readonly="@(!submit)" /></label>
+<label>Vehicle model *<input name="Model" value="@Model.Model" maxlength="70" required readonly="@(!submit)" /></label>
+<label>Vehicle colour *<input name="Colour" value="@Model.Colour" maxlength="35" required="@submit" readonly="@(!submit)" /></label>
+<label>Passenger capacity *<input name="PassengerCapacity" type="number" min="1" max="@(submit?7:10)" value="@Model.PassengerCapacity" required readonly="@(!submit)" /></label>
+<label>Vehicle photo *<input type="file" name="photo" accept=".jpg,.jpeg,.png,.webp" required data-p10-photo /></label>
+</div><img data-p10-photo-preview class="p10-car-photo p10-upload-preview" hidden alt="Selected vehicle photo"/><small>Upload a clear image of your own vehicle, up to 5 MB.</small></section>
+@if(submit){<section data-p10-step="2"><h2>Verification documents</h2><div class="p10-form-grid">
+<label>Vehicle ownership certificate (VOC) *<input type="file" name="voc" accept=".pdf,.jpg,.jpeg,.png,.webp" required /></label>
+<label>Insurance proof *<input type="file" name="insurance" accept=".pdf,.jpg,.jpeg,.png,.webp" required /></label>
+<label>Insurance expiry *<input name="InsuranceExpiry" type="date" required min="@FinancePeriod.Today.AddDays(1).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)" value="@Model.InsuranceExpiry.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)" /></label>
+<label>Road tax proof *<input type="file" name="roadTax" accept=".pdf,.jpg,.jpeg,.png,.webp" required /></label>
+<label>Road tax expiry *<input name="RoadTaxExpiry" type="date" required min="@FinancePeriod.Today.AddDays(1).ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)" value="@Model.RoadTaxExpiry.ToString("yyyy-MM-dd",CultureInfo.InvariantCulture)" /></label>
+</div><small>Each file must be 5 MB or smaller. Files are stored privately.</small></section>
+<section data-p10-step="3"><h2>Review your vehicle</h2><div data-p10-summary class="p10-detail-grid"></div><p class="p9-hold">Your vehicle cannot accept new rides until Admin approves its verification and all required documents are current.</p></section>}
+<div class="p9-actions p10-wizard-actions">@if(submit){<button type="button" class="btn subtle" data-p10-back hidden>Back</button><button type="button" class="btn primary" data-p10-next hidden>Continue</button>}<button type="submit" class="btn primary" data-p10-submit>@(submit?"Submit for Verification":"Save Photo")</button></div>
+</form>}
+</div><script src="~/js/unihop-phase-ten-vehicles.js" asp-append-version="true" defer></script>

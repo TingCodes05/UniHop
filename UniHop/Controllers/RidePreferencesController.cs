@@ -61,7 +61,7 @@ public sealed class RidePreferencesController(UniHopDb db):Controller
         if(await db.Users.Where(u=>u.Id==Uid && u.FavouritePlacesJson==previous).ExecuteUpdateAsync(s=>s.SetProperty(u=>u.FavouritePlacesJson,json))==0)TempData["Error"]="Your saved places changed elsewhere. Please retry.";
         return RedirectToAction(nameof(Places));
     }
-    private IQueryable<Vehicle> Eligible(){var today=RideTiming.Now.Date;return db.Vehicles.Where(v=>v.OwnerId==Uid && v.InsuranceExpiry.Date>=today && v.RoadTaxExpiry.Date>=today && db.DriverApplications.Any(a=>a.DriverId==Uid && a.VehicleId==v.Id && a.LicenceExpiry.Date>=today));}
+    private IQueryable<Vehicle> Eligible(){var today=RideTiming.Now.Date;return VehicleEligibility.Query(db,today).Where(v=>v.OwnerId==Uid);}
     [Authorize(Roles="Driver")][HttpGet("vehicle")]
     public async Task<IActionResult> Vehicle(){ViewBag.Default=await db.Users.Where(u=>u.Id==Uid).Select(u=>u.DefaultVehicleId).SingleAsync();return View(await Eligible().ToListAsync());}
     [Authorize(Roles="Driver")][HttpPost("vehicle")][ValidateAntiForgeryToken]

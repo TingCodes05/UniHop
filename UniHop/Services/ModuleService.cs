@@ -46,8 +46,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         _ => false
     };
     private static string Money(decimal d)=>"RM "+d.ToString("0.00",CultureInfo.InvariantCulture);
-    private static string Date(DateTime d)=>d.ToString("dd MMM yyyy");
-    private static string DateTimeText(DateTime d)=>d.ToString("dd MMM yyyy · hh:mm tt");
+    private static string Date(DateTime d)=>d.ToString("dd MMM yyyy",CultureInfo.InvariantCulture);
+    private static string DateTimeText(DateTime d)=>d.ToString("dd MMM yyyy · hh:mm tt",CultureInfo.InvariantCulture);
     private static RowVm R(int id, params object?[] cells)=>new(){Id=id,Cells=cells.Select(x=>x?.ToString()??"-").ToList()};
 
     public ModuleVm List(string mod, int uid, string role, bool upcoming = false)
@@ -95,8 +95,8 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     return row;
                 }).ToList();break;
             case "vehicles":
-                m.Headers=["Plate","Vehicle","Capacity","Insurance expiry","Road tax expiry"];
-                m.Rows=db.Vehicles.Where(x=>role=="Admin" || x.OwnerId==uid).OrderByDescending(x=>x.Id).ToList().Select(x=>R(x.Id,x.PlateNumber,x.Make+" "+x.Model,x.PassengerCapacity+" seats",Date(x.InsuranceExpiry),Date(x.RoadTaxExpiry))).ToList();break;
+                m.Headers=["Plate","Vehicle","Capacity","Insurance expiry","Road tax expiry","Availability","Verification"];
+                m.Rows=db.Vehicles.Where(x=>role=="Admin" || x.OwnerId==uid).OrderByDescending(x=>x.Id).ToList().Select(x=>R(x.Id,x.PlateNumber,x.Make+" "+x.Model,x.PassengerCapacity+" seats",Date(x.InsuranceExpiry),Date(x.RoadTaxExpiry),x.IsDisabled?"Inactive":"Enabled",x.VerificationStatus??"Legacy — see vehicle centre")).ToList();break;
             case "rides":
                 m.Headers=["Route","Departure","Seats left","Cost sharing","Status"];
                 var used=db.Bookings.Where(x=>x.Status!="Cancelled").ToList().GroupBy(x=>x.RideOfferId).ToDictionary(x=>x.Key,x=>x.Sum(y=>y.Seats));
@@ -246,7 +246,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
            vehicle==null || vehicle.OwnerId!=driver.Id ||
            vehicle.InsuranceExpiry.Date<DateTime.Today || vehicle.RoadTaxExpiry.Date<DateTime.Today)return false;
         var application=db.DriverApplications.FirstOrDefault(x=>x.DriverId==driver.Id);
-        if(application!=null && (application.VehicleId!=vehicle.Id || application.LicenceExpiry.Date<DateTime.Today))return false;
+        if(!VehicleEligibility.Query(db,ride.Departure.Date).Any(v=>v.Id==vehicle.Id))return false;
         int used=db.Bookings.Where(x=>x.RideOfferId==rideId && x.Status!="Cancelled").Sum(x=>(int?)x.Seats)??0;
         return used<ride.SeatsOffered;
     }
@@ -269,7 +269,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             SeatsAvailable=Math.Max(0,ride.SeatsOffered-reserved),
             HasApplication=application!=null,
             VerifiedByAdmin=application!=null && driver?.Role=="Driver" && driver.Status=="Active" &&
-                application.VehicleId==vehicle?.Id && application.LicenceExpiry.Date>=DateTime.Today,
+                vehicle!=null && VehicleEligibility.Query(db,ride.Departure.Date).Any(v=>v.Id==vehicle.Id),
             InsuranceValid=vehicle!=null && vehicle.InsuranceExpiry.Date>=DateTime.Today,
             RoadTaxValid=vehicle!=null && vehicle.RoadTaxExpiry.Date>=DateTime.Today,
             Status=bookingId.HasValue?db.Bookings.Find(bookingId.Value)?.Status??"Unknown":ride.Status
@@ -585,7 +585,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     var originalVehicleId=r.VehicleId;
                     int vehicleId=Int(f,"VehicleId");var vehicle=db.Vehicles.Find(vehicleId);Check(vehicle!=null,"Choose a valid vehicle.");
                     if(role!="Admin")Check(vehicle!.OwnerId==uid,"Only your vehicle may be used.");
-                    Check(vehicle!.InsuranceExpiry.Date>=DateTime.Today && vehicle.RoadTaxExpiry.Date>=DateTime.Today,"Vehicle insurance and road tax must not be expired.");
+                    Check(VehicleEligibility.Query(db,RideTiming.Now.Date).Any(v=>v.Id==vehicleId),"Vehicle must be active, verified and have valid documents.");
                     r!.VehicleId=vehicleId;r.DriverId=vehicle!.OwnerId;r.Origin=Get(f,"Origin");r.Destination=Get(f,"Destination");
                     Need(r.Origin,"Origin");Need(r.Destination,"Destination");Check(!r.Origin.Equals(r.Destination,StringComparison.OrdinalIgnoreCase),"Origin and destination must be different.");
                     r.Departure=When(f,"Departure");Check(r.Departure!=DateTime.MinValue,"Enter a valid departure date.");
@@ -646,7 +646,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                         vehicle.InsuranceExpiry.Date>=DateTime.Today && vehicle.RoadTaxExpiry.Date>=DateTime.Today,
                         "This vehicle has missing or expired road tax / insurance records.");
                     var driverApplication=db.DriverApplications.FirstOrDefault(x=>x.DriverId==ride.DriverId);
-                    Check(driverApplication==null || (driverApplication.VehicleId==vehicle!.Id && driverApplication.LicenceExpiry.Date>=DateTime.Today),
+                    Check(VehicleEligibility.Query(db,ride.Departure.Date).Any(v=>v.Id==ride.VehicleId),
                         "Driver document verification is not currently valid.");
                     Check(!id.HasValue||rideId==b!.RideOfferId,"Change of ride is not allowed. Cancel and book another ride.");
                     int count=Int(f,"Seats");Check(count>=1&&count<=ride.SeatsOffered,"Enter a valid seat count.");

@@ -69,7 +69,7 @@
         {
           <a class="@(path=="/"||path.Equals("/Home/Index", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/">Overview</a>
           <details class="unihop-nav-group"><summary>My Rides</summary><div class="unihop-nav-menu">
-          <a class="@(path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/vehicles">My Vehicles</a>
+          <a class="@((path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/vehicle-centre",System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/m/vehicles">My Vehicles</a>
           <a class="@(path.StartsWith("/ride-requests", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-requests">Passenger Requests</a>
           <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">Passenger Bookings</a>
           </div></details>
@@ -95,7 +95,7 @@
           <a href="/AdminOperations/Activity">Admin Activity Log</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Rides</summary><div class="unihop-nav-menu">
-          <a class="@(path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/vehicles">Vehicle Management</a>
+          <a class="@((path.StartsWith("/m/vehicles", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/vehicle-centre",System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/m/vehicles">Vehicle Management</a>
           <a class="@(path.StartsWith("/m/rides", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/rides">Ride Management</a>
           <a class="@(path.StartsWith("/m/bookings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/bookings">Booking Management</a>
           </div></details>

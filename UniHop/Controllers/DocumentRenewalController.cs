@@ -35,7 +35,7 @@ public sealed class DocumentRenewalController(UniHopDb db,DriverDocumentStore st
             await using var tx=await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
             var app=await db.DriverApplications.SingleOrDefaultAsync(a=>a.DriverId==Uid);
             if(app==null||app.RenewalKind!=null||!await db.Users.AnyAsync(u=>u.Id==Uid&&u.Role=="Driver"&&u.Status=="Active")||!await db.Vehicles.AnyAsync(v=>v.Id==app.VehicleId&&v.OwnerId==Uid))return Fail("Only an active driver with a registered application and no pending renewal can submit.");
-            key=await store.SaveAsync(file.Bytes,file.Extension);app.RenewalKind=kind;app.RenewalStorageKey=key;app.RenewalMime=file.Mime;app.RenewalExpiry=expiry.Value.Date;
+            key=await store.SaveAsync(file.Bytes,file.Extension);db.AdminActivities.Add(new AdminActivity{ActorId=Uid,TargetId=Uid,Action=$"Vehicle #{app.VehicleId}: {DriverReview.Label(kind)} renewal submitted"});app.RenewalKind=kind;app.RenewalStorageKey=key;app.RenewalMime=file.Mime;app.RenewalExpiry=expiry.Value.Date;
             await db.SaveChangesAsync();await tx.CommitAsync();
         }
         catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or DbUpdateException or InvalidOperationException)
@@ -74,7 +74,7 @@ public sealed class DocumentRenewalController(UniHopDb db,DriverDocumentStore st
             }
             else obsolete=app.RenewalStorageKey;
             app.RenewalKind=null;app.RenewalStorageKey=null;app.RenewalMime=null;app.RenewalExpiry=null;
-            db.AdminActivities.Add(new AdminActivity{ActorId=Uid,TargetId=driverId,Action=DriverReview.Label(kind)+" renewal "+(decision=="approve"?"approved":"rejected")});
+            db.AdminActivities.Add(new AdminActivity{ActorId=Uid,TargetId=driverId,Action=$"Vehicle #{app.VehicleId}: "+DriverReview.Label(kind)+" renewal "+(decision=="approve"?"approved":"rejected: "+reason)});
             db.RideAlerts.Add(RideAlertDelivery.New(driverId,0,"DocExpiry","UniHop",DriverReview.Label(kind)+(decision=="approve"?" renewal approved.":" renewal rejected: "+reason)));
             await db.SaveChangesAsync();await tx.CommitAsync();
         }

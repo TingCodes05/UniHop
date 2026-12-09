@@ -10,6 +10,9 @@ using UniHop.Models;
 using UniHop.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
+var uiCulture = System.Globalization.CultureInfo.GetCultureInfo("en-MY");
+System.Globalization.CultureInfo.DefaultThreadCurrentCulture = uiCulture;
+System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = uiCulture;
 
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<RideAlertDelivery>();
@@ -127,6 +130,12 @@ app.UseWhen(ctx => HttpMethods.IsGet(ctx.Request.Method) &&
     ctx.Request.Headers.Accept.ToString().Contains("text/html", StringComparison.OrdinalIgnoreCase) &&
     !ctx.Request.Path.StartsWithSegments("/SystemStatus"), branch =>
     branch.UseStatusCodePagesWithReExecute("/SystemStatus/Index", "?code={0}"));
+app.UseRequestLocalization(new Microsoft.AspNetCore.Builder.RequestLocalizationOptions
+{
+    DefaultRequestCulture = new Microsoft.AspNetCore.Localization.RequestCulture(uiCulture),
+    SupportedCultures = new[] { uiCulture }, SupportedUICultures = new[] { uiCulture },
+    RequestCultureProviders = new List<Microsoft.AspNetCore.Localization.IRequestCultureProvider>()
+});
 app.UseRouting();
 app.UseRateLimiter();
 app.UseAuthentication();
