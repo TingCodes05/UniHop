@@ -10,7 +10,7 @@
       <div class="recovery-symbol" aria-hidden="true">🔐</div>
       <div class="recovery-step">STEP 2 OF 3</div>
       <h1>Security Question</h1>
-      <p class="recovery-lead">Answer the question you selected when you created your account.</p>
+      <p class="recovery-lead">Answer the security question saved in My Profile.</p>
       @if(ViewBag.Error != null){<div class="recovery-notice error" role="alert">@ViewBag.Error</div>}
       <form method="post" action="/Account/VerifySecurityQuestion">
         @Html.AntiForgeryToken()
@@ -21,7 +21,7 @@
         <button class="recovery-primary" type="submit">Verify &amp; Continue →</button>
       </form>
       <div class="recovery-links"><a href="/Account/ForgotPassword">← Change Student ID</a><a href="/Account/Login">Back to Login</a></div>
-      <div class="recovery-footer">For coursework use: security questions are less secure than verified email or SMS recovery.</div>
+      <div class="recovery-footer">If you cannot remember your answer, contact the administrator for a one-time recovery code. Security questions are a coursework recovery option.</div>
     </article>
   </div>
 </section>

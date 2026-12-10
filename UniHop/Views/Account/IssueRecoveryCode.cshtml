@@ -1,0 +1,23 @@
+@{ViewData["Title"]="Student Password Recovery";}
+<div class="section-head"><div><div class="eyebrow blue">STUDENT MANAGEMENT</div><h1>Student Password Recovery</h1><p>Issue a one-time code after verifying the student's identity.</p></div><a class="btn subtle" href="/Account/Profile">Back to My Profile</a></div>
+<section class="panel form-panel" style="max-width:720px">
+  @if(ViewBag.Error != null){<div class="alert error" role="alert">@ViewBag.Error</div>}
+  @if(ViewBag.RecoveryCode != null)
+  {
+    <div class="alert success" role="status">Recovery code issued successfully. Valid for 10 minutes and one password reset.</div>
+    <div class="form-group"><label for="issuedCode">One-time recovery code for @ViewBag.StudentId</label><input id="issuedCode" value="@ViewBag.RecoveryCode" readonly autocomplete="off" /></div>
+    <p>Give this code privately to the verified student. Do not post it in group chats or share it with other users. It will not be displayed again after leaving this page.</p>
+    <a class="btn subtle" asp-controller="Account" asp-action="IssueRecoveryCode">Issue another code</a>
+  }
+  else
+  {
+    <form method="post" asp-controller="Account" asp-action="IssueRecoveryCode">
+      @Html.AntiForgeryToken()
+      <div class="form-group"><label for="studentId">Student ID</label><input id="studentId" name="studentId" maxlength="10" value="@ViewBag.StudentId" required autocomplete="off" /></div>
+      <div class="form-group"><label for="adminPassword">Your administrator password</label><input id="adminPassword" name="currentPassword" type="password" required autocomplete="current-password" /></div>
+      <div class="form-group"><label><input type="checkbox" name="identityVerified" value="true" required /> I have verified this student's identity against their registered details and student identification.</label></div>
+      <p>Issuing a code invalidates previous reset codes. It does not change the student's password until they complete the reset.</p>
+      <button class="btn primary" type="submit">Generate Recovery Code</button>
+    </form>
+  }
+</section>
