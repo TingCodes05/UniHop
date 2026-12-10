@@ -767,20 +767,22 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         return user.Status == "Active" && (user.Role is "Driver" or "Passenger") ? user : null;
     }
 
-    // A deliberately synthetic classroom account only. Never accept a real campus ID
-    // as proof of identity. Demo tokens are separately hashed and cannot be used remotely.
+    // ID-only reset is available only in the isolated localhost classroom copy.
+    // A normal UniHop database or a remote request never qualifies.
     private bool IsLocalDemoRequest()
     {
         var ip = HttpContext.Connection.RemoteIpAddress;
         var host = Request.Host.Host;
-        return environment.IsDevelopment() && ip != null && System.Net.IPAddress.IsLoopback(ip)
-            && (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1" || host == "::1" || host == "[::1]");
+        return environment.IsDevelopment() && ip != null && System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip)
+            && (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1" || host == "::1" || host == "[::1]")
+            && string.Equals(HttpContext.RequestServices.GetRequiredService<IConfiguration>()["UniHop:ClassroomDemo"], "true", StringComparison.OrdinalIgnoreCase)
+            && db.Database.IsSqlite()
+            && string.Equals(Path.GetFullPath(db.Database.GetDbConnection().DataSource),
+                Path.Combine(environment.ContentRootPath, "unihop_classroom_demo.db"), StringComparison.OrdinalIgnoreCase);
     }
 
     private bool IsLocalDemoAccount(AppUser user) => IsLocalDemoRequest()
-        && user.StudentId == "99DEM00001"
-        && user.Email.Equals("demo.reset@unihop.test", StringComparison.OrdinalIgnoreCase)
-        && user.Role == "Passenger" && user.Status == "Active";
+        && (user.Role is "Driver" or "Passenger") && user.Status == "Active";
 
     private static string DemoTokenHash(string token) => Convert.ToHexString(
         SHA256.HashData(Encoding.UTF8.GetBytes("UniHop.Recovery.local-demo.v1:" + token)));
@@ -841,6 +843,11 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             await transaction.CommitAsync();
             ViewBag.Token = demoToken;
             return View("ResetPassword");
+        }
+        if (IsLocalDemoRequest())
+        {
+            ViewBag.Error = "Student ID was not found or is not eligible for password reset.";
+            return View();
         }
         var recovery = user == null ? null : await db.PasswordRecoveries.AsNoTracking().SingleOrDefaultAsync(r => r.UserId == user.Id);
         if (!HasSecurityQuestion(recovery))
@@ -997,6 +1004,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     {
         RecoveryHeaders();
         ViewBag.StudentId = StudentRegistrationRules.NormalizeStudentId(studentId);
+        ViewBag.LocalDemo = IsLocalDemoRequest();
         ViewBag.Token = token;
         if (!await IsValidResetToken(studentId, token))
         {

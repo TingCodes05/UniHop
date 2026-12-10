@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Authentication;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
@@ -10,6 +11,25 @@ using UniHop.Models;
 using UniHop.Hubs;
 
 var builder = WebApplication.CreateBuilder(args);
+// This standalone classroom copy must never run against the normal UniHop data.
+if (!builder.Environment.IsDevelopment() || !string.Equals(builder.Configuration["UniHop:ClassroomDemo"], "true", StringComparison.OrdinalIgnoreCase))
+    throw new InvalidOperationException("Use the UniHop Classroom Demo launch profile in this separate project.");
+var demoRoot = builder.Environment.ContentRootPath;
+foreach (var name in new[] { "unihop.db", "unihop_v2.db", "unihop.db-wal", "unihop_v2.db-wal" })
+    if (File.Exists(Path.Combine(demoRoot, name)))
+        throw new InvalidOperationException("A normal UniHop database was found. Extract the classroom demo into a new folder.");
+var demoDb = Path.Combine(demoRoot, "unihop_classroom_demo.db");
+var demoMarker = Path.Combine(demoRoot, ".unihop-classroom-demo");
+if (!File.Exists(demoMarker))
+{
+    if (Directory.Exists(Path.Combine(demoRoot, "App_Data")) || File.Exists(demoDb))
+        throw new InvalidOperationException("Use a clean classroom demo folder without existing App_Data or database files.");
+    File.WriteAllText(demoMarker, "Isolated local classroom data only");
+}
+builder.Configuration["Smtp:Host"] = "";
+builder.Configuration["Smtp:FromEmail"] = "";
+builder.Services.AddDataProtection().SetApplicationName("UniHop.ClassroomDemo");
+builder.Services.AddAntiforgery(o => o.Cookie.Name = "UniHop.ClassroomDemo.Antiforgery");
 var uiCulture = System.Globalization.CultureInfo.GetCultureInfo("en-MY");
 System.Globalization.CultureInfo.DefaultThreadCurrentCulture = uiCulture;
 System.Globalization.CultureInfo.DefaultThreadCurrentUICulture = uiCulture;
@@ -23,16 +43,7 @@ builder.Services.AddControllersWithViews(options =>
 });
 
 builder.Services.AddDbContext<UniHopDb>(options =>
-{
-    var provider = builder.Configuration["DatabaseProvider"] ?? "Sqlite";
-    if (provider.Equals("SqlServer", StringComparison.OrdinalIgnoreCase))
-        options.UseSqlServer(builder.Configuration.GetConnectionString("SqlServer") ?? throw new InvalidOperationException("Missing SqlServer connection string."));
-    else
-    {
-        var dbPath = Path.Combine(builder.Environment.ContentRootPath, "unihop_v2.db");
-        options.UseSqlite($"Data Source={dbPath}");
-    }
-});
+    options.UseSqlite(new Microsoft.Data.Sqlite.SqliteConnectionStringBuilder { DataSource = demoDb }.ToString()));
 builder.Services.AddHttpClient<GoogleRouteFareService>();
 builder.Services.AddScoped<ModuleService>();
 builder.Services.AddSingleton<PrivatePaymentFiles>();
@@ -72,6 +83,7 @@ builder.Services.AddScoped<IPasswordHasher<PasswordRecovery>, PasswordHasher<Pas
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
+        options.Cookie.Name = "UniHop.ClassroomDemo.Auth";
         options.LoginPath = "/Account/Login";
         options.AccessDeniedPath = "/Home/Denied";
         options.Cookie.HttpOnly = true;
@@ -101,6 +113,18 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 builder.Services.AddAuthorization();
 
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    var ip = context.Connection.RemoteIpAddress;
+    var host = context.Request.Host.Host;
+    if (ip == null || !System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip) ||
+        !(host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1" || host == "::1" || host == "[::1]"))
+    {
+        context.Response.StatusCode = StatusCodes.Status403Forbidden;
+        return;
+    }
+    await next(context);
+});
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<UniHopDb>();
