@@ -488,6 +488,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             Check(CanEdit(mod,role),"You do not have permission to edit this module.");
             Check(id.HasValue || !string.Equals(mod,"users",StringComparison.OrdinalIgnoreCase),"New users must register through the registration page.");
             if(id.HasValue)Check(CanAccess(mod,id.Value,uid,role,true),"You cannot edit this record.");
+            await using var bookingTx = mod=="bookings" ? await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable) : null;
             switch(mod)
             {
                 case "users":
@@ -634,7 +635,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                 {
                     var b=id.HasValue?db.Bookings.Find(id.Value):new Booking();Check(b!=null,"Booking not found.");
                     Check(role is "Passenger" or "Admin","Only a passenger or administrator may record bookings.");
-                    if(id.HasValue)Check(b!.Status=="Requested","Only pending requests can be edited.");
+                    if(id.HasValue){Check(b!.Status=="Requested","Only pending requests can be edited.");Check(!await OutstandingFare.Has(db,b.PassengerId),OutstandingFare.Message); }
                     int rideId=Int(f,"RideOfferId");if(id.HasValue&&rideId==0)rideId=b!.RideOfferId;
                     var ride=db.RideOffers.Find(rideId);Check(ride!=null,"Select an available ride.");
                     Check(ride!.Status=="Scheduled"&&ride.Departure>DateTime.Now,"Ride is no longer open for booking.");
@@ -655,6 +656,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
                     if(!id.HasValue)
                     {
                         var passengerId=role=="Admin"?Int(f,"PassengerId"):uid;
+                        Check(!await OutstandingFare.Has(db,passengerId),OutstandingFare.Message);
                         Check(db.Users.Any(x=>x.Id==passengerId&&x.Role=="Passenger"&&x.Status=="Active"),
                             "Choose an active student passenger account.");
                         // Avoid duplicate active bookings for the same passenger and ride.
@@ -788,10 +790,11 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
             foreach(var entry in db.ChangeTracker.Entries().Where(e=>e.State is EntityState.Added or EntityState.Modified))
                 Validator.ValidateObject(entry.Entity,new ValidationContext(entry.Entity),validateAllProperties:true);
             await db.SaveChangesAsync();
+            if(bookingTx!=null)await bookingTx.CommitAsync();
             return (true,id.HasValue?"Record updated successfully.":"New record created successfully.");
         }
-        catch(Exception e) when(e is InvalidOperationException or HttpRequestException or ValidationException or DbUpdateException)
-        {return(false,e is DbUpdateException?"Database constraint prevented this action. Check linked records and try again.":e is HttpRequestException?"Google Routes could not be reached. Check the network and API access.":e.Message);}
+        catch(Exception e) when(e is InvalidOperationException or HttpRequestException or ValidationException or DbUpdateException or System.Data.Common.DbException)
+        {return(false,e is DbUpdateException or System.Data.Common.DbException?"Database operation prevented this action. Refresh and check linked records before trying again.":e is HttpRequestException?"Google Routes could not be reached. Check the network and API access.":e.Message);}
     }
     // A local manual status update only; no real payment gateway is used.
     // Fare-based points: RM1 of confirmed paid ride fare = 1 point, fractions rounded down.
@@ -902,8 +905,9 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         var expected=action=="board"?"Confirmed":"Requested";
         var target=b.Status;var boarded=b.BoardedUtc;
         db.Entry(b).State=EntityState.Detached;
-        var changed=await db.Bookings.Where(x=>x.Id==bookingId && x.Status==expected && db.RideOffers.Any(r=>r.Id==x.RideOfferId && r.Status=="Scheduled" && r.DriverId==uid)).ExecuteUpdateAsync(u=>u.SetProperty(x=>x.Status,target).SetProperty(x=>x.BoardedUtc,boarded));
-        if(changed!=1)return(false,"The booking changed. Refresh before continuing.");
+        var outstanding=OutstandingFare.Query(db);
+        var changed=await db.Bookings.Where(x=>x.Id==bookingId && x.Status==expected && (action!="accept" || !outstanding.Any(o=>o.PassengerId==x.PassengerId)) && db.RideOffers.Any(r=>r.Id==x.RideOfferId && r.Status=="Scheduled" && r.DriverId==uid)).ExecuteUpdateAsync(u=>u.SetProperty(x=>x.Status,target).SetProperty(x=>x.BoardedUtc,boarded));
+        if(changed!=1)return(false,action=="accept" && await OutstandingFare.Has(db,b.PassengerId)?OutstandingFare.Message:"The booking changed. Refresh before continuing.");
         return(true, action=="accept" ? "Booking accepted. The passenger can see Confirmed in My Bookings." :
                     action=="board" ? "Passenger marked as boarded. Payment can now be arranged." :
                     "Booking request declined. Seats released.");
