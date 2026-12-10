@@ -120,8 +120,9 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
         );
     }
     [HttpGet("create")]
-    public IActionResult Create(string module)
+    public async Task<IActionResult> Create(string module)
     {
+        if(Role=="Passenger" && module=="bookings" && await OutstandingFare.Has(db,Uid))return Redirect("/outstanding-payments");
         if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return Role=="Admin"?Redirect("/campus-rewards/reward/edit"):Denied();
         if(module=="vehicles")return Role=="Driver"?Redirect("/vehicle-centre/add"):Denied();
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");
@@ -151,6 +152,7 @@ public class ModulesController(ModuleService service, UniHopDb db, RideAlertDeli
     [HttpPost("create")][ValidateAntiForgeryToken]
     public async Task<IActionResult> CreatePost(string module)
     {
+        if(Role=="Passenger" && module=="bookings" && await OutstandingFare.Has(db,Uid))return Redirect("/outstanding-payments");
         if(module.Equals("rewards",StringComparison.OrdinalIgnoreCase)) return Denied();
         if(module=="vehicles")return Denied();
         if(module.Equals("reviews",StringComparison.OrdinalIgnoreCase)&&Role=="Passenger")return Redirect("/ride-ratings");

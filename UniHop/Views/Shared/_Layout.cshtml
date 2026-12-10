@@ -34,6 +34,7 @@
   <link rel="stylesheet" href="~/css/unihop-phase-four.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-six.css" asp-append-version="true" />
   <link rel="stylesheet" href="~/css/unihop-phase-eight.css" asp-append-version="true" />
+  <link rel="stylesheet" href="~/css/unihop-phase-sixteen.css" asp-append-version="true" />
 </head>
 <body class="@(renderAppLayout ? "app-layout" : "guest-layout") @(renderAppLayout && (role is "Driver" or "Passenger") ? "phase-mobile-app" : "")">
 @if(renderAppLayout)
@@ -53,6 +54,7 @@
           <details class="unihop-nav-group"><summary>Payments & Rewards</summary><div class="unihop-nav-menu">
           <a class="@((path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/my-payments",System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/my-payments">My Payment History</a>
           <a class="@((path.StartsWith("/m/rewards", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/campus-rewards", System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/m/rewards">My Rewards</a>
+          <a href="/outstanding-payments">Outstanding Payments</a>
           <a class="@(path.StartsWith("/PointsExpiry", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/PointsExpiry">Points Expiry</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
@@ -75,6 +77,7 @@
           </div></details>
           <details class="unihop-nav-group"><summary>Finance</summary><div class="unihop-nav-menu">
           <a class="@(path.StartsWith("/m/payments", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/m/payments">Payment Confirmations</a>
+          <a href="/outstanding-payments">Outstanding Payments</a>
           <a class="@(path.StartsWith("/DriverPayout", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/DriverPayout">Driver Wallet</a>
           <a class="@((path.StartsWith("/DriverEarnings", System.StringComparison.OrdinalIgnoreCase)||path.StartsWith("/earnings-reports", System.StringComparison.OrdinalIgnoreCase))?"active":"")" href="/DriverEarnings">Driver Earnings</a>
           </div></details>
@@ -104,6 +107,7 @@
           <a class="@(path.StartsWith("/CommissionReport", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/CommissionReport">Commission Report</a>
           <a class="@(path.StartsWith("/AdminWithdrawals", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/AdminWithdrawals">Withdrawal Management</a>
           <a href="/PaymentCenter">Payment Centre</a>
+          <a href="/outstanding-payments">Outstanding Payments</a>
           </div></details>
           <details class="unihop-nav-group"><summary>Community</summary><div class="unihop-nav-menu">
           <a class="@(path.StartsWith("/ride-ratings", System.StringComparison.OrdinalIgnoreCase)?"active":"")" href="/ride-ratings">Review Management</a>
@@ -131,6 +135,7 @@
     <main class="page-wrap">
       @if(TempData["Toast"] is string okMsg) {<div class="alert success"><b>Success</b> @okMsg</div>}
       @if(TempData["Error"] is string errMsg) {<div class="alert error"><b>Notice</b> @errMsg</div>}
+      @if(role=="Passenger"){<aside id="p16-outstanding" class="p16-banner" hidden role="status"><div><strong></strong><small></small></div><a href="/outstanding-payments">Pay Now</a></aside>}
       @RenderBody()
     </main>
     <footer class="site-footer">UniHop Campus Carpooling</footer>
@@ -154,6 +159,7 @@ else
   <div class="guest-theme-control"><button type="button" class="theme-switch" data-theme-toggle aria-label="Switch to dark mode"><span data-theme-icon aria-hidden="true">☾</span><span data-theme-label>Dark mode</span></button></div><main class="auth-wrap">@RenderBody()</main>
 }
 @if (renderAppLayout && (role == "Driver" || role == "Passenger")) { <div id="p6-active-trip" hidden data-url="@Url.Content("~/phase-six/active-trip")" data-role="@role"></div> <partial name="_RideAlerts" /><script defer src="~/js/ride-place-names.js" data-url="@Url.Action("PlaceName", "RideRequests")" asp-append-version="true"></script> }
+@if(renderAppLayout && role=="Passenger"){<script defer src="~/js/unihop-phase-sixteen.js" asp-append-version="true"></script>}
 @if (!renderAppLayout || role == "Admin") { <script defer src="~/js/smart-ride.js" asp-append-version="true"></script> }
 <script src="~/js/unihop-theme.js" asp-append-version="true"></script>
 <script src="~/js/site.js" asp-append-version="true"></script>

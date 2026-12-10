@@ -1,0 +1,23 @@
+@model List<OutstandingFareVm>
+@{ViewData["Title"]="Outstanding Payments";var passenger=User.IsInRole("Passenger");var driver=User.IsInRole("Driver");}
+<div class="phase-two p16-page">
+    <header class="phase-head"><div><span class="uh-kicker">UNIHOP · PAYMENT</span><h1>Outstanding Payments</h1><p>@(passenger?"Settle completed rides before making another booking.":driver?"Review unpaid fares for your completed trips.":"Monitor outstanding fares and review payment issues.")</p></div></header>
+    <section class="panel p16-total"><small>Outstanding fare · @Model.Count trip(s)</small><h2>RM @(Model.Sum(x=>x.Fare).ToString("0.00"))</h2><p>Only confirmed payment clears an outstanding fare. Pending, rejected and disputed payments are not settled.</p></section>
+    @if(Model.Count==0){<section class="panel"><h2>All clear</h2><p>No outstanding completed rides.</p><a class="btn primary" href="@(passenger?"/Home/Index":driver?"/m/payments":"/PaymentCenter")">@(passenger?"Return to Overview":"Payment records")</a></section>}
+    @foreach(var row in Model){
+        <section class="panel p16-record"><div class="p16-heading"><h2>Booking B-@row.BookingId</h2><span class="p16-status">@row.Status</span></div>
+        <p><strong>@(passenger?"Driver: "+row.Driver:"Passenger: "+row.Passenger)</strong></p>
+        @if(!passenger&&!driver){<p>Driver: @row.Driver</p>}
+        <dl><dt>Pickup</dt><dd>@row.Pickup</dd><dt>Destination</dt><dd>@row.Destination</dd><dt>Trip completed</dt><dd>@(row.CompletedUtc.HasValue?row.CompletedUtc.Value.AddHours(8).ToString("dd MMM yyyy · h:mm tt"):"Not recorded")</dd><dt>Fare</dt><dd><strong>RM @row.Fare.ToString("0.00")</strong></dd></dl>
+        @if(passenger){
+            if(row.Status=="Pending"){<p>Awaiting driver confirmation. Do not pay again.</p>}
+            else if(row.Status is "Rejected" or "Disputed"){<p>Review the payment issue. Do not repeat a transfer already made.</p>}
+            <a class="btn primary" href="@row.ActionUrl">@(row.Status=="Unpaid"?"Pay Now":row.Status=="Pending"?"View Payment Status":row.Status=="Rejected"?"Correct Payment Proof":"View Payment Details")</a>
+        }else{
+            if(row.PaymentId.HasValue){<a class="btn primary" href="@(driver&&row.Status=="Pending"?"/m/payments":$"/PaymentCenter/Receipt/{row.PaymentId.Value}")">@(driver&&row.Status=="Pending"?"Confirm Payment":"Review Payment")</a>}
+            else{<p>No payment submitted. Follow up through the existing support or ride contact channels.</p>}
+        }
+        </section>
+    }
+    @if(passenger){<a class="btn subtle" href="/Features/Safety">Safety &amp; Support</a>}
+</div>

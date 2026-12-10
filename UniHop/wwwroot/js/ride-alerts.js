@@ -177,7 +177,7 @@
             try { sessionStorage.setItem(key, JSON.stringify([...seen])); } catch { }
             window.UniHopSmart?.play(unseen.some(a=>a.kind==='Safety')?'Safety':unseen[0].kind);
             for(const a of unseen.filter(a=>['TripCompleted','PaymentPaid','Withdrawal','Safety'].includes(a.kind)).reverse())window.UniHopSmart?.show(a);
-            const popup = unseen.filter(a => opensRequest(a) || visibleChat() !== a.rideRequestId).slice(0,3);
+            const popup = unseen.filter(a => !(root.dataset.role==='Passenger'&&a.kind==='TripCompleted') && (opensRequest(a) || visibleChat() !== a.rideRequestId)).slice(0,3);
             for (const a of popup.reverse()) {
                 if(a.kind==='Request' && root.dataset.role==='Driver') document.dispatchEvent(new CustomEvent('unihop:request-popup',{detail:a.rideRequestId}));
                 const box = card(a,true);

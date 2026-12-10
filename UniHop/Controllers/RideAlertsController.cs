@@ -34,8 +34,12 @@ public sealed class RideAlertsController(UniHopDb db, RideAlertDelivery delivery
             catch(Exception ex) when(ex is System.Data.Common.DbException or DbUpdateException or OperationCanceledException) {db.ChangeTracker.Clear();}
         }
         var own=db.RideAlerts.AsNoTracking().Where(a=>a.RecipientId==id);
+        var outstanding=OutstandingFare.Query(db);
         var unread=own.Where(a=>a.ReadUtc==null && (a.RideRequestId<=0 || db.PassengerRideRequests.Any(r=>r.Id==a.RideRequestId &&
-             (a.Kind=="Request" ? accepting && r.Status=="Open" && (r.IsImmediate?r.Departure>=cutoff:r.Departure>now) : r.Status=="Accepted" && (driver?r.AcceptedDriverId==id:r.PassengerId==id)))));
+             (a.Kind=="Request" ? accepting && !outstanding.Any(b=>b.PassengerId==r.PassengerId) && r.Status=="Open" && (r.IsImmediate?r.Departure>=cutoff:r.Departure>now) : r.Status=="Accepted" && (driver?r.AcceptedDriverId==id:r.PassengerId==id)))));
+        // Keep the history, but do not keep stale accepted/boarded toasts for completed trips.
+        unread=unread.Where(a=>!( (a.Kind=="Accepted" || a.Kind=="BookingAccepted" || a.Kind=="Arrived" || a.Kind=="Boarded") &&
+            db.Bookings.Any(b=>b.Status=="Completed" && (a.RideRequestId==-b.Id || db.PassengerRideRequests.Any(r=>r.Id==a.RideRequestId && r.BookingId==b.Id)))));
         var count=await unread.CountAsync();
         var messageCount=await unread.CountAsync(a=>(a.Kind=="Message" || a.Kind=="LostFoundMessage"));
         var items=await unread.OrderByDescending(a=>a.Id).Take(40).Select(a=>new {a.Id,a.RideRequestId,a.Kind,a.SenderName,a.Detail,a.CreatedUtc,a.ReadUtc}).ToListAsync();

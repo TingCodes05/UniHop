@@ -31,7 +31,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             var available = await db.Users.AnyAsync(u=>u.Id==Uid && u.Status=="Active" && u.AcceptingRideRequests);
             ViewBag.AcceptingRideRequests = available;
             var now=RideTiming.Now; var cutoff=now.AddMinutes(-RideTiming.ImmediateMinutes);
-            requests=requests.Where(x=>(available && x.Status=="Open" && (x.IsImmediate ? x.Departure>=cutoff : x.Departure>now)) || x.AcceptedDriverId==Uid);
+            var outstanding=OutstandingFare.Query(db);
+            requests=requests.Where(x=>(available && !outstanding.Any(b=>b.PassengerId==x.PassengerId) && x.Status=="Open" && (x.IsImmediate ? x.Departure>=cutoff : x.Departure>now)) || x.AcceptedDriverId==Uid);
             ViewBag.DefaultVehicleId=await db.Users.Where(u=>u.Id==Uid).Select(u=>u.DefaultVehicleId).SingleOrDefaultAsync();
             if(mode=="now") requests=requests.Where(x=>x.IsImmediate);
             if(mode=="scheduled") requests=requests.Where(x=>!x.IsImmediate);
@@ -55,7 +56,8 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     {
         var now=RideTiming.Now;var cutoff=now.AddMinutes(-RideTiming.ImmediateMinutes);
         var online=await db.Users.AnyAsync(u=>u.Id==Uid && u.Status=="Active" && u.AcceptingRideRequests);
-        var rows=online?await db.PassengerRideRequests.AsNoTracking().Where(q=>q.Status=="Open" && q.PassengerId!=Uid && (q.IsImmediate?q.Departure>=cutoff:q.Departure>now)).OrderBy(q=>q.Id).Select(q=>new {q.Id,q.Origin,q.Destination,q.OriginPin,q.DestinationPin,q.Departure,q.Seats,q.TotalFare,q.IsImmediate,q.DistanceMetres,q.EstimatedDurationSeconds}).ToListAsync():null;
+        var debts=OutstandingFare.Query(db);
+        var rows=online?await db.PassengerRideRequests.AsNoTracking().Where(q=>!debts.Any(b=>b.PassengerId==q.PassengerId) && q.Status=="Open" && q.PassengerId!=Uid && (q.IsImmediate?q.Departure>=cutoff:q.Departure>now)).OrderBy(q=>q.Id).Select(q=>new {q.Id,q.Origin,q.Destination,q.OriginPin,q.DestinationPin,q.Departure,q.Seats,q.TotalFare,q.IsImmediate,q.DistanceMetres,q.EstimatedDurationSeconds}).ToListAsync():null;
         var version=Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(rows)));
         return Json(new {version,count=rows?.Count??0});
     }
@@ -136,11 +138,12 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     }
 
     [HttpGet("new")]
-    public IActionResult Create()=>Role=="Passenger"?View():Denied();
+    public async Task<IActionResult> Create()=>Role!="Passenger"?Denied():await OutstandingFare.Has(db,Uid)?Redirect("/outstanding-payments"):View();
     [Authorize(Roles="Passenger")][HttpGet("repeat")]
     public async Task<IActionResult> Repeat(int? requestId, int? bookingId)
     {
         if(Uid<=0 || (requestId.HasValue==bookingId.HasValue))return NotFound();
+        if(await OutstandingFare.Has(db,Uid))return Redirect("/outstanding-payments");
         var request = requestId.HasValue ? await db.PassengerRideRequests.AsNoTracking().FirstOrDefaultAsync(r=>r.Id==requestId && r.PassengerId==Uid)
             : await db.PassengerRideRequests.AsNoTracking().FirstOrDefaultAsync(r=>r.BookingId==bookingId && r.PassengerId==Uid);
         if(requestId.HasValue && request==null)return NotFound();
@@ -178,6 +181,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     public async Task<IActionResult> Create(string origin,string destination,DateTime departure,int seats, string? originPin, string? destinationPin, string? departureMode, string? pickupNotes = null)
     {
         if(Role!="Passenger")return Denied();
+        if(await OutstandingFare.Has(db,Uid))return Redirect("/outstanding-payments");
         origin=(origin??"").Trim();destination=(destination??"").Trim();
         ViewBag.Origin = origin;
         ViewBag.Destination = destination;
@@ -212,6 +216,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
                 OriginPin=quote.OriginPin, DestinationPin=quote.DestinationPin, PickupNotes=pickupNotes, Departure=immediate?RideTiming.Now:departure, IsImmediate=immediate, Seats=seats,
                 TotalFare=quote.TotalFare, DistanceMetres=(int)(quote.Kilometres*1000m), EstimatedDurationSeconds=((int)decimal.Ceiling(quote.Minutes)*60), Status="Open" };
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            if(await OutstandingFare.Has(db,Uid))return Redirect("/outstanding-payments");
             // A repeated browser submission must not create a second identical active request.
             // Immediate departures are generated on the server; allow a two-minute replay window.
             var replayCutoff = DateTime.UtcNow.AddMinutes(-2);
@@ -248,6 +253,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     public async Task<IActionResult> Edit(int id)
     {
         if (Role != "Passenger") return Denied();
+        if(await OutstandingFare.Has(db,Uid))return Redirect("/outstanding-payments");
         var request = await db.PassengerRideRequests.AsNoTracking()
             .FirstOrDefaultAsync(x => x.Id == id && x.PassengerId == Uid);
         if (request == null) return NotFound();
@@ -275,6 +281,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
     public async Task<IActionResult> Edit(int id, string origin, string destination, DateTime departure, int seats, string? originPin, string? destinationPin, string? departureMode, string? pickupNotes = null)
     {
         if (Role != "Passenger") return Denied();
+        if(await OutstandingFare.Has(db,Uid))return Redirect("/outstanding-payments");
         var request = await db.PassengerRideRequests
             .FirstOrDefaultAsync(x => x.Id == id && x.PassengerId == Uid);
         if (request == null) return NotFound();
@@ -314,6 +321,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             if(!immediate && departure<=RideTiming.Now){ViewBag.Error="Departure has passed. Choose a future time.";return View("Create");}
             var savedDeparture=immediate?RideTiming.Now:departure;
             await using var tx = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+            if(await OutstandingFare.Has(db,Uid))return Redirect("/outstanding-payments");
             var replayCutoff=DateTime.UtcNow.AddMinutes(-2);
             var duplicate=await db.PassengerRideRequests.AsNoTracking().AnyAsync(q=>q.Id!=id && q.PassengerId==Uid &&
                 (q.Status=="Open" || q.Status=="Accepted") && q.IsImmediate==immediate && q.Seats==seats &&
@@ -460,6 +468,7 @@ public sealed class RideRequestsController(UniHopDb db, GoogleRouteFareService f
             }
             var now=RideTiming.Now;
             if(request==null || request.PassengerId==Uid || (request.IsImmediate ? request.Departure<now.AddMinutes(-RideTiming.ImmediateMinutes) : request.Departure<=now) || request.Seats>vehicle.PassengerCapacity){TempData["Error"]="Request unavailable or your vehicle has insufficient seats.";return RedirectToAction(nameof(Index));}
+            if(await OutstandingFare.Has(db,request.PassengerId)){TempData["Error"]="This passenger has an outstanding fare. The request cannot be accepted until payment is confirmed.";return RedirectToAction(nameof(Index));}
             // Use actual route estimates and a 15 minute pickup buffer; don't accept another overlapping commitment.
             var departure = request.IsImmediate ? now : request.Departure;
             var existing = await (from b in db.Bookings.AsNoTracking() join r in db.RideOffers on b.RideOfferId equals r.Id

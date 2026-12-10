@@ -79,9 +79,18 @@
   summary(id).then(d=>{if(current!==modal||!current.open)return;const t=d.trip;const dl=node('dl');const row=(label,value)=>dl.append(node('dt',label),node('dd',value));row('Booking','B-'+t.id);row('Pickup',t.pickup);row('Destination',t.destination);if(d.route?.distanceMetres!=null)row('Trip distance',(d.route.distanceMetres/1000).toFixed(2)+' km (estimated)');if(d.actualMinutes!=null)row('Actual duration',d.actualMinutes+' min');row('Fare',money(t.totalFare));row('Payment',d.paymentStatus);if(root?.dataset.role==='Passenger'&&d.paymentStatus==='Paid'&&d.rewardPoints>0)row('Reward points earned','+'+d.rewardPoints+' points');if(d.paymentMethod)row('Method',d.paymentMethod);if(d.net!=null){row('Commission (10%)',money(d.commission));row('Net earnings',money(d.net));row('Wallet',d.walletCredited?'Credited internally':'Not a wallet deposit')}body.append(dl);const role=root?.dataset.role;
    if(role==='Driver'){link('Driver wallet','/DriverPayout');if(d.paymentStatus==='Pending')link('Confirm payment','/m/payments');}
    else if(d.paymentStatus==='Paid'&&d.paymentId)link('View receipt','/PaymentCenter/Receipt/'+d.paymentId);else if(d.paymentStatus==='Unpaid'&&(t.status==='Completed'||t.status==='Boarded'))link('Pay now','/TripPayment/Checkout/'+id);else if(d.paymentStatus==='Pending')link('Payment history','/m/payments');
-   if(t.status==='Completed')link('Reviews & ratings','/m/reviews');
+   if(t.status==='Completed'&&d.paymentStatus==='Paid'&&role==='Passenger')link('Rate Your Driver','/ride-ratings/rate/'+id);
+   if(role==='Driver'&&t.status==='Completed'&&d.paymentStatus!=='Paid'){body.append(node('p','Outstanding payment: collect and verify the fare. Trip completion does not settle it.'));link('Outstanding Payments','/outstanding-payments');}
   }).catch(()=>{if(current===modal)body.append(node('p','Trip details could not be loaded. Open My Bookings to view the current record.'))});
  }
  document.getElementById('ra-call')?.addEventListener('close',openNext);
- window.UniHopSmart={enabled,play,show:a=>{queue.push(a);openNext()}};
+ window.UniHopSmart={enabled,play,show:a=>{
+  if(root?.dataset.role==='Passenger'&&a.kind==='TripCompleted'){
+   // Never show the old dismissible unpaid completion popup. The outstanding-fare UI owns it.
+   window.UniHopPayment?.refresh(true);
+   const id=-a.rideRequestId;if(id>0)summary(id).then(d=>{if(d.paymentStatus==='Paid'){queue.push(a);openNext();}}).catch(()=>{});return;
+  }
+  if(root?.dataset.role==='Passenger'&&a.kind==='PaymentPaid')window.UniHopPayment?.refresh();
+  queue.push(a);openNext();
+ }};
 })();

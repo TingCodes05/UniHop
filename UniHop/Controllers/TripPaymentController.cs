@@ -44,7 +44,7 @@ public sealed class TripPaymentController(UniHopDb db, PrivatePaymentFiles files
         ViewBag.HasPlatformQr = files.GetPlatformQr().HasValue;
         ViewBag.Existing = await db.Payments.AsNoTracking()
             .Where(p => p.BookingId == bookingId && p.Status != "Void")
-            .OrderByDescending(p => p.Id).FirstOrDefaultAsync();
+            .OrderByDescending(p => p.Status == "Paid").ThenByDescending(p => p.Id).FirstOrDefaultAsync();
         return View(view);
     }
 

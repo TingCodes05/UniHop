@@ -12,8 +12,8 @@
     var hasPlatformQr = (bool)ViewBag.HasPlatformQr;
 }
 <link rel="stylesheet" href="~/css/unihop-phase-three.css" asp-append-version="true" />
-<link rel="stylesheet" href="~/css/unihop-phase-fifteen.css" asp-append-version="true"/><div class="p3-shell p15-checkout">
-<div class="section-head"><div><div class="eyebrow blue">UNIHOP · PAYMENT</div><h1>Pay for Ride</h1><p>Choose a payment method for your ride.</p></div><a class="btn subtle" href="/m/bookings">Back to My Bookings</a></div>
+<link rel="stylesheet" href="~/css/unihop-phase-fifteen.css" asp-append-version="true"/><div class="p3-shell p15-checkout" data-p16-checkout="@booking.Id" data-p16-status="@(existing?.Status??"Unpaid")">
+<div class="section-head"><div><div class="eyebrow blue">UNIHOP · PAYMENT</div><h1>Pay for Ride</h1><p>@(booking.Status=="Completed"&&existing?.Status!="Paid"?"Payment is required now. New bookings are blocked until settlement.":"Choose a payment method for your ride.")</p></div>@if(booking.Status=="Completed" && existing?.Status!="Paid"){<a class="btn subtle" href="/outstanding-payments">Outstanding Payments</a>}else{<a class="btn subtle" href="/m/bookings">Back to My Bookings</a>}</div>
 <div class="panel form-panel unihop-wallet-qr-checkout">
   <div class="p3-pay-summary"><div><h2>Booking B-@booking.Id</h2><div class="p3-driver"><img src="/SmartRide/Photo/@driverId" alt="Assigned driver" /><div><strong>@driverName</strong><p class="p3-muted">@vehicle</p></div></div><p class="muted"><partial name="_RidePlace" model="route" /></p><p class="p3-muted">Trip distance: @(distance.HasValue ? (distance.Value/1000m).ToString("0.00")+" km (estimated)" : "Unavailable for this booking") · @booking.Seats seat(s)</p></div><div class="p3-pay-total"><span>Total Amount to Pay</span><strong>RM @booking.TotalFare.ToString("0.00")</strong></div></div>
   <section class="p3-section"><partial name="_Phase15Split" model="@((booking.TotalFare,booking.Seats))" /></section>
