@@ -767,26 +767,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         return user.Status == "Active" && (user.Role is "Driver" or "Passenger") ? user : null;
     }
 
-    // ID-only reset is available only in the isolated localhost classroom copy.
-    // A normal UniHop database or a remote request never qualifies.
-    private bool IsLocalDemoRequest()
-    {
-        var ip = HttpContext.Connection.RemoteIpAddress;
-        var host = Request.Host.Host;
-        return environment.IsDevelopment() && ip != null && System.Net.IPAddress.IsLoopback(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip)
-            && (host.Equals("localhost", StringComparison.OrdinalIgnoreCase) || host == "127.0.0.1" || host == "::1" || host == "[::1]")
-            && string.Equals(HttpContext.RequestServices.GetRequiredService<IConfiguration>()["UniHop:ClassroomDemo"], "true", StringComparison.OrdinalIgnoreCase)
-            && db.Database.IsSqlite()
-            && string.Equals(Path.GetFullPath(db.Database.GetDbConnection().DataSource),
-                Path.Combine(environment.ContentRootPath, "unihop_classroom_demo.db"), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private bool IsLocalDemoAccount(AppUser user) => IsLocalDemoRequest()
-        && (user.Role is "Driver" or "Passenger") && user.Status == "Active";
-
-    private static string DemoTokenHash(string token) => Convert.ToHexString(
-        SHA256.HashData(Encoding.UTF8.GetBytes("UniHop.Recovery.local-demo.v1:" + token)));
-
     private static bool HasSecurityQuestion(PasswordRecovery? recovery) =>
         recovery != null && IsValidSecurityQuestion(recovery.Question) &&
         !string.IsNullOrWhiteSpace(recovery.AnswerHash) && recovery.AnswerHash != "DEV_ONLY";
@@ -802,7 +782,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     public IActionResult ForgotPassword()
     {
         RecoveryHeaders();
-        ViewBag.LocalDemo = IsLocalDemoRequest();
         return View();
     }
 
@@ -812,7 +791,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         RecoveryHeaders();
         var id = StudentRegistrationRules.NormalizeStudentId(studentId);
         ViewBag.StudentId = id;
-        ViewBag.LocalDemo = IsLocalDemoRequest();
         if (!string.IsNullOrWhiteSpace(recoveryCode))
         {
             var code = recoveryCode.Trim().ToUpperInvariant();
@@ -825,30 +803,6 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             return View("ResetPassword");
         }
         var user = await FindRecoveryAccount(id);
-        if (user != null && IsLocalDemoAccount(user))
-        {
-            await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-            user = await FindRecoveryAccount(id);
-            if (user == null || !IsLocalDemoAccount(user)) return RedirectToAction(nameof(ForgotPassword));
-            var demoRecovery = await db.PasswordRecoveries.FindAsync(user.Id);
-            if (demoRecovery == null)
-            {
-                demoRecovery = new PasswordRecovery { UserId = user.Id, Question = "Local classroom demonstration", AnswerHash = "DEV_ONLY" };
-                db.PasswordRecoveries.Add(demoRecovery);
-            }
-            var demoToken = NewToken();
-            demoRecovery.ResetTokenHash = DemoTokenHash(demoToken);
-            demoRecovery.ResetExpiresUtc = DateTime.UtcNow.AddMinutes(10);
-            await db.SaveChangesAsync();
-            await transaction.CommitAsync();
-            ViewBag.Token = demoToken;
-            return View("ResetPassword");
-        }
-        if (IsLocalDemoRequest())
-        {
-            ViewBag.Error = "Student ID was not found or is not eligible for password reset.";
-            return View();
-        }
         var recovery = user == null ? null : await db.PasswordRecoveries.AsNoTracking().SingleOrDefaultAsync(r => r.UserId == user.Id);
         if (!HasSecurityQuestion(recovery))
         {
@@ -979,32 +933,21 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     [AllowAnonymous] [HttpGet]
     public IActionResult ResetPassword(string? studentId, string? token) => RedirectToAction(nameof(ForgotPassword));
 
-    private async Task<string?> ValidResetTokenHash(string? studentId, string? token)
+    private async Task<bool> IsValidResetToken(string? studentId, string? token)
     {
-        if (string.IsNullOrWhiteSpace(token) || token.Length != 64) return null;
+        if (string.IsNullOrWhiteSpace(token) || token.Length != 64) return false;
         var user = await FindRecoveryAccount(studentId);
         var recovery = user == null ? null : await db.PasswordRecoveries.AsNoTracking().SingleOrDefaultAsync(r => r.UserId == user.Id);
-        if (user == null || recovery?.ResetTokenHash == null || !recovery.ResetExpiresUtc.HasValue || recovery.ResetExpiresUtc.Value <= DateTime.UtcNow) return null;
-        var stored = Encoding.ASCII.GetBytes(recovery.ResetTokenHash);
-        var normal = TokenHash(token);
-        if (CryptographicOperations.FixedTimeEquals(stored, Encoding.ASCII.GetBytes(normal))) return normal;
-        if (IsLocalDemoAccount(user))
-        {
-            var demo = DemoTokenHash(token);
-            if (CryptographicOperations.FixedTimeEquals(stored, Encoding.ASCII.GetBytes(demo))) return demo;
-        }
-        return null;
+        if (recovery?.ResetTokenHash == null || !recovery.ResetExpiresUtc.HasValue || recovery.ResetExpiresUtc.Value <= DateTime.UtcNow) return false;
+        return CryptographicOperations.FixedTimeEquals(
+            Encoding.ASCII.GetBytes(recovery.ResetTokenHash), Encoding.ASCII.GetBytes(TokenHash(token)));
     }
-
-    private async Task<bool> IsValidResetToken(string? studentId, string? token)
-        => await ValidResetTokenHash(studentId, token) != null;
 
     [AllowAnonymous] [HttpPost] [ValidateAntiForgeryToken] [EnableRateLimiting("password-recovery")]
     public async Task<IActionResult> ResetPassword(string? studentId, string? token, string? newPassword, string? confirmPassword)
     {
         RecoveryHeaders();
         ViewBag.StudentId = StudentRegistrationRules.NormalizeStudentId(studentId);
-        ViewBag.LocalDemo = IsLocalDemoRequest();
         ViewBag.Token = token;
         if (!await IsValidResetToken(studentId, token))
         {
@@ -1019,8 +962,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var user = await FindRecoveryAccount(studentId);
         if (user == null) return RedirectToAction(nameof(ForgotPassword));
-        var tokenHash = await ValidResetTokenHash(studentId, token);
-        if (tokenHash == null) return RedirectToAction(nameof(ForgotPassword));
+        var tokenHash = TokenHash(token!);
         var now = DateTime.UtcNow;
         // Consume the token atomically. Only the first valid submission may reset the password.
         var consumed = await db.PasswordRecoveries.Where(r => r.UserId == user.Id && r.ResetTokenHash == tokenHash && r.ResetExpiresUtc > now)

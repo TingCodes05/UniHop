@@ -8,13 +8,13 @@ public static class DemoSeeder
         if (db.Users.Any()) return;
         AppUser Add(string name, string email, string role, string code, int points=0)
         {
-            var u=new AppUser { FullName=name, Email=email, Role=role, StudentId=role=="Admin"?"":code switch { "UHDRIVER" => "99DEM00001", "UHSTUDENT" => "99DEM00002", _ => "99DEM00003" }, Phone="012-3456789", Status="Active", ReferralCode=code, Points=points };
+            var u=new AppUser { FullName=name, Email=email, Role=role, StudentId=role=="Admin"?"":"DEMO2026", Phone="012-3456789", Status="Active", ReferralCode=code, Points=points };
             u.PasswordHash=hasher.HashPassword(u,"UniHop@123");db.Users.Add(u);return u;
         }
         var admin=Add("UniHop Administrator","admin@unihop.test","Admin","ADMIN000");
-        var driver=Add("Demo Driver","driver@unihop.test","Driver","UHDRIVER");
-        var passenger=Add("Demo Passenger One","student@unihop.test","Passenger","UHSTUDENT",480);
-        var passenger2=Add("Demo Passenger Two","aina@unihop.test","Passenger","UHAINA",120);
+        var driver=Add("Jonathan Lai","driver@unihop.test","Driver","UHDRIVER");
+        var passenger=Add("Michelle Foo","student@unihop.test","Passenger","UHSTUDENT",480);
+        var passenger2=Add("Aina Rahman","aina@unihop.test","Passenger","UHAINA",120);
         db.SaveChanges();
         var v=new Vehicle{OwnerId=driver.Id,PlateNumber="VDM 4821",Make="Perodua",Model="Myvi",Colour="Silver",PassengerCapacity=3,InsuranceExpiry=DateTime.Today.AddDays(21),RoadTaxExpiry=DateTime.Today.AddDays(52)};
         db.Vehicles.Add(v);db.SaveChanges();
