@@ -144,13 +144,11 @@ else
                         </td>
 
                         <td>
-                            @row.EarnedAt.ToLocalTime()
-                                .ToString("dd MMM yyyy")
+                            @(row.EarnedAt.ToLocalTime().ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-MY")))
                         </td>
 
                         <td>
-                            @row.ExpiresAt.ToLocalTime()
-                                .ToString("dd MMM yyyy")
+                            @(row.ExpiresAt.ToLocalTime().ToString("dd MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("en-MY")))
                         </td>
 
                         <td>
