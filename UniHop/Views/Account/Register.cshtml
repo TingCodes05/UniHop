@@ -51,6 +51,17 @@
                 <div class="form-group"><label for="regConfirm">Confirm password *</label><div class="password-row"><input id="regConfirm" type="password" name="confirmPassword" minlength="8" maxlength="64" required autocomplete="new-password" /><button type="button" class="password-toggle" data-toggle-password="regConfirm">Show</button></div></div>
             </div>
             <div id="passwordRules" class="validation-hints" aria-live="polite">Password must contain 8–64 characters, uppercase &amp; lowercase letters, a number and a symbol.</div>
+            <div class="form-group"><label for="regSecurityQuestion">Security question *</label>
+                <select id="regSecurityQuestion" name="securityQuestion" required>
+                    <option value="">Choose a security question</option>
+                    <option selected='@((string?)ViewBag.SecurityQuestion == "What was the name of your first school?")'>What was the name of your first school?</option>
+                    <option selected='@((string?)ViewBag.SecurityQuestion == "What is the name of a childhood friend?")'>What is the name of a childhood friend?</option>
+                    <option selected='@((string?)ViewBag.SecurityQuestion == "What is the name of the street where you grew up?")'>What is the name of the street where you grew up?</option>
+                    <option selected='@((string?)ViewBag.SecurityQuestion == "What was the name of your first pet?")'>What was the name of your first pet?</option>
+                </select>
+                <small class="input-help">Used to verify your identity if you forget your password.</small>
+            </div>
+            <div class="form-group"><label for="regSecurityAnswer">Security answer *</label><input id="regSecurityAnswer" name="securityAnswer" type="password" minlength="6" maxlength="100" required autocomplete="off" /><small class="input-help">Use a private answer of 6–100 characters that others cannot guess.</small></div>
             <div class="form-group"><label for="regReferral">Referral code (optional)</label><input id="regReferral" name="referralCode" value="@ViewBag.ReferralCode" placeholder="Use a friend's UniHop code" /></div>
             </div>
             <div data-reg-step="1"><h3>Student verification</h3>
