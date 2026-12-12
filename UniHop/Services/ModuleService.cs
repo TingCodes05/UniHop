@@ -15,7 +15,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
     public static string Title(string mod) => mod switch
     {
         "users" => "Student Management", "vehicles" => "Vehicle Management", "rides" => "Ride Offer Management",
-        "bookings" => "Booking Management", "payments" => "Payment & Cost Sharing", "reviews" => "Rating, Review & Safety",
+        "bookings" => "Passenger Booking Management", "payments" => "Payment & Cost Sharing", "reviews" => "Rating, Review & Safety",
         "rewards" => "Rewards & Loyalty Management", "lostfound" => "Lost & Found Management", _ => "Module"
     };
     public static string Subtitle(string mod) => mod switch
@@ -23,7 +23,7 @@ public class ModuleService(UniHopDb db, IPasswordHasher<AppUser> hasher, GoogleR
         "users" => "Manage registered campus users and their verification status.",
         "vehicles" => "Keep driver vehicles and document expiry dates up to date.",
         "rides" => "Publish and manage scheduled carpool journeys.",
-        "bookings" => "Reserve seats, check booking status and manage your trips.",
+        "bookings" => "Manage passenger booking records, booking status and trip details.",
         "payments" => "Track payment claims, driver verification and cost sharing.",
         "reviews" => "Feedback linked to completed campus rides.",
         "rewards" => "Reward catalogue, loyalty points and redemptions.",
