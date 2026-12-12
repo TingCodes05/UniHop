@@ -744,16 +744,15 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
 
     [Authorize(Roles="Driver,Passenger")] [HttpPost] [ValidateAntiForgeryToken]
     [EnableRateLimiting("password-recovery")]
-    public async Task<IActionResult> SetSecurityQuestion(string? question, string? answer, string? currentPassword)
+    public async Task<IActionResult> SetSecurityQuestion(string? question, string? answer)
     {
         if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int userId))
             return RedirectToAction(nameof(Login));
         var user = await db.Users.FindAsync(userId);
         if (user == null || user.Status != "Active") return RedirectToAction(nameof(Login));
-        if (!IsValidSecurityQuestion(question) || string.IsNullOrWhiteSpace(answer) || answer.Trim().Length is < 2 or > 100 ||
-            hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword ?? "") == PasswordVerificationResult.Failed)
+        if (!IsValidSecurityQuestion(question) || string.IsNullOrWhiteSpace(answer) || answer.Trim().Length is < 2 or > 100)
         {
-            TempData["RecoveryError"] = "Check the question, answer (2–100 characters), and your current password.";
+            TempData["RecoveryError"] = "Choose a security question and enter an answer of 2–100 characters.";
             return RedirectToAction(nameof(Profile));
         }
         var recovery = await db.PasswordRecoveries.FindAsync(userId);
