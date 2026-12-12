@@ -46,29 +46,14 @@
  {
    <section class="panel form-panel" id="password-recovery-settings">
      <h2>Password Recovery</h2>
-     <p>Set or change your security question for Forgot Password. Use an answer that is difficult for others to guess.</p>
-     @if(TempData["RecoveryError"] is string recoveryError){<div class="alert error" role="alert">@recoveryError</div>}
-     @if(TempData["RecoverySuccess"] is string recoverySuccess){<div class="alert success" role="status">@recoverySuccess</div>}
-     <form method="post" asp-controller="Account" asp-action="SetSecurityQuestion">
-       @Html.AntiForgeryToken()
-       <div class="form-group"><label for="securityQuestion">Security question</label>
-         <select id="securityQuestion" name="question" required>
-           <option value="">Choose a security question</option>
-           <option>What was the name of your first school?</option>
-           <option>What is the name of a childhood friend?</option>
-           <option>What is the name of the street where you grew up?</option>
-           <option>What was the name of your first pet?</option>
-         </select>
-       </div>
-       <div class="form-group"><label for="securityAnswer">Security answer</label><input id="securityAnswer" name="answer" type="password" required minlength="6" maxlength="100" autocomplete="off" /></div>
-       <div class="form-group"><label for="recoveryCurrentPassword">Current password</label><input id="recoveryCurrentPassword" name="currentPassword" type="password" required autocomplete="current-password" /></div>
-       <button type="submit" class="btn primary">Save Security Question</button>
-     </form>
+     <p>Forgot Password uses a one-time verification code sent to your registered email.</p>
+     <div class="form-group"><label>Recovery email</label><input value="@Model.Email" readonly /></div>
+     <p>Keep access to this email account. Contact the administrator if you cannot access it.</p>
    </section>
  }
  @if(Model.Role == "Admin")
  {
-   <section class="panel form-panel"><h2>Student Password Recovery</h2><p>Verify the student's identity before issuing a one-time recovery code.</p><a class="btn primary" asp-controller="Account" asp-action="IssueRecoveryCode">Issue Recovery Code</a></section>
+   <section class="panel form-panel"><h2>Student Password Recovery</h2><p>Drivers and passengers reset their passwords using a verification code sent to their registered email. Administrator recovery codes are no longer issued.</p></section>
  }
  <div class="demo-note">Changing your account role or approval status requires an administrator.</div>
  @if(Model.Role!="Admin")

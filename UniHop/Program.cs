@@ -48,6 +48,7 @@ builder.Services.AddScoped<LostFoundImageStore>();
 builder.Services.AddScoped<LostFoundService>();
 builder.Services.AddScoped<DriverDocumentStore>();
 builder.Services.AddScoped<DriverApprovalEmailService>();
+builder.Services.AddScoped<PasswordResetEmailService>();
 builder.Services.AddRateLimiter(options =>
 {
     options.AddPolicy("password-recovery", context => RateLimitPartition.GetFixedWindowLimiter(

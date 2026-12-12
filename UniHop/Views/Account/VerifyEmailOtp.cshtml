@@ -1,0 +1,32 @@
+@{ ViewData["Title"] = "Email Verification"; }
+<link rel="stylesheet" href="~/css/unihop-password-recovery.css" asp-append-version="true" />
+<section class="unihop-recovery-page">
+  <header class="recovery-header">
+    <a href="/" class="recovery-brand"><img src="~/images/unihop-logo.jpg" alt="UniHop" /><strong>UniHop</strong></a>
+    <nav aria-label="Guest navigation"><a href="/">Home</a><a href="/Account/Login">Login</a><a href="/Account/Register">Register</a></nav>
+  </header>
+  <div class="recovery-center">
+    <article class="recovery-card">
+      <div class="recovery-symbol" aria-hidden="true">🔐</div>
+      <div class="recovery-step">STEP 2 OF 3</div>
+      <h1>Verify Email OTP</h1>
+      <p class="recovery-lead">Enter the six-digit verification code sent to your registered email.</p>
+      @if(ViewBag.Notice != null){<div class="recovery-notice info" role="status">@ViewBag.Notice</div>}
+      @if(ViewBag.Error != null){<div class="recovery-notice error" role="alert">@ViewBag.Error</div>}
+      <form method="post" action="/Account/VerifyEmailOtp">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="studentId" value="@ViewBag.StudentId" />
+        <div class="form-group"><label>Student ID</label><input value="@ViewBag.StudentId" readonly tabindex="-1" /></div>
+        <div class="form-group"><label for="emailOtp">Verification Code (OTP)</label><input type="text" id="emailOtp" name="otp" required minlength="6" maxlength="6" pattern="[0-9]{6}" inputmode="numeric" placeholder="000000" autocomplete="one-time-code" /></div>
+        <button class="recovery-primary" type="submit">Verify &amp; Continue →</button>
+      </form>
+      <form method="post" action="/Account/ForgotPassword" style="margin-top:16px;text-align:center">
+        @Html.AntiForgeryToken()
+        <input type="hidden" name="studentId" value="@ViewBag.StudentId" />
+        <button class="btn subtle" type="submit">Resend Code</button>
+      </form>
+      <div class="recovery-links"><a href="/Account/ForgotPassword">← Change Student ID</a><a href="/Account/Login">Back to Login</a></div>
+      <div class="recovery-footer">Codes expire after 10 minutes. Wait at least 60 seconds before resending. Five incorrect attempts temporarily lock recovery for 15 minutes.</div>
+    </article>
+  </div>
+</section>

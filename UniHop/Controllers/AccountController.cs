@@ -13,7 +13,7 @@ using UniHop.Data;
 using UniHop.Models;
 
 namespace UniHop.Controllers;
-public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, StudentIdImageStore imageStore, DriverDocumentStore driverStore, DriverApprovalEmailService approvalEmail, IPasswordHasher<PasswordRecovery> recoveryHasher, ILogger<AccountController> logger, IWebHostEnvironment environment):Controller
+public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, StudentIdImageStore imageStore, DriverDocumentStore driverStore, DriverApprovalEmailService approvalEmail, PasswordResetEmailService resetEmail, IPasswordHasher<PasswordRecovery> recoveryHasher, ILogger<AccountController> logger, IWebHostEnvironment environment):Controller
 {
     [HttpGet] [AllowAnonymous] public IActionResult Login(string? returnUrl=null)
     {
@@ -571,7 +571,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             if (studentId != user.StudentId || !string.IsNullOrEmpty(newPassword))
             {
                 var recovery = await db.PasswordRecoveries.FindAsync(user.Id);
-                if (recovery != null) { recovery.ResetTokenHash = null; recovery.ResetExpiresUtc = null; }
+                if (recovery != null) { recovery.ResetTokenHash = null; recovery.ResetExpiresUtc = null; if (recovery.Question == EmailOtpMarker) recovery.AnswerHash = ""; }
             }
             user.FullName=fullName;user.Phone=phone;user.StudentId=studentId;
             user.EmergencyContactName=emergencyContactName;user.EmergencyContactPhone=emergencyContactPhone;
@@ -712,64 +712,28 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         return RedirectToAction(nameof(Login));
     }
 
-    private static readonly string[] SecurityQuestions =
-    {
-        "What was the name of your first school?",
-        "What is the name of a childhood friend?",
-        "What is the name of the street where you grew up?",
-        "What was the name of your first pet?"
-    };
-    private static bool IsValidSecurityQuestion(string? q) => q != null && SecurityQuestions.Contains(q);
-    private static string NormalizeAnswer(string answer) => answer.Trim().ToUpperInvariant();
-    private static string TokenHash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes("UniHop.Recovery.v2:" + token)));
+    // Reuse the existing recovery table without changing its database schema.
+    // The marker separates email OTP recovery from obsolete security-question/admin codes.
+    private const string EmailOtpMarker = "EMAIL_OTP_V1";
+    private static readonly TimeSpan OtpLifetime = TimeSpan.FromMinutes(10);
+    private static readonly TimeSpan ResendInterval = TimeSpan.FromSeconds(60);
+    private const string OtpNotice = "If an eligible account matches your Student ID, a verification code will be sent to its registered email. Check your inbox and spam folder.";
+    private const string OtpError = "The verification code is invalid, expired or temporarily locked. Check the latest email or request a new code.";
+    private static string RecoveryContext(AppUser user) => $"{user.Id}:{user.StudentId}:{user.Email}:{user.PasswordHash}";
+    private static string OtpInput(AppUser user, string code) => $"UniHop.EmailOtp.v1:{RecoveryContext(user)}:{code}";
+    private static string TokenHash(AppUser user, string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"UniHop.EmailReset.v1:{RecoveryContext(user)}:{token}")));
     private static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
-    [Authorize(Roles="Driver,Passenger")] [HttpPost] [ValidateAntiForgeryToken]
-    [EnableRateLimiting("password-recovery")]
-    public async Task<IActionResult> SetSecurityQuestion(string? question, string? answer, string? currentPassword)
-    {
-        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out int userId))
-            return RedirectToAction(nameof(Login));
-        var user = await db.Users.FindAsync(userId);
-        if (user == null || user.Status != "Active") return RedirectToAction(nameof(Login));
-        if (!IsValidSecurityQuestion(question) || string.IsNullOrWhiteSpace(answer) || answer.Trim().Length is < 6 or > 100 ||
-            hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword ?? "") == PasswordVerificationResult.Failed)
-        {
-            TempData["RecoveryError"] = "Check the question, answer (6–100 characters), and your current password.";
-            return RedirectToAction(nameof(Profile));
-        }
-        var recovery = await db.PasswordRecoveries.FindAsync(userId);
-        if (recovery == null)
-        {
-            recovery = new PasswordRecovery { UserId = userId };
-            db.PasswordRecoveries.Add(recovery);
-        }
-        recovery.Question = question!;
-        recovery.AnswerHash = recoveryHasher.HashPassword(recovery, NormalizeAnswer(answer!));
-        recovery.FailedAttempts = 0;
-        recovery.LockedUntilUtc = null;
-        recovery.ResetTokenHash = null;
-        recovery.ResetExpiresUtc = null;
-        await db.SaveChangesAsync();
-        TempData["RecoverySuccess"] = "Your security question has been saved.";
-        return RedirectToAction(nameof(Profile));
-    }
-
-    // Never authorize password recovery with a public Student ID alone.
     private async Task<AppUser?> FindRecoveryAccount(string? studentId)
     {
         var id = StudentRegistrationRules.NormalizeStudentId(studentId);
         if (!StudentRegistrationRules.IsValidStudentId(id)) return null;
-        var matches = await db.Users.AsNoTracking()
-            .Where(u => u.StudentId == id).Take(2).ToListAsync();
+        var matches = await db.Users.AsNoTracking().Where(u => u.StudentId == id).Take(2).ToListAsync();
         if (matches.Count != 1) return null;
         var user = matches[0];
-        return user.Status == "Active" && (user.Role is "Driver" or "Passenger") ? user : null;
+        return user.Status == "Active" && (user.Role is "Driver" or "Passenger") &&
+            !string.IsNullOrWhiteSpace(user.Email) ? user : null;
     }
-
-    private static bool HasSecurityQuestion(PasswordRecovery? recovery) =>
-        recovery != null && IsValidSecurityQuestion(recovery.Question) &&
-        !string.IsNullOrWhiteSpace(recovery.AnswerHash) && recovery.AnswerHash != "DEV_ONLY";
 
     private void RecoveryHeaders()
     {
@@ -786,147 +750,136 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     }
 
     [AllowAnonymous] [HttpPost] [ValidateAntiForgeryToken] [EnableRateLimiting("password-recovery")]
-    public async Task<IActionResult> ForgotPassword(string? studentId, string? recoveryCode)
+    public async Task<IActionResult> ForgotPassword(string? studentId)
     {
         RecoveryHeaders();
         var id = StudentRegistrationRules.NormalizeStudentId(studentId);
         ViewBag.StudentId = id;
-        if (!string.IsNullOrWhiteSpace(recoveryCode))
+        if (!StudentRegistrationRules.IsValidStudentId(id))
         {
-            var code = recoveryCode.Trim().ToUpperInvariant();
-            if (!await IsValidResetToken(id, code))
+            ViewBag.Error = "Please enter a valid Student ID.";
+            return View();
+        }
+        if (!resetEmail.IsConfigured)
+        {
+            ViewBag.Error = "Email recovery is temporarily unavailable. Contact the administrator to configure email delivery.";
+            return View();
+        }
+        // The same response is returned for missing accounts, cooldowns and delivery failures.
+        // Never send to an address supplied by the anonymous browser.
+        AppUser? recipient = null;
+        string? otp = null;
+        await using (var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable))
+        {
+            var user = await FindRecoveryAccount(id);
+            if (user != null)
             {
-                ViewBag.Error = "The recovery code is invalid or expired. Check it or contact the administrator.";
-                return View();
+                var recovery = await db.PasswordRecoveries.FindAsync(user.Id);
+                var now = DateTime.UtcNow;
+                if (recovery == null)
+                {
+                    recovery = new PasswordRecovery { UserId = user.Id };
+                    db.PasswordRecoveries.Add(recovery);
+                }
+                if (recovery.Question != EmailOtpMarker)
+                {
+                    recovery.Question = EmailOtpMarker;
+                    recovery.AnswerHash = "";
+                    recovery.ResetTokenHash = null;
+                    recovery.ResetExpiresUtc = null;
+                    recovery.FailedAttempts = 0;
+                    recovery.LockedUntilUtc = null;
+                }
+                if (recovery.LockedUntilUtc.HasValue && recovery.LockedUntilUtc <= now)
+                {
+                    recovery.LockedUntilUtc = null;
+                    recovery.FailedAttempts = 0;
+                }
+                var cooldown = recovery.ResetExpiresUtc.HasValue &&
+                    recovery.ResetExpiresUtc.Value > now.Add(OtpLifetime - ResendInterval);
+                if (!(recovery.LockedUntilUtc > now) && !cooldown)
+                {
+                    otp = RandomNumberGenerator.GetInt32(0, 1000000).ToString("D6", System.Globalization.CultureInfo.InvariantCulture);
+                    recovery.AnswerHash = recoveryHasher.HashPassword(recovery, OtpInput(user, otp));
+                    recovery.ResetTokenHash = null;
+                    recovery.ResetExpiresUtc = now.Add(OtpLifetime);
+                    // Do not reset the failure counter on resend; it would bypass the attempt limit.
+                    recipient = user;
+                }
+                await db.SaveChangesAsync();
             }
-            ViewBag.Token = code;
-            return View("ResetPassword");
+            await transaction.CommitAsync();
         }
-        var user = await FindRecoveryAccount(id);
-        var recovery = user == null ? null : await db.PasswordRecoveries.AsNoTracking().SingleOrDefaultAsync(r => r.UserId == user.Id);
-        if (!HasSecurityQuestion(recovery))
-        {
-            ViewBag.Error = "Self-service recovery is unavailable. If this is your account, contact the administrator for a recovery code.";
-            return View();
-        }
-        if (recovery!.LockedUntilUtc > DateTime.UtcNow)
-        {
-            ViewBag.Error = "Too many attempts. Try again later or contact the administrator.";
-            return View();
-        }
-        ViewBag.Question = recovery.Question;
-        return View("VerifySecurityQuestion");
+        if (recipient != null && otp != null)
+            await resetEmail.SendAsync(recipient, otp);
+        ViewBag.Notice = OtpNotice;
+        return View("VerifyEmailOtp");
     }
 
     [AllowAnonymous] [HttpGet]
-    public IActionResult VerifySecurityQuestion(string? studentId) => RedirectToAction(nameof(ForgotPassword));
+    public IActionResult VerifyEmailOtp() => RedirectToAction(nameof(ForgotPassword));
 
     [AllowAnonymous] [HttpPost] [ValidateAntiForgeryToken] [EnableRateLimiting("password-recovery")]
-    public async Task<IActionResult> VerifySecurityQuestion(string? studentId, string? answer)
+    public async Task<IActionResult> VerifyEmailOtp(string? studentId, string? otp)
     {
         RecoveryHeaders();
         var id = StudentRegistrationRules.NormalizeStudentId(studentId);
         ViewBag.StudentId = id;
-        // Serialise recovery changes and re-check the account on every attempt.
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var user = await FindRecoveryAccount(id);
         var recovery = user == null ? null : await db.PasswordRecoveries.FindAsync(user.Id);
-        if (!HasSecurityQuestion(recovery))
-        {
-            TempData["RecoveryError"] = "Self-service recovery is unavailable. Contact the administrator for a recovery code.";
-            return RedirectToAction(nameof(ForgotPassword));
-        }
-        ViewBag.Question = recovery!.Question;
         var now = DateTime.UtcNow;
-        if (recovery.LockedUntilUtc > now)
+        if (user == null || recovery == null || recovery.Question != EmailOtpMarker ||
+            recovery.ResetTokenHash != null || string.IsNullOrEmpty(recovery.AnswerHash) ||
+            !recovery.ResetExpiresUtc.HasValue || recovery.ResetExpiresUtc.Value <= now || recovery.LockedUntilUtc > now)
         {
-            ViewBag.Error = "Too many attempts. Try again after 15 minutes or contact the administrator.";
+            ViewBag.Error = OtpError;
             return View();
         }
-        if (recovery.LockedUntilUtc.HasValue)
-        {
-            recovery.LockedUntilUtc = null;
-            recovery.FailedAttempts = 0;
-        }
+        var code = (otp ?? "").Trim();
         var valid = false;
-        if (!string.IsNullOrWhiteSpace(answer) && answer.Trim().Length <= 100)
+        if (code.Length == 6 && code.All(c => c >= '0' && c <= '9'))
         {
             try
             {
-                valid = recoveryHasher.VerifyHashedPassword(recovery, recovery.AnswerHash, NormalizeAnswer(answer))
-                    != PasswordVerificationResult.Failed;
+                valid = recoveryHasher.VerifyHashedPassword(recovery, recovery.AnswerHash, OtpInput(user, code)) != PasswordVerificationResult.Failed;
             }
             catch (FormatException) { valid = false; }
         }
         if (!valid)
         {
             recovery.FailedAttempts++;
-            if (recovery.FailedAttempts >= 5) recovery.LockedUntilUtc = now.AddMinutes(15);
+            if (recovery.FailedAttempts >= 5)
+            {
+                recovery.LockedUntilUtc = now.AddMinutes(15);
+                recovery.AnswerHash = "";
+                recovery.ResetExpiresUtc = null;
+            }
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            ViewBag.Error = recovery.LockedUntilUtc > now
-                ? "Too many attempts. Try again after 15 minutes or contact the administrator."
-                : "Incorrect security answer. Please try again.";
+            ViewBag.Error = OtpError;
             return View();
         }
+        // Consume the OTP and replace it with a separate one-time, high-entropy reset token.
+        var token = NewToken();
+        recovery.AnswerHash = "";
+        recovery.ResetTokenHash = TokenHash(user, token);
+        recovery.ResetExpiresUtc = now.Add(OtpLifetime);
         recovery.FailedAttempts = 0;
         recovery.LockedUntilUtc = null;
-        var token = NewToken();
-        recovery.ResetTokenHash = TokenHash(token);
-        recovery.ResetExpiresUtc = now.AddMinutes(10);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
         ViewBag.Token = token;
         return View("ResetPassword");
     }
 
+    // Old recovery URLs no longer authorize password changes.
+    [AllowAnonymous] [HttpGet]
+    public IActionResult VerifySecurityQuestion() => RedirectToAction(nameof(ForgotPassword));
+
     [Authorize(Roles="Admin")] [HttpGet]
-    public IActionResult IssueRecoveryCode()
-    {
-        RecoveryHeaders();
-        return View();
-    }
+    public IActionResult IssueRecoveryCode() => RedirectToAction(nameof(Profile));
 
-    [Authorize(Roles="Admin")] [HttpPost] [ValidateAntiForgeryToken] [EnableRateLimiting("password-recovery")]
-    public async Task<IActionResult> IssueRecoveryCode(string? studentId, string? currentPassword, bool identityVerified)
-    {
-        RecoveryHeaders();
-        var id = StudentRegistrationRules.NormalizeStudentId(studentId);
-        ViewBag.StudentId = id;
-        if (!int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var adminId)) return Forbid();
-        var admin = await db.Users.AsNoTracking().SingleOrDefaultAsync(u => u.Id == adminId && u.Role == "Admin" && u.Status == "Active");
-        if (admin == null || !identityVerified || hasher.VerifyHashedPassword(admin, admin.PasswordHash, currentPassword ?? "") == PasswordVerificationResult.Failed)
-        {
-            ViewBag.Error = "Verify the student's identity and enter your current administrator password.";
-            return View();
-        }
-        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
-        var user = await FindRecoveryAccount(id);
-        if (user == null)
-        {
-            ViewBag.Error = "No unique active student account was found. Check Student Management.";
-            return View();
-        }
-        var recovery = await db.PasswordRecoveries.FindAsync(user.Id);
-        if (recovery == null)
-        {
-            recovery = new PasswordRecovery { UserId = user.Id, Question = "Administrator recovery", AnswerHash = "ADMIN_CODE_ONLY" };
-            db.PasswordRecoveries.Add(recovery);
-        }
-        // Keep existing security question settings. Issuing a code replaces older codes.
-        var code = NewToken();
-        recovery.ResetTokenHash = TokenHash(code);
-        recovery.ResetExpiresUtc = DateTime.UtcNow.AddMinutes(10);
-        recovery.FailedAttempts = 0;
-        recovery.LockedUntilUtc = null;
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        logger.LogInformation("Admin {AdminId} issued a password recovery code for user {UserId}", adminId, user.Id);
-        ViewBag.RecoveryCode = code;
-        return View();
-    }
-
-    // Old demo link is no longer generated. A valid new code can still be submitted.
     [AllowAnonymous] [HttpGet]
     public IActionResult ResetPasswordReady(string? studentId, string? token) => RedirectToAction(nameof(ForgotPassword));
 
@@ -937,10 +890,12 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     {
         if (string.IsNullOrWhiteSpace(token) || token.Length != 64) return false;
         var user = await FindRecoveryAccount(studentId);
-        var recovery = user == null ? null : await db.PasswordRecoveries.AsNoTracking().SingleOrDefaultAsync(r => r.UserId == user.Id);
-        if (recovery?.ResetTokenHash == null || !recovery.ResetExpiresUtc.HasValue || recovery.ResetExpiresUtc.Value <= DateTime.UtcNow) return false;
+        if (user == null) return false;
+        var recovery = await db.PasswordRecoveries.AsNoTracking().SingleOrDefaultAsync(r => r.UserId == user.Id);
+        if (recovery?.Question != EmailOtpMarker || recovery.ResetTokenHash == null ||
+            !recovery.ResetExpiresUtc.HasValue || recovery.ResetExpiresUtc.Value <= DateTime.UtcNow) return false;
         return CryptographicOperations.FixedTimeEquals(
-            Encoding.ASCII.GetBytes(recovery.ResetTokenHash), Encoding.ASCII.GetBytes(TokenHash(token)));
+            Encoding.ASCII.GetBytes(recovery.ResetTokenHash), Encoding.ASCII.GetBytes(TokenHash(user, token)));
     }
 
     [AllowAnonymous] [HttpPost] [ValidateAntiForgeryToken] [EnableRateLimiting("password-recovery")]
@@ -951,7 +906,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         ViewBag.Token = token;
         if (!await IsValidResetToken(studentId, token))
         {
-            TempData["RecoveryError"] = "The recovery code is invalid or expired. Start again.";
+            TempData["RecoveryError"] = "Your verified reset session has expired. Request a new email code.";
             return RedirectToAction(nameof(ForgotPassword));
         }
         if (!StudentRegistrationRules.IsStrongPassword(newPassword ?? "") || newPassword != confirmPassword)
@@ -962,26 +917,26 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
         var user = await FindRecoveryAccount(studentId);
         if (user == null) return RedirectToAction(nameof(ForgotPassword));
-        var tokenHash = TokenHash(token!);
+        var tokenHash = TokenHash(user, token!);
         var now = DateTime.UtcNow;
-        // Consume the token atomically. Only the first valid submission may reset the password.
-        var consumed = await db.PasswordRecoveries.Where(r => r.UserId == user.Id && r.ResetTokenHash == tokenHash && r.ResetExpiresUtc > now)
+        var consumed = await db.PasswordRecoveries.Where(r => r.UserId == user.Id && r.Question == EmailOtpMarker && r.ResetTokenHash == tokenHash && r.ResetExpiresUtc > now)
             .ExecuteUpdateAsync(setters => setters
+                .SetProperty(r => r.AnswerHash, "")
                 .SetProperty(r => r.ResetTokenHash, (string?)null)
                 .SetProperty(r => r.ResetExpiresUtc, (DateTime?)null)
                 .SetProperty(r => r.FailedAttempts, 0)
                 .SetProperty(r => r.LockedUntilUtc, (DateTime?)null));
         if (consumed != 1)
         {
-            TempData["RecoveryError"] = "The recovery code is invalid or expired. Start again.";
+            TempData["RecoveryError"] = "Your verified reset session has expired. Request a new email code.";
             return RedirectToAction(nameof(ForgotPassword));
         }
         var passwordHash = hasher.HashPassword(user, newPassword!);
-        var updated = await db.Users.Where(u => u.Id == user.Id && u.Status == "Active" && u.StudentId == user.StudentId && u.Role == user.Role)
+        var updated = await db.Users.Where(u => u.Id == user.Id && u.Status == "Active" && u.StudentId == user.StudentId && u.Role == user.Role && u.PasswordHash == user.PasswordHash && u.Email == user.Email)
             .ExecuteUpdateAsync(setters => setters.SetProperty(u => u.PasswordHash, passwordHash));
         if (updated != 1) return RedirectToAction(nameof(ForgotPassword));
         await transaction.CommitAsync();
-        logger.LogInformation("Password recovery completed for user {UserId}", user.Id);
+        logger.LogInformation("Email password recovery completed for user {UserId}", user.Id);
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
         TempData["Toast"] = "Password reset successfully. Sign in with your new password.";
         return RedirectToAction(nameof(Login));
