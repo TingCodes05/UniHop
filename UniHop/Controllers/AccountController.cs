@@ -105,9 +105,9 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
         {
             RememberInput("Password and confirm password do not match.");return View();
         }
-        if (!IsValidSecurityQuestion(securityQuestion) || string.IsNullOrWhiteSpace(securityAnswer) || securityAnswer.Trim().Length is < 6 or > 100)
+        if (!IsValidSecurityQuestion(securityQuestion) || string.IsNullOrWhiteSpace(securityAnswer) || securityAnswer.Trim().Length is < 2 or > 100)
         {
-            RememberInput("Choose a security question and enter a private answer of 6–100 characters.");return View();
+            RememberInput("Choose a security question and enter a private answer of 2–100 characters.");return View();
         }
         if(await db.Users.AnyAsync(x=>x.Email==email))
         {
@@ -722,6 +722,16 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
 
     private static readonly string[] SecurityQuestions =
     {
+        "What is your favourite colour?",
+        "What is the name of your secondary school?",
+        "What is the name of your primary school?",
+        "What is the name of your father?",
+        "What is the name of your mother?"
+    };
+
+    // Keep previously saved questions valid for existing accounts.
+    private static readonly string[] LegacySecurityQuestions =
+    {
         "What was the name of your first school?",
         "What is the name of a childhood friend?",
         "What is the name of the street where you grew up?",
@@ -740,10 +750,10 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
             return RedirectToAction(nameof(Login));
         var user = await db.Users.FindAsync(userId);
         if (user == null || user.Status != "Active") return RedirectToAction(nameof(Login));
-        if (!IsValidSecurityQuestion(question) || string.IsNullOrWhiteSpace(answer) || answer.Trim().Length is < 6 or > 100 ||
+        if (!IsValidSecurityQuestion(question) || string.IsNullOrWhiteSpace(answer) || answer.Trim().Length is < 2 or > 100 ||
             hasher.VerifyHashedPassword(user, user.PasswordHash, currentPassword ?? "") == PasswordVerificationResult.Failed)
         {
-            TempData["RecoveryError"] = "Check the question, answer (6–100 characters), and your current password.";
+            TempData["RecoveryError"] = "Check the question, answer (2–100 characters), and your current password.";
             return RedirectToAction(nameof(Profile));
         }
         var recovery = await db.PasswordRecoveries.FindAsync(userId);
@@ -776,7 +786,7 @@ public class AccountController(UniHopDb db, IPasswordHasher<AppUser> hasher, Stu
     }
 
     private static bool HasSecurityQuestion(PasswordRecovery? recovery) =>
-        recovery != null && IsValidSecurityQuestion(recovery.Question) &&
+        recovery != null && (IsValidSecurityQuestion(recovery.Question) || LegacySecurityQuestions.Contains(recovery.Question)) &&
         !string.IsNullOrWhiteSpace(recovery.AnswerHash) && recovery.AnswerHash != "DEV_ONLY";
 
     private void RecoveryHeaders()

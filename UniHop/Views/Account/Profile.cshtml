@@ -54,13 +54,14 @@
        <div class="form-group"><label for="securityQuestion">Security question</label>
          <select id="securityQuestion" name="question" required>
            <option value="">Choose a security question</option>
-           <option>What was the name of your first school?</option>
-           <option>What is the name of a childhood friend?</option>
-           <option>What is the name of the street where you grew up?</option>
-           <option>What was the name of your first pet?</option>
+           <option>What is your favourite colour?</option>
+           <option>What is the name of your secondary school?</option>
+           <option>What is the name of your primary school?</option>
+           <option>What is the name of your father?</option>
+           <option>What is the name of your mother?</option>
          </select>
        </div>
-       <div class="form-group"><label for="securityAnswer">Security answer</label><input id="securityAnswer" name="answer" type="password" required minlength="6" maxlength="100" autocomplete="off" /></div>
+       <div class="form-group"><label for="securityAnswer">Security answer</label><input id="securityAnswer" name="answer" type="password" required minlength="2" maxlength="100" autocomplete="off" /></div>
        <div class="form-group"><label for="recoveryCurrentPassword">Current password</label><input id="recoveryCurrentPassword" name="currentPassword" type="password" required autocomplete="current-password" /></div>
        <button type="submit" class="btn primary">Save Security Question</button>
      </form>
