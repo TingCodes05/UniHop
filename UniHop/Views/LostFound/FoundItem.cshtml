@@ -47,12 +47,6 @@
                         <span>@Model.Category</span>
                     }
 
-                    @if (Model.IncidentDate != default)
-                    {
-                        <span>
-                            Reported date: @Model.IncidentDate.ToString("dd MMM yyyy")
-                        </span>
-                    }
                 </div>
 
                 @if (!string.IsNullOrWhiteSpace(Model.Description))
@@ -62,13 +56,7 @@
                     </p>
                 }
 
-                @if (!string.IsNullOrWhiteSpace(Model.Location))
-                {
-                    <div class="lf-found-location">
-                        <span>Reported location</span>
-                        <strong>@Model.Location</strong>
-                    </div>
-                }
+                <p class="lf-found-help">Incident date and location are withheld for verification. Provide the owner with your own details in the private recovery chat.</p>
             </div>
 
             <form asp-controller="LostFound"
