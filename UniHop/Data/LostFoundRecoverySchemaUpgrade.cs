@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using Microsoft.EntityFrameworkCore;
 
 namespace UniHop.Data;
@@ -7,7 +7,7 @@ namespace UniHop.Data;
 /// Creates and upgrades the Lost & Found recovery and private chat tables.
 ///
 /// This upgrade is safe to run repeatedly. It also consolidates duplicate
-/// recovery records before creating the unique ReportId + FinderId index.
+/// recovery records before creating the unique ReportId + FinderId + OwnerId index.
 /// Chat messages belonging to duplicate recovery records are preserved and
 /// moved to the retained recovery record.
 /// </summary>
@@ -112,7 +112,7 @@ public static class LostFoundRecoverySchemaUpgrade
         // ------------------------------------------------------------
         // 3. Move chat messages from duplicate recovery records.
         //
-        // The lowest recovery ID is retained for each ReportId + FinderId.
+        // The lowest recovery ID is retained for each ReportId + FinderId + OwnerId.
         // ORDER BY + LIMIT 1 avoids the SQLite correlated MIN() issue.
         // ------------------------------------------------------------
 
@@ -126,6 +126,7 @@ public static class LostFoundRecoverySchemaUpgrade
                 INNER JOIN "LostFoundRecoveries" AS retained
                     ON retained."ReportId" = duplicate."ReportId"
                    AND retained."FinderId" = duplicate."FinderId"
+                   AND retained."OwnerId" = duplicate."OwnerId"
                 WHERE duplicate."Id" =
                     "UniHopLostFoundChatMessages"."RecoveryId"
                 ORDER BY retained."Id" ASC
@@ -143,6 +144,7 @@ public static class LostFoundRecoverySchemaUpgrade
                       FROM "LostFoundRecoveries" AS other
                       WHERE other."ReportId" = duplicate."ReportId"
                         AND other."FinderId" = duplicate."FinderId"
+                        AND other."OwnerId" = duplicate."OwnerId"
                         AND other."Id" < duplicate."Id"
                   )
             );
@@ -164,13 +166,15 @@ public static class LostFoundRecoverySchemaUpgrade
                     "LostFoundRecoveries"."ReportId"
                   AND retained."FinderId" =
                     "LostFoundRecoveries"."FinderId"
+                  AND retained."OwnerId" =
+                    "LostFoundRecoveries"."OwnerId"
                   AND retained."Id" <
                     "LostFoundRecoveries"."Id"
             );
             """);
 
         // ------------------------------------------------------------
-        // 4. Enforce one recovery record per report and finder.
+        // 4. Enforce one recovery record per report and finder/owner pair.
         // ------------------------------------------------------------
 
         db.Database.ExecuteSqlRaw(
@@ -181,9 +185,10 @@ public static class LostFoundRecoverySchemaUpgrade
 
         db.Database.ExecuteSqlRaw(
             """
-            CREATE UNIQUE INDEX
-                "IX_LostFoundRecoveries_ReportId_FinderId"
+            CREATE INDEX IF NOT EXISTS "IX_LostFoundRecoveries_ReportId_FinderId"
             ON "LostFoundRecoveries" ("ReportId", "FinderId");
+            CREATE UNIQUE INDEX IF NOT EXISTS "IX_LostFoundRecoveries_ReportId_FinderId_OwnerId"
+            ON "LostFoundRecoveries" ("ReportId", "FinderId", "OwnerId");
             """);
 
         // ------------------------------------------------------------
@@ -203,6 +208,29 @@ public static class LostFoundRecoverySchemaUpgrade
             CREATE INDEX IF NOT EXISTS
                 "IX_LostFoundRecoveries_OwnerId_Status"
             ON "LostFoundRecoveries" ("OwnerId", "Status");
+            """);
+
+        // Existing unsettled claims can be handled directly without admin approval.
+        // Preserve previously scheduled legacy handovers and historical closed claims.
+        db.Database.ExecuteSqlRaw(
+            """
+            INSERT OR IGNORE INTO "LostFoundRecoveries"
+                ("ReportId","FinderId","OwnerId","ProofImageKey","Status","CreatedAt")
+            SELECT r."Id",
+                   CASE WHEN r."Type"='Found' THEN r."ReporterId" ELSE c."ClaimantId" END,
+                   CASE WHEN r."Type"='Found' THEN c."ClaimantId" ELSE r."ReporterId" END,
+                   COALESCE(c."ProofImageKey",''),'Pending',c."CreatedAt"
+            FROM "LostFoundClaims" c
+            JOIN "LostFound" r ON r."Id"=c."ReportId"
+            JOIN "Users" reporter ON reporter."Id"=r."ReporterId"
+            JOIN "Users" claimant ON claimant."Id"=c."ClaimantId"
+            WHERE c."Status" IN ('Pending','Approved')
+              AND r."Status" IN ('Open','Under Review','Matched')
+              AND ((reporter."Role"='Driver' AND claimant."Role"='Passenger')
+                OR (reporter."Role"='Passenger' AND claimant."Role"='Driver'))
+              AND NOT EXISTS (SELECT 1 FROM "LostFoundHandovers" h
+                  WHERE h."ClaimId"=c."Id" AND h."Status" IN ('Scheduled','Completed'))
+            ORDER BY c."Id" DESC;
             """);
 
         transaction.Commit();

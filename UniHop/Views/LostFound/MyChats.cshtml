@@ -1,7 +1,8 @@
 @model List<UniHop.Models.LostFoundChatItemVm>
+@{ bool isObserver = User.IsInRole("Admin"); }
 
 @{
-    ViewData["Title"] = "My Chats";
+    ViewData["Title"] = isObserver ? "Chat History" : "My Chats";
 }
 
 <style>
@@ -135,19 +136,19 @@
 
     <div class="lf-chats-breadcrumb">
         <a asp-controller="LostFound" asp-action="Index">Lost & Found</a>
-        / My Chats
+        / @(isObserver ? "Chat History" : "My Chats")
     </div>
 
     <div class="lf-chats-heading">
-        <h1>My Chats</h1>
-        <p>View and continue your existing Lost & Found conversations.</p>
+        <h1>@(isObserver ? "Lost & Found Chat History" : "My Chats")</h1>
+        <p>@(isObserver ? "Read-only monitoring of driver–passenger interactions, status and timestamps." : "View and continue your direct Lost & Found conversations.")</p>
     </div>
 
     @if (Model.Count == 0)
     {
         <div class="lf-chat-empty">
             <h3>No conversations yet</h3>
-            <p>Your existing Lost & Found chats will appear here.</p>
+            <p>Lost & Found conversations will appear here.</p>
         </div>
     }
     else
@@ -157,21 +158,24 @@
             <div class="lf-chat-card">
                 <div class="lf-chat-info">
                     <span class="lf-chat-role">
-                        You are the @chat.CurrentUserRole
+                        @(isObserver ? "Read-only" : "You are the " + chat.CurrentUserRole)
                     </span>
 
                     <h3>@chat.ItemName</h3>
 
                     <p>Category: @chat.Category</p>
-                    <p>Location: @chat.Location</p>
-                    <p>Conversation with: @chat.OtherPartyName</p>
-                    <p>Recovery status: @chat.RecoveryStatus</p>
-                    <p>Created: @chat.CreatedAt.ToLocalTime().ToString("dd MMM yyyy, hh:mm tt")</p>
+                    <p>Finder: @chat.FinderName (@chat.FinderRole)</p>
+                    <p>Owner: @chat.OwnerName (@chat.OwnerRole)</p>
+                    <p>Report status: @(chat.ReportStatus == "Under Review" ? "In Discussion" : chat.ReportStatus)</p>
+                    <p>Recovery status: @(chat.RecoveryStatus == "Pending" ? "In Discussion" : chat.RecoveryStatus)</p>
+                    <p>Finder confirmed (MYT): @(chat.FinderConfirmedAt?.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") ?? "Waiting")</p>
+                    <p>Owner confirmed (MYT): @(chat.OwnerConfirmedAt?.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") ?? "Waiting")</p>
+                    <p>Created: @chat.CreatedAt.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") MYT</p>
                 </div>
 
                 <a href="/lost-found-chat/@chat.RecoveryId"
                    class="lf-open-chat">
-                    Open Chat
+                    @(isObserver ? "View Chat History" : "Open Chat")
                 </a>
             </div>
         }

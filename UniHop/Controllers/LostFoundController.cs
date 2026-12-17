@@ -59,6 +59,7 @@ public class LostFoundController(
             mine,
             IsAdmin);
 
+        Response.Headers.CacheControl = "private, no-store";
         return View(model);
     }
 
@@ -122,6 +123,7 @@ public class LostFoundController(
             return NotFound();
         }
 
+        Response.Headers.CacheControl = "private, no-store";
         return View(model);
     }
 
@@ -132,6 +134,7 @@ public class LostFoundController(
     [HttpGet]
     public IActionResult Create()
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         return View(new LostFoundReportFormVm());
     }
 
@@ -140,6 +143,7 @@ public class LostFoundController(
     public async Task<IActionResult> Create(
         LostFoundReportFormVm model)
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         if (CurrentUserId is not int userId)
         {
             return Challenge();
@@ -203,6 +207,7 @@ public class LostFoundController(
     [HttpGet]
     public async Task<IActionResult> Edit(int id)
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         if (CurrentUserId is not int userId)
         {
             return Challenge();
@@ -245,6 +250,7 @@ public class LostFoundController(
         int id,
         LostFoundReportFormVm model)
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         if (CurrentUserId is not int userId)
         {
             return Challenge();
@@ -313,15 +319,13 @@ public class LostFoundController(
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Close(int id)
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         if (CurrentUserId is not int userId)
         {
             return Challenge();
         }
 
-        bool closed = await service.CloseReportAsync(
-            id,
-            userId,
-            IsAdmin);
+        bool closed = await service.CloseReportAsync(id, userId);
 
         TempData[closed ? "Success" : "Error"] = closed
             ? "The report has been closed."
@@ -378,6 +382,7 @@ public class LostFoundController(
     [HttpGet]
     public async Task<IActionResult> Claim(int id)
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         if (CurrentUserId is not int userId)
         {
             return Challenge();
@@ -413,6 +418,7 @@ public class LostFoundController(
     public async Task<IActionResult> Claim(
         LostFoundClaimCreateVm model)
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         if (CurrentUserId is not int userId)
         {
             return Challenge();
@@ -450,14 +456,9 @@ public class LostFoundController(
 
         try
         {
-            await service.SubmitClaimAsync(
-                userId,
-                model);
-
-            TempData["Success"] =
-                "Your claim has been submitted for review.";
-
-            return RedirectToAction(nameof(MyClaims));
+            int recoveryId = await service.SubmitClaimAsync(userId, model);
+            TempData["Success"] = "Your claim was submitted. Verify ownership and arrange handover directly in the chat.";
+            return RedirectToAction("Index", "LostFoundChat", new { id = recoveryId });
         }
         catch (InvalidOperationException ex)
         {
@@ -518,6 +519,7 @@ public class LostFoundController(
     [HttpGet]
     public async Task<IActionResult> MyClaims()
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         if (CurrentUserId is not int userId)
         {
             return Challenge();
@@ -533,58 +535,16 @@ public class LostFoundController(
 // Displays existing recovery conversations for the user.
 // =========================================================
 
-[HttpGet]
-public async Task<IActionResult> MyChats()
-{
-    if (!IsPassengerOrDriver)
+    [HttpGet]
+    public async Task<IActionResult> MyChats()
     {
-        return Forbid();
+        if (!IsAdmin && !IsPassengerOrDriver) return Forbid();
+        if (CurrentUserId is not int userId) return Challenge();
+        await service.ExpireReportsAsync();
+        var chats = await service.GetChatsAsync(userId, IsAdmin);
+        Response.Headers.CacheControl = "private, no-store";
+        return View(chats);
     }
-
-    if (CurrentUserId is not int userId)
-    {
-        return Challenge();
-    }
-
-    var chats = await (
-        from recovery in db.LostFoundRecoveries.AsNoTracking()
-
-        join report in db.LostFound.AsNoTracking()
-            on recovery.ReportId equals report.Id
-
-        join finder in db.Users.AsNoTracking()
-            on recovery.FinderId equals finder.Id
-
-        join owner in db.Users.AsNoTracking()
-            on recovery.OwnerId equals owner.Id
-
-        where recovery.FinderId == userId
-           || recovery.OwnerId == userId
-
-        orderby recovery.CreatedAt descending
-
-        select new LostFoundChatItemVm
-        {
-            RecoveryId = recovery.Id,
-            ReportId = report.Id,
-            ItemName = report.ItemName,
-            Category = report.Category,
-            Location = report.Location,
-            RecoveryStatus = recovery.Status,
-            CreatedAt = recovery.CreatedAt,
-
-            OtherPartyName = recovery.FinderId == userId
-                ? owner.FullName
-                : finder.FullName,
-
-            CurrentUserRole = recovery.FinderId == userId
-                ? "Finder"
-                : "Owner"
-        }
-    ).ToListAsync();
-
-    return View(chats);
-}
 
     // =========================================================
     // ADMIN: ALL CLAIMS
@@ -599,215 +559,12 @@ public async Task<IActionResult> MyChats()
             return Forbid();
         }
 
+        await service.ExpireReportsAsync();
         var claims = await service.GetAllClaimsAsync(status);
 
         ViewBag.Status = status;
-
+        Response.Headers.CacheControl = "private, no-store";
         return View(claims);
-    }
-
-    // =========================================================
-    // ADMIN: REVIEW CLAIM - DISPLAY FORM
-    // =========================================================
-
-    [HttpGet]
-    public async Task<IActionResult> ReviewClaim(int id)
-    {
-        if (!IsAdmin)
-        {
-            return Forbid();
-        }
-
-        var claims = await service.GetAllClaimsAsync();
-
-        var claim = claims.FirstOrDefault(x => x.Id == id);
-
-        if (claim is null)
-        {
-            return NotFound();
-        }
-
-        if (claim.Status != "Pending")
-        {
-            TempData["Error"] =
-                "This claim has already been reviewed.";
-
-            return RedirectToAction(nameof(AdminClaims));
-        }
-
-        var model = new LostFoundClaimReviewVm
-        {
-            ClaimId = claim.Id,
-            Status = "Approved"
-        };
-
-        PopulateReviewClaimViewData(claim);
-
-        return View(model);
-    }
-
-    // =========================================================
-    // ADMIN: REVIEW CLAIM - SAVE DECISION
-    // =========================================================
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ReviewClaim(
-        int id,
-        LostFoundClaimReviewVm model)
-    {
-        if (!IsAdmin)
-        {
-            return Forbid();
-        }
-
-        if (id != model.ClaimId)
-        {
-            return BadRequest();
-        }
-
-        if (CurrentUserId is not int adminId)
-        {
-            return Challenge();
-        }
-
-        if (!ModelState.IsValid)
-        {
-            var claims = await service.GetAllClaimsAsync();
-            var claim = claims.FirstOrDefault(x => x.Id == id);
-
-            if (claim is null)
-            {
-                return NotFound();
-            }
-
-            if (claim.Status != "Pending")
-            {
-                TempData["Error"] =
-                    "This claim has already been reviewed.";
-
-                return RedirectToAction(nameof(AdminClaims));
-            }
-
-            PopulateReviewClaimViewData(claim);
-
-            return View(model);
-        }
-
-        try
-        {
-            bool reviewed = await service.ReviewClaimAsync(
-                id,
-                adminId,
-                model);
-
-            TempData[reviewed ? "Success" : "Error"] = reviewed
-                ? "The claim has been reviewed successfully."
-                : "The claim could not be reviewed. It may already have been processed.";
-        }
-        catch (InvalidOperationException ex)
-        {
-            TempData["Error"] = ex.Message;
-        }
-        catch (DbUpdateException)
-        {
-            TempData["Error"] =
-                "The claim decision could not be saved. Please try again.";
-        }
-
-        return RedirectToAction(nameof(AdminClaims));
-    }
-
-    // =========================================================
-    // ADMIN: SCHEDULE HANDOVER - DISPLAY FORM
-    // =========================================================
-
-    [HttpGet]
-    public async Task<IActionResult> ScheduleHandover(
-        int claimId)
-    {
-        if (!IsAdmin)
-        {
-            return Forbid();
-        }
-
-        var claims = await service.GetAllClaimsAsync();
-
-        var claim = claims.FirstOrDefault(x =>
-            x.Id == claimId);
-
-        if (claim is null)
-        {
-            return NotFound();
-        }
-
-        if (claim.Status != "Approved")
-        {
-            TempData["Error"] =
-                "Only approved claims can be scheduled for handover.";
-
-            return RedirectToAction(nameof(AdminClaims));
-        }
-
-        return View(new LostFoundHandoverScheduleVm
-        {
-            ClaimId = claimId,
-            ScheduledAt = DateTime.Now.AddDays(1)
-        });
-    }
-
-    // =========================================================
-    // ADMIN: SCHEDULE HANDOVER - SAVE
-    // =========================================================
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> ScheduleHandover(
-        LostFoundHandoverScheduleVm model)
-    {
-        if (!IsAdmin)
-        {
-            return Forbid();
-        }
-
-        if (!ModelState.IsValid)
-        {
-            return View(model);
-        }
-
-        if (CurrentUserId is not int adminId)
-        {
-            return Challenge();
-        }
-
-        try
-        {
-            await service.ScheduleHandoverAsync(
-                model.ClaimId,
-                adminId,
-                model);
-
-            TempData["Success"] =
-                "The handover has been scheduled successfully.";
-
-            return RedirectToAction(nameof(AdminClaims));
-        }
-        catch (InvalidOperationException ex)
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                ex.Message);
-
-            return View(model);
-        }
-        catch (DbUpdateException)
-        {
-            ModelState.AddModelError(
-                string.Empty,
-                "The handover could not be scheduled. Please try again.");
-
-            return View(model);
-        }
     }
 
     // =========================================================
@@ -819,6 +576,7 @@ public async Task<IActionResult> MyChats()
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> ConfirmHandover(int id)
     {
+        if (!IsPassengerOrDriver || IsAdmin) return Forbid();
         if (CurrentUserId is not int userId)
         {
             return Challenge();
@@ -847,44 +605,6 @@ public async Task<IActionResult> MyChats()
     }
 
     // =========================================================
-    // ADMIN: CANCEL HANDOVER
-    // =========================================================
-
-    [HttpPost]
-    [ValidateAntiForgeryToken]
-    public async Task<IActionResult> CancelHandover(int id)
-    {
-        if (!IsAdmin)
-        {
-            return Forbid();
-        }
-
-        if (CurrentUserId is not int adminId)
-        {
-            return Challenge();
-        }
-
-        var handover = await db.LostFoundHandovers
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == id);
-
-        if (handover is null)
-        {
-            return NotFound();
-        }
-
-        bool cancelled = await service.CancelHandoverAsync(
-            id,
-            adminId);
-
-        TempData[cancelled ? "Success" : "Error"] = cancelled
-            ? "The handover has been cancelled."
-            : "The handover could not be cancelled.";
-
-        return RedirectToAction(nameof(AdminClaims));
-    }
-
-    // =========================================================
     // FOUND ITEM - DISPLAY FORM
     // Only Passenger and Driver can submit a found-item report.
     // =========================================================
@@ -892,7 +612,7 @@ public async Task<IActionResult> MyChats()
     [HttpGet]
     public async Task<IActionResult> FoundItem(int id)
     {
-        if (!IsPassengerOrDriver)
+        if (!IsPassengerOrDriver || IsAdmin)
         {
             return Forbid();
         }
@@ -908,8 +628,10 @@ public async Task<IActionResult> MyChats()
 
         if (report is null ||
             report.Type != "Lost" ||
-            report.Status != "Open" ||
-            report.ReporterId == userId)
+            report.Status is not ("Open" or "Under Review") ||
+            report.ReporterId == userId ||
+            (report.ExpiresAt.HasValue && report.ExpiresAt.Value <= DateTime.UtcNow) ||
+            !await service.CanInteractAsync(report.ReporterId, userId))
         {
             return NotFound();
         }
@@ -934,9 +656,7 @@ public async Task<IActionResult> MyChats()
             ReportId = report.Id,
             ItemName = report.ItemName,
             Category = report.Category,
-            Description = report.Description,
-            Location = report.Location,
-            IncidentDate = report.IncidentDate
+            Description = report.Description
         });
     }
 
@@ -949,7 +669,7 @@ public async Task<IActionResult> MyChats()
     public async Task<IActionResult> FoundItem(
         LostFoundRecoveryVm model)
     {
-        if (!IsPassengerOrDriver)
+        if (!IsPassengerOrDriver || IsAdmin)
         {
             return Forbid();
         }
@@ -959,14 +679,17 @@ public async Task<IActionResult> MyChats()
             return Challenge();
         }
 
+        await using var transaction = await db.Database.BeginTransactionAsync();
         var report = await db.LostFound
             .FirstOrDefaultAsync(x =>
                 x.Id == model.ReportId);
 
         if (report is null ||
             report.Type != "Lost" ||
-            report.Status != "Open" ||
-            report.ReporterId == userId)
+            report.Status is not ("Open" or "Under Review") ||
+            report.ReporterId == userId ||
+            (report.ExpiresAt.HasValue && report.ExpiresAt.Value <= DateTime.UtcNow) ||
+            !await service.CanInteractAsync(report.ReporterId, userId))
         {
             return NotFound();
         }
@@ -1035,8 +758,14 @@ public async Task<IActionResult> MyChats()
             };
 
             db.LostFoundRecoveries.Add(recovery);
-
+            report.Status = "Under Review";
+            db.LostFoundActivities.Add(new LostFoundActivity
+            {
+                ReportId = report.Id, ActorId = userId, Action = "Recovery Chat Opened",
+                Details = "A finder submitted proof and opened a direct conversation.", CreatedAt = DateTime.UtcNow
+            });
             await db.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             TempData["Success"] =
                 "Your found-item report has been submitted. You can now contact the owner.";
@@ -1070,20 +799,6 @@ public async Task<IActionResult> MyChats()
 
             return View(model);
         }
-    }
-
-    // =========================================================
-    // REVIEW CLAIM FORM DATA
-    // =========================================================
-
-    private void PopulateReviewClaimViewData(
-        LostFoundClaimItemVm claim)
-    {
-        ViewBag.ClaimDetails = claim.ClaimDetails;
-        ViewBag.ProofDetails = claim.ProofDetails;
-        ViewBag.ItemName = claim.ItemName;
-        ViewBag.ClaimantName = claim.ClaimantName;
-        ViewBag.HasProofImage = claim.HasProofImage;
     }
 
     // =========================================================
@@ -1128,7 +843,5 @@ public async Task<IActionResult> MyChats()
         model.ItemName = report.ItemName;
         model.Category = report.Category;
         model.Description = report.Description;
-        model.Location = report.Location;
-        model.IncidentDate = report.IncidentDate;
     }
 }

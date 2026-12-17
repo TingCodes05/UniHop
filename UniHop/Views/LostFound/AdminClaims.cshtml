@@ -1,7 +1,7 @@
 @model List<UniHop.Models.LostFoundClaimItemVm>
 
 @{
-    ViewData["Title"] = "Manage Claims";
+    ViewData["Title"] = "Claim Records";
 
     string currentStatus = ViewBag.Status as string ?? "";
 
@@ -10,6 +10,7 @@
         return (status ?? "").ToLowerInvariant() switch
         {
             "approved" => "lf-admin-status-approved",
+            "completed" => "lf-admin-status-approved",
             "rejected" => "lf-admin-status-rejected",
             "pending" => "lf-admin-status-pending",
             _ => "lf-admin-status-default"
@@ -468,16 +469,15 @@
             Lost &amp; Found
         </a>
         <span>/</span>
-        <span>Manage Claims</span>
+        <span>Claim Records</span>
     </nav>
 
     <header class="lf-admin-heading">
         <div>
             <span class="lf-admin-eyebrow">Administrator Panel</span>
-            <h1>Manage Claims</h1>
+            <h1>Claim Records</h1>
             <p>
-                Review ownership claims, inspect supporting evidence
-                and record administrator decisions.
+                View claim status, timestamps, and conversation history. Admin cannot approve or change a claim.
             </p>
         </div>
 
@@ -491,7 +491,7 @@
     @{
         int totalClaims = Model?.Count ?? 0;
         int pendingCount = Model?.Count(x => x.Status == "Pending") ?? 0;
-        int approvedCount = Model?.Count(x => x.Status == "Approved") ?? 0;
+        int approvedCount = Model?.Count(x => x.Status == "Completed" || x.Status == "Approved") ?? 0;
         int rejectedCount = Model?.Count(x => x.Status == "Rejected") ?? 0;
     }
 
@@ -503,12 +503,12 @@
         </div>
 
         <div class="lf-admin-stat">
-            <div class="lf-admin-stat-label">Pending Review</div>
+            <div class="lf-admin-stat-label">In Discussion</div>
             <div class="lf-admin-stat-value">@pendingCount</div>
         </div>
 
         <div class="lf-admin-stat">
-            <div class="lf-admin-stat-label">Approved</div>
+            <div class="lf-admin-stat-label">Returned / Previously Approved</div>
             <div class="lf-admin-stat-value">@approvedCount</div>
         </div>
 
@@ -538,13 +538,17 @@
 
                 <option value="Pending"
                         selected="@(currentStatus == "Pending")">
-                    Pending
+                    In Discussion
                 </option>
 
                 <option value="Approved"
                         selected="@(currentStatus == "Approved")">
                     Approved
                 </option>
+
+                <option value="Completed" selected="@(currentStatus == "Completed")">Completed</option>
+                <option value="Cancelled" selected="@(currentStatus == "Cancelled")">Cancelled</option>
+                <option value="Expired" selected="@(currentStatus == "Expired")">Expired</option>
 
                 <option value="Rejected"
                         selected="@(currentStatus == "Rejected")">
@@ -602,7 +606,7 @@
                         <span class="lf-admin-status @StatusClass(claim.Status)">
                             @(string.IsNullOrWhiteSpace(claim.Status)
                                 ? "Unknown"
-                                : claim.Status)
+                                : claim.Status == "Pending" ? "In Discussion" : claim.Status)
                         </span>
 
                     </header>
@@ -636,7 +640,7 @@
                                     Claim Explanation
                                 </div>
 
-                                <div class="lf-admin-value">
+                                <div class="lf-admin-value" style="white-space:pre-wrap;overflow-wrap:anywhere">
                                     @claim.ClaimDetails
                                 </div>
                             </div>
@@ -703,7 +707,7 @@
                             {
                                 <div class="lf-admin-section lf-admin-section-full">
                                     <div class="lf-admin-label">
-                                        Administrator Review Note
+                                        Claim Update
                                     </div>
 
                                     <div class="lf-admin-review-note">
@@ -719,7 +723,7 @@
                             <span>
                                 Submitted:
                                 <strong>
-                                    @claim.CreatedAt.ToString("dd MMM yyyy, hh:mm tt")
+                                    @claim.CreatedAt.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") MYT
                                 </strong>
                             </span>
 
@@ -728,7 +732,7 @@
                                 <span>
                                     Reviewed:
                                     <strong>
-                                        @claim.ReviewedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
+                                        @claim.ReviewedAt.Value.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") MYT
                                     </strong>
                                 </span>
                             }
@@ -738,7 +742,7 @@
                                 <span>
                                     Updated:
                                     <strong>
-                                        @claim.UpdatedAt.Value.ToString("dd MMM yyyy, hh:mm tt")
+                                        @claim.UpdatedAt.Value.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") MYT
                                     </strong>
                                 </span>
                             }
@@ -756,23 +760,9 @@
                             View Report
                         </a>
 
-                        @if (claim.Status == "Pending")
+                        @if (claim.RecoveryId.HasValue)
                         {
-                            <a asp-controller="LostFound"
-                               asp-action="ReviewClaim"
-                               asp-route-id="@claim.Id"
-                               class="lf-admin-btn lf-admin-btn-review">
-                                Review Claim
-                            </a>
-                        }
-                        else if (claim.Status == "Approved")
-                        {
-                            <a asp-controller="LostFound"
-                               asp-action="ScheduleHandover"
-                               asp-route-claimId="@claim.Id"
-                               class="lf-admin-btn lf-admin-btn-primary">
-                                Schedule Handover
-                            </a>
+                            <a href="/lost-found-chat/@claim.RecoveryId.Value" class="lf-admin-btn lf-admin-btn-primary">View Chat History</a>
                         }
 
                     </footer>

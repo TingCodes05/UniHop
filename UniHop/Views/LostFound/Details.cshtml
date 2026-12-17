@@ -16,6 +16,7 @@
             "approved" => "lf-status-approved",
             "rejected" => "lf-status-rejected",
             "pending" => "lf-status-pending",
+            "in discussion" => "lf-status-pending",
             "scheduled" => "lf-status-scheduled",
             "completed" => "lf-status-completed",
             "cancelled" => "lf-status-cancelled",
@@ -634,7 +635,7 @@
         </div>
 
         <span class="lf-status @StatusClass(Model.Report.Status)">
-            @Model.Report.Status
+            @(Model.Report.Status == "Under Review" ? "In Discussion" : Model.Report.Status)
         </span>
     </div>
 
@@ -712,23 +713,36 @@
                             <div class="lf-info-value">@Model.Report.Category</div>
                         </div>
 
+                        @if (Model.Report.CanViewVerificationDetails)
+                        {
                         <div class="lf-info-item">
-                            <div class="lf-info-label">Location</div>
+                            <div class="lf-info-label">Private incident location</div>
                             <div class="lf-info-value">@Model.Report.Location</div>
                         </div>
 
                         <div class="lf-info-item">
-                            <div class="lf-info-label">Incident Date</div>
+                            <div class="lf-info-label">Private incident date</div>
                             <div class="lf-info-value">
                                 @Model.Report.IncidentDate.ToString("dd MMM yyyy")
                             </div>
                         </div>
+
+                        }
+                        else
+                        {
+                            <div class="lf-info-item">
+                                <div class="lf-info-label">Ownership verification</div>
+                                <div class="lf-info-value">Incident date and location are withheld.</div>
+                            </div>
+                        }
 
                         <div class="lf-info-item">
                             <div class="lf-info-label">Reported By</div>
                             <div class="lf-info-value">@Model.Report.ReporterName</div>
                         </div>
 
+                        @if (Model.Report.CanViewVerificationDetails)
+                        {
                         <div class="lf-info-item">
                             <div class="lf-info-label">Date Published</div>
                             <div class="lf-info-value">
@@ -736,12 +750,14 @@
                             </div>
                         </div>
 
+                        }
+
                         <div class="lf-info-item">
                             <div class="lf-info-label">Claims Received</div>
                             <div class="lf-info-value">@Model.Report.ClaimCount</div>
                         </div>
 
-                        @if (Model.Report.ExpiresAt.HasValue)
+                        @if (Model.Report.CanViewVerificationDetails && Model.Report.ExpiresAt.HasValue)
                         {
                             <div class="lf-info-item">
                                 <div class="lf-info-label">Expiry Date</div>
@@ -751,7 +767,7 @@
                             </div>
                         }
 
-                        @if (Model.Report.ClosedAt.HasValue)
+                        @if (Model.Report.CanViewVerificationDetails && Model.Report.ClosedAt.HasValue)
                         {
                             <div class="lf-info-item">
                                 <div class="lf-info-label">Closed Date</div>
@@ -772,6 +788,11 @@
                        class="lf-btn lf-btn-secondary">
                         Edit Report
                     </a>
+                }
+
+                @if (Model.CanFind)
+                {
+                    <a asp-action="FoundItem" asp-route-id="@Model.Report.Id" class="lf-btn lf-btn-primary">I Found This Item</a>
                 }
 
                 @if (Model.CanClaim)
@@ -804,6 +825,35 @@
             </div>
         </div>
     </section>
+
+    @if (Model.Chats.Count > 0 || User.IsInRole("Admin") || Model.Report.IsOwner)
+    {
+        <section class="lf-panel">
+            <div class="lf-panel-header">
+                <h2>Recovery Conversations</h2>
+                <p>@(User.IsInRole("Admin") ? "Read-only access to conversation history and return status." : "Verify ownership and arrange the item return directly in chat.")</p>
+            </div>
+            <div class="lf-panel-body">
+                @if (Model.Chats.Count == 0)
+                {
+                    <p>No conversations yet.</p>
+                }
+                @foreach (var chat in Model.Chats)
+                {
+                    <article class="lf-claim-card" style="margin-bottom:12px">
+                        <div class="lf-claim-top">
+                            <strong>@chat.FinderName (@chat.FinderRole) · @chat.OwnerName (@chat.OwnerRole)</strong>
+                            <span class="lf-status @StatusClass(chat.RecoveryStatus)">@(chat.RecoveryStatus == "Pending" ? "In Discussion" : chat.RecoveryStatus)</span>
+                        </div>
+                        <p>Opened: @chat.CreatedAt.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") MYT</p>
+                        <p>Finder confirmed (MYT): @(chat.FinderConfirmedAt?.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") ?? "Waiting")</p>
+                        <p>Owner confirmed (MYT): @(chat.OwnerConfirmedAt?.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") ?? "Waiting")</p>
+                        <a class="lf-btn lf-btn-secondary" href="/lost-found-chat/@chat.RecoveryId">@(User.IsInRole("Admin") ? "View Chat History" : "Open Chat")</a>
+                    </article>
+                }
+            </div>
+        </section>
+    }
 
     <!-- HANDOVER ARRANGEMENT -->
     @if (Model.Handover != null)
@@ -933,13 +983,13 @@
                                 </span>
 
                                 <span class="lf-status @StatusClass(claim.Status)">
-                                    @claim.Status
+                                    @(claim.Status == "Pending" ? "In Discussion" : claim.Status)
                                 </span>
                             </div>
 
                             <div class="lf-claim-section">
                                 <strong>Claim Details</strong>
-                                <p>@claim.ClaimDetails</p>
+                                <p style="white-space:pre-wrap;overflow-wrap:anywhere">@claim.ClaimDetails</p>
                             </div>
 
                             @if (!string.IsNullOrWhiteSpace(claim.ProofDetails))
@@ -974,7 +1024,7 @@
                             @if (!string.IsNullOrWhiteSpace(claim.ReviewNote))
                             {
                                 <div class="lf-claim-section">
-                                    <strong>Admin Review Note</strong>
+                                    <strong>Claim Update</strong>
                                     <p>@claim.ReviewNote</p>
                                 </div>
                             }
@@ -998,6 +1048,8 @@
         </div>
     </section>
 
+    @if (Model.Report.CanViewVerificationDetails)
+    {
     <!-- ACTIVITY HISTORY -->
     <section class="lf-panel">
         <div class="lf-panel-header">
@@ -1043,4 +1095,5 @@
             }
         </div>
     </section>
+    }
 </div>

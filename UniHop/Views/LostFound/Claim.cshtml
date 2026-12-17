@@ -401,8 +401,7 @@
         <h1>Submit a Claim</h1>
         <p>
             Think this item belongs to you? Provide enough information
-            to help the report owner and UniHop administrator verify
-            your claim.
+            to help the finder verify your ownership. Submitting opens a direct chat; no admin approval is required.
         </p>
     </header>
 
@@ -435,6 +434,18 @@
                     Explain Your Claim
                 </h3>
 
+                <p class="lf-claim-help">The report's incident date and location are private. Enter your own recollection so the finder can compare it with the original report.</p>
+                <div class="lf-claim-field">
+                    <label asp-for="ClaimedIncidentDate">Approximate date lost / found <span class="lf-claim-required">*</span></label>
+                    <input asp-for="ClaimedIncidentDate" type="date" class="lf-claim-input" required />
+                    <span asp-validation-for="ClaimedIncidentDate" class="lf-claim-error"></span>
+                </div>
+                <div class="lf-claim-field">
+                    <label asp-for="ClaimedLocation">Where did you lose / find the item? <span class="lf-claim-required">*</span></label>
+                    <input asp-for="ClaimedLocation" class="lf-claim-input" maxlength="140" placeholder="Enter the location from your own recollection" required />
+                    <span asp-validation-for="ClaimedLocation" class="lf-claim-error"></span>
+                </div>
+
                 <div class="lf-claim-field">
                     <label asp-for="ClaimDetails">
                         Why do you believe this item belongs to you?
@@ -444,17 +455,17 @@
                     <textarea asp-for="ClaimDetails"
                               id="ClaimDetails"
                               class="lf-claim-textarea"
-                              maxlength="1000"
-                              placeholder="Explain when and where you lost the item, how you recognise it, and any other details that can help verify ownership."></textarea>
+                              maxlength="750"
+                              placeholder="Explain why the item is yours and how you recognise it."></textarea>
 
                     <div class="lf-claim-help">
                         Please provide at least 10 characters.
-                        Maximum 1,000 characters.
+                        Maximum 750 characters.
                     </div>
 
                     <div class="lf-claim-counter"
                          id="claimDetailsCounter">
-                        0 / 1,000
+                        0 / 750
                     </div>
 
                     <span asp-validation-for="ClaimDetails"
@@ -556,8 +567,7 @@
                     <div>
                         <strong>Important:</strong>
                         Submitting a claim does not automatically confirm
-                        ownership. The claim will be reviewed before
-                        a handover can be arranged. Please provide truthful
+                        ownership. You and the finder can arrange handover directly through chat. Please provide truthful
                         information and only upload photos you are
                         authorised to share.
                     </div>
@@ -575,7 +585,7 @@
                     <button type="submit"
                             class="lf-claim-btn lf-claim-btn-primary"
                             id="submitClaimButton">
-                        Submit Claim
+                        Submit Claim &amp; Open Chat
                     </button>
 
                 </div>
@@ -632,7 +642,7 @@
                 }
 
                 counter.textContent =
-                    input.value.length + " / 1,000";
+                    input.value.length + " / " + input.maxLength.toLocaleString();
             }
 
             if (claimDetails) {

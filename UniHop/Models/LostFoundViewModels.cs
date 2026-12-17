@@ -77,6 +77,7 @@ public class LostFoundReportItemVm
     public int ReporterId { get; set; }
 
     public string ReporterName { get; set; } = "";
+    public string ReporterRole { get; set; } = "";
 
     public string Type { get; set; } = "";
 
@@ -102,6 +103,7 @@ public class LostFoundReportItemVm
 
     public bool IsOwner { get; set; }
 
+    public bool CanViewVerificationDetails { get; set; }
     public int ClaimCount { get; set; }
 }
 
@@ -119,6 +121,8 @@ public class LostFoundDetailsVm
     public bool CanDelete { get; set; }
 
     public bool CanClaim { get; set; }
+    public bool CanFind { get; set; }
+    public List<LostFoundChatItemVm> Chats { get; set; } = [];
 
     public List<LostFoundClaimItemVm> Claims { get; set; } = [];
 
@@ -136,8 +140,16 @@ public class LostFoundClaimCreateVm
 {
     public int ReportId { get; set; }
 
+    [Required(ErrorMessage = "Enter the approximate date you lost or found the item.")]
+    [DataType(DataType.Date)]
+    public DateTime? ClaimedIncidentDate { get; set; }
+
+    [Required(ErrorMessage = "Enter where you lost or found the item.")]
+    [StringLength(140)]
+    public string ClaimedLocation { get; set; } = "";
+
     [Required]
-    [StringLength(1000, MinimumLength = 10)]
+    [StringLength(750, MinimumLength = 10)]
     public string ClaimDetails { get; set; } = "";
 
     [StringLength(1000)]
@@ -158,6 +170,7 @@ public class LostFoundClaimItemVm
     public int Id { get; set; }
 
     public int ReportId { get; set; }
+    public int? RecoveryId { get; set; }
 
     public string ItemName { get; set; } = "";
 
@@ -185,43 +198,6 @@ public class LostFoundClaimItemVm
     public DateTime? UpdatedAt { get; set; }
 
     public bool IsOwner { get; set; }
-}
-
-
-// =====================================================
-// CLAIM REVIEW
-// Used by administrators to approve or reject claims.
-// =====================================================
-
-public class LostFoundClaimReviewVm
-{
-    public int ClaimId { get; set; }
-
-    [Required]
-    public string Status { get; set; } = "Approved";
-
-    [StringLength(600)]
-    public string? ReviewNote { get; set; }
-}
-
-
-// =====================================================
-// HANDOVER SCHEDULING
-// =====================================================
-
-public class LostFoundHandoverScheduleVm
-{
-    public int ClaimId { get; set; }
-
-    [Required]
-    public DateTime ScheduledAt { get; set; }
-
-    [Required]
-    [StringLength(200)]
-    public string Location { get; set; } = "";
-
-    [StringLength(600)]
-    public string? Notes { get; set; }
 }
 
 
@@ -299,9 +275,7 @@ public class LostFoundRecoveryVm
 
     public string Description { get; set; } = "";
 
-    public string Location { get; set; } = "";
 
-    public DateTime IncidentDate { get; set; }
 
     // Required proof photo for a found-item recovery report.
     [Required(ErrorMessage = "Please upload a photo.")]
@@ -323,7 +297,6 @@ public class LostFoundChatItemVm
 
     public string Category { get; set; } = "";
 
-    public string Location { get; set; } = "";
 
     public string RecoveryStatus { get; set; } = "";
 
@@ -332,4 +305,11 @@ public class LostFoundChatItemVm
     public string OtherPartyName { get; set; } = "";
 
     public string CurrentUserRole { get; set; } = "";
+    public string FinderName { get; set; } = "";
+    public string FinderRole { get; set; } = "";
+    public string OwnerName { get; set; } = "";
+    public string OwnerRole { get; set; } = "";
+    public string ReportStatus { get; set; } = "";
+    public DateTime? FinderConfirmedAt { get; set; }
+    public DateTime? OwnerConfirmedAt { get; set; }
 }

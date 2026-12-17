@@ -8,6 +8,7 @@
         return (status ?? "").ToLowerInvariant() switch
         {
             "approved" => "lf-claim-status-approved",
+            "completed" => "lf-claim-status-approved",
             "rejected" => "lf-claim-status-rejected",
             "pending" => "lf-claim-status-pending",
             _ => "lf-claim-status-default"
@@ -18,9 +19,10 @@
     {
         return (status ?? "").ToLowerInvariant() switch
         {
-            "approved" => "Your claim has been approved. Check the report details for handover arrangements.",
-            "rejected" => "Your claim was not approved. Please review the administrator's feedback.",
-            "pending" => "Your claim is waiting for administrator review.",
+            "approved" => "Open the direct conversation or report details to arrange the handover.",
+            "completed" => "Both parties confirmed the return.",
+            "rejected" => "The report poster declined the match.",
+            "pending" => "Contact the finder in chat to verify ownership and arrange the item return.",
             _ => "Check the report details for the latest information."
         };
     }
@@ -459,7 +461,7 @@
             <h1>My Claims</h1>
             <p>
                 Track your submitted claims, supporting evidence
-                and administrator decisions.
+                and direct return progress.
             </p>
         </div>
 
@@ -473,7 +475,7 @@
     @{
         int totalClaims = Model?.Count ?? 0;
         int pendingClaims = Model?.Count(x => x.Status == "Pending") ?? 0;
-        int approvedClaims = Model?.Count(x => x.Status == "Approved") ?? 0;
+        int approvedClaims = Model?.Count(x => x.Status == "Completed" || x.Status == "Approved") ?? 0;
     }
 
     <section class="lf-myclaims-summary">
@@ -489,7 +491,7 @@
 
         <div class="lf-myclaims-stat">
             <div class="lf-myclaims-stat-label">
-                Awaiting Review
+                In Discussion
             </div>
             <div class="lf-myclaims-stat-value">
                 @pendingClaims
@@ -498,7 +500,7 @@
 
         <div class="lf-myclaims-stat">
             <div class="lf-myclaims-stat-label">
-                Approved Claims
+                Returned / Previously Approved
             </div>
             <div class="lf-myclaims-stat-value">
                 @approvedClaims
@@ -556,7 +558,7 @@
                         <span class="lf-claim-status @StatusClass(claim.Status)">
                             @(string.IsNullOrWhiteSpace(claim.Status)
                                 ? "Unknown"
-                                : claim.Status)
+                                : claim.Status == "Pending" ? "In Discussion" : claim.Status)
                         </span>
 
                     </header>
@@ -571,7 +573,7 @@
                             Your Claim Explanation
                         </div>
 
-                        <div class="lf-myclaims-text">
+                        <div class="lf-myclaims-text" style="white-space:pre-wrap;overflow-wrap:anywhere">
                             @claim.ClaimDetails
                         </div>
 
@@ -614,7 +616,7 @@
                                     <strong>Proof photo submitted</strong>
                                     <p>
                                         Your supporting photo is stored privately.
-                                        Only you, the report owner and an administrator
+                                        Only you, the report poster and an administrator
                                         can access this image.
                                     </p>
                                 </div>
@@ -631,7 +633,7 @@
                         @if (!string.IsNullOrWhiteSpace(claim.ReviewNote))
                         {
                             <div class="lf-myclaims-review-note">
-                                <strong>Administrator Feedback</strong>
+                                <strong>Claim Update</strong>
                                 <p>@claim.ReviewNote</p>
                             </div>
                         }
@@ -670,6 +672,11 @@
                     </div>
 
                     <footer class="lf-myclaims-card-footer">
+                        @if (claim.RecoveryId.HasValue)
+                        {
+                            <a href="/lost-found-chat/@claim.RecoveryId.Value" class="lf-myclaims-btn lf-myclaims-btn-primary">Open Chat</a>
+                        }
+
 
                         <a asp-controller="LostFound"
                            asp-action="Details"

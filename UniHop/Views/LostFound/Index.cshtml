@@ -57,6 +57,8 @@
     };
 
     bool isAdmin = User.IsInRole("Admin");
+    bool OppositeRole(string role) => !isAdmin && ((User.IsInRole("Driver") && role == "Passenger") ||
+        (User.IsInRole("Passenger") && role == "Driver"));
 }
 
 <div class="lf-page">
@@ -707,7 +709,14 @@
         <div class="lf-heading">
             <div class="lf-eyebrow">UniHop Community Support</div>
             <h1>Lost &amp; Found Management</h1>
-            <p>Report lost belongings, share found items and help reunite belongings with their owners.</p>
+            @if (isAdmin)
+            {
+                <p>Read-only monitoring of reports, claim status, timestamps and driver–passenger chat history.</p>
+            }
+            else
+            {
+                <p>Report lost belongings, share found items and arrange their return directly.</p>
+            }
         </div>
 
         <div class="lf-header-actions">
@@ -721,9 +730,12 @@
                 ↓ Export CSV
             </a>
 
+            @if (!isAdmin)
+            {
             <a asp-action="Create" class="lf-btn lf-btn-primary">
                 + Create Report
             </a>
+            }
         </div>
     </div>
 
@@ -754,11 +766,14 @@
             <div class="lf-stat-note">Reports currently requiring attention</div>
         </div>
 
+        @if (!isAdmin)
+        {
         <div class="lf-stat">
             <div class="lf-stat-label">MY REPORTS</div>
             <div class="lf-stat-value">@Model.MyReports</div>
             <div class="lf-stat-note">Reports submitted by you</div>
         </div>
+        }
     </div>
 
     <nav class="lf-tabs" aria-label="Lost and Found navigation">
@@ -767,28 +782,16 @@
             All Reports
         </a>
 
-        <a asp-action="Index"
-           asp-route-mine="true"
-           class="lf-tab @(Model.MyReportsOnly ? "active" : "")">
-            My Reports
-        </a>
-
-        <a asp-action="MyClaims" class="lf-tab">
-            My Claims
-        </a>
-
-        @if (User.IsInRole("Passenger") || User.IsInRole("Driver"))
-    {
-        <a asp-action="MyChats" class="lf-tab">
-        My Chats
-        </a>
-    }
-
-        @if (isAdmin)
+        @if (!isAdmin)
         {
-            <a asp-action="AdminClaims" class="lf-tab">
-                Claim Management
-            </a>
+            <a asp-action="Index" asp-route-mine="true" class="lf-tab @(Model.MyReportsOnly ? "active" : "")">My Reports</a>
+            <a asp-action="MyClaims" class="lf-tab">My Claims</a>
+            <a asp-action="MyChats" class="lf-tab">My Chats</a>
+        }
+        else
+        {
+            <a asp-action="AdminClaims" class="lf-tab">Claim Records</a>
+            <a asp-action="MyChats" class="lf-tab">Chat History</a>
         }
     </nav>
 
@@ -812,7 +815,7 @@
                            name="search"
                            value="@Model.Search"
                            maxlength="100"
-                           placeholder="Item name, description or location..." />
+                           placeholder="Item name or description..." />
                 </div>
 
                 <div class="lf-field">
@@ -846,7 +849,7 @@
                         {
                             <option value="@status"
                                     selected="@(string.Equals(Model.Status, status, StringComparison.OrdinalIgnoreCase))">
-                                @status
+                                @(status == "Under Review" ? "In Discussion" : status)
                             </option>
                         }
                     </select>
@@ -902,7 +905,7 @@
                             </span>
 
                             <span class="lf-badge @StatusClass(report.Status)">
-                                @report.Status
+                                @(report.Status == "Under Review" ? "In Discussion" : report.Status)
                             </span>
 
                             @if (report.IsOwner)
@@ -922,15 +925,19 @@
                         </p>
 
                         <div class="lf-card-meta">
-                            <span>⌖ Location: @report.Location</span>
                             <span>Posted by: @report.ReporterName</span>
-                            <span>Incident date: @report.IncidentDate.ToString("dd MMM yyyy")</span>
-                            <span>Posted on: @report.CreatedAt.ToLocalTime().ToString("dd MMM yyyy")</span>
-
-                            @if (report.ExpiresAt.HasValue &&
-                                 !string.Equals(report.Status, "Expired", StringComparison.OrdinalIgnoreCase))
+                            @if (isAdmin)
                             {
-                                <span>Expires on: @report.ExpiresAt.Value.ToLocalTime().ToString("dd MMM yyyy")</span>
+                                <span>Incident date: @report.IncidentDate.ToString("dd MMM yyyy")</span>
+                                <span>Reported: @report.CreatedAt.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") MYT</span>
+                                @if (report.ClosedAt.HasValue)
+                                {
+                                    <span>Closed: @report.ClosedAt.Value.AddHours(8).ToString("dd MMM yyyy, hh:mm tt") MYT</span>
+                                }
+                            }
+                            else
+                            {
+                                <span>Incident date and location are private.</span>
                             }
                         </div>
 
@@ -941,8 +948,8 @@
 
                             <div class="lf-card-footer-actions">
                                 @if (string.Equals(report.Type, "Lost", StringComparison.OrdinalIgnoreCase)
-                                    && !report.IsOwner
-                                    && string.Equals(report.Status, "Open", StringComparison.OrdinalIgnoreCase))
+                                    && !report.IsOwner && OppositeRole(report.ReporterRole)
+                                    && (report.Status is "Open" or "Under Review"))
                                 {
                                     <a asp-action="FoundItem"
                                        asp-route-id="@report.Id"
@@ -952,8 +959,8 @@
                                 }
 
                                 @if (string.Equals(report.Type, "Found", StringComparison.OrdinalIgnoreCase)
-                                    && !report.IsOwner
-                                    && string.Equals(report.Status, "Open", StringComparison.OrdinalIgnoreCase))
+                                    && !report.IsOwner && OppositeRole(report.ReporterRole)
+                                    && (report.Status is "Open" or "Under Review"))
                                 {
                                     <a asp-action="Claim"
                                        asp-route-id="@report.Id"
@@ -981,12 +988,15 @@
             <h3>No Reports Found</h3>
             <p>
                 There are no reports matching your current search or filter.
-                Try changing your filters or create a new report.
+                Try changing your filters.
             </p>
 
+            @if (!isAdmin)
+            {
             <a asp-action="Create" class="lf-btn lf-btn-primary">
                 + Create Report
             </a>
+            }
         </div>
     }
 </div>

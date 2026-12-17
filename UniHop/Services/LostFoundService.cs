@@ -37,6 +37,49 @@ public sealed class LostFoundService(
         "Other"
     ];
 
+    public static bool OppositeRoles(string? first, string? second) =>
+        (first == "Driver" && second == "Passenger") ||
+        (first == "Passenger" && second == "Driver");
+
+    public async Task<bool> CanInteractAsync(int reporterId, int userId)
+    {
+        if (reporterId == userId) return false;
+        var roles = await db.Users.AsNoTracking()
+            .Where(u => u.Id == reporterId || u.Id == userId)
+            .Select(u => new { u.Id, u.Role }).ToListAsync();
+        return OppositeRoles(roles.FirstOrDefault(u => u.Id == reporterId)?.Role,
+            roles.FirstOrDefault(u => u.Id == userId)?.Role);
+    }
+
+    public async Task<List<LostFoundChatItemVm>> GetChatsAsync(int userId, bool isAdmin, int? reportId = null)
+    {
+        int filterId = reportId.GetValueOrDefault();
+        bool filterReport = reportId.HasValue;
+        return await (
+            from recovery in db.LostFoundRecoveries.AsNoTracking()
+            join report in db.LostFound.AsNoTracking() on recovery.ReportId equals report.Id
+            join finder in db.Users.AsNoTracking() on recovery.FinderId equals finder.Id
+            join owner in db.Users.AsNoTracking() on recovery.OwnerId equals owner.Id
+            where (isAdmin || recovery.FinderId == userId || recovery.OwnerId == userId)
+                && (!filterReport || recovery.ReportId == filterId)
+            orderby recovery.CreatedAt descending
+            select new LostFoundChatItemVm
+            {
+                RecoveryId = recovery.Id, ReportId = report.Id,
+                ItemName = report.ItemName, Category = report.Category,
+                RecoveryStatus = recovery.Status == "Pending" &&
+                    (report.Status == Closed || report.Status == Expired || report.Status == Returned)
+                    ? report.Status : recovery.Status,
+                CreatedAt = recovery.CreatedAt, ReportStatus = report.Status,
+                FinderName = finder.FullName, FinderRole = finder.Role,
+                OwnerName = owner.FullName, OwnerRole = owner.Role,
+                FinderConfirmedAt = recovery.FinderConfirmedAt,
+                OwnerConfirmedAt = recovery.OwnerConfirmedAt,
+                OtherPartyName = recovery.FinderId == userId ? owner.FullName : finder.FullName,
+                CurrentUserRole = isAdmin ? "Observer" : recovery.FinderId == userId ? "Finder" : "Owner"
+            }).ToListAsync();
+    }
+
     // =====================================================
     // REPORT LIST
     // =====================================================
@@ -76,7 +119,7 @@ public sealed class LostFoundService(
             query = query.Where(x =>
                 x.ItemName.Contains(keyword) ||
                 x.Description.Contains(keyword) ||
-                x.Location.Contains(keyword));
+                ((isAdmin || x.ReporterId == userId) && x.Location.Contains(keyword)));
         }
 
         if (!string.IsNullOrWhiteSpace(type))
@@ -104,12 +147,14 @@ public sealed class LostFoundService(
                 Id = report.Id,
                 ReporterId = report.ReporterId,
                 ReporterName = user.FullName,
+                ReporterRole = user.Role,
                 Type = report.Type,
                 ItemName = report.ItemName,
                 Category = report.Category,
                 Description = report.Description,
-                Location = report.Location,
-                IncidentDate = report.IncidentDate,
+                Location = (isAdmin || report.ReporterId == userId) ? report.Location : "",
+                IncidentDate = (isAdmin || report.ReporterId == userId) ? report.IncidentDate : default(DateTime),
+                CanViewVerificationDetails = isAdmin || report.ReporterId == userId,
                 CreatedAt = report.CreatedAt,
                 ExpiresAt = report.ExpiresAt,
                 ClosedAt = report.ClosedAt,
@@ -342,12 +387,14 @@ public sealed class LostFoundService(
                 Id = r.Id,
                 ReporterId = r.ReporterId,
                 ReporterName = u.FullName,
+                ReporterRole = u.Role,
                 Type = r.Type,
                 ItemName = r.ItemName,
                 Category = r.Category,
                 Description = r.Description,
-                Location = r.Location,
-                IncidentDate = r.IncidentDate,
+                Location = (isAdmin || r.ReporterId == userId) ? r.Location : "",
+                IncidentDate = (isAdmin || r.ReporterId == userId) ? r.IncidentDate : default(DateTime),
+                CanViewVerificationDetails = isAdmin || r.ReporterId == userId,
                 CreatedAt = r.CreatedAt,
                 ExpiresAt = r.ExpiresAt,
                 ClosedAt = r.ClosedAt,
@@ -378,6 +425,10 @@ public sealed class LostFoundService(
             {
                 Id = c.Id,
                 ReportId = c.ReportId,
+                RecoveryId = db.LostFoundRecoveries.Where(x => x.ReportId == c.ReportId &&
+                    (report.Type == "Found" ? x.FinderId == report.ReporterId && x.OwnerId == c.ClaimantId
+                        : x.FinderId == c.ClaimantId && x.OwnerId == report.ReporterId))
+                    .Select(x => (int?)x.Id).FirstOrDefault(),
                 ItemName = report.ItemName,
                 ClaimantId = c.ClaimantId,
                 ClaimantName = u.FullName,
@@ -410,7 +461,7 @@ public sealed class LostFoundService(
             from a in db.LostFoundActivities.AsNoTracking()
             join u in db.Users.AsNoTracking()
                 on a.ActorId equals u.Id
-            where a.ReportId == reportId
+            where a.ReportId == reportId && (isAdmin || isOwner)
             orderby a.CreatedAt descending
             select new LostFoundActivityItemVm
             {
@@ -430,21 +481,24 @@ public sealed class LostFoundService(
             userId,
             isAdmin);
 
-        bool canClaim =
-            !isOwner &&
-            (report.Status == Open ||
-             report.Status == UnderReview) &&
-            !await db.LostFoundClaims.AnyAsync(c =>
-                c.ReportId == reportId &&
-                c.ClaimantId == userId &&
-                c.Status != Rejected);
+        bool canInteract = !isAdmin && !isOwner &&
+            (report.Status == Open || report.Status == UnderReview) &&
+            await CanInteractAsync(report.ReporterId, userId) &&
+            !await db.LostFoundRecoveries.AnyAsync(c => c.ReportId == reportId &&
+                (c.FinderId == userId || c.OwnerId == userId));
+        bool canClaim = canInteract && report.Type == "Found" &&
+            !await db.LostFoundClaims.AnyAsync(c => c.ReportId == reportId && c.ClaimantId == userId);
+        bool canFind = canInteract && report.Type == "Lost";
+        var chats = await GetChatsAsync(userId, isAdmin, reportId);
 
         return new LostFoundDetailsVm
         {
             Report = report,
-            CanEdit = isOwner && report.Status == Open,
-            CanDelete = isOwner && report.Status != Returned,
+            CanEdit = !isAdmin && isOwner && report.Status == Open,
+            CanDelete = !isAdmin && isOwner && report.Status is not ("Returned" or "Closed" or "Expired"),
             CanClaim = canClaim,
+            CanFind = canFind,
+            Chats = chats,
             Claims = claims,
             Activities = activities,
             Handover = handover
@@ -532,6 +586,10 @@ public sealed class LostFoundService(
             return false;
         }
 
+        if (report.Type != model.Type.Trim() &&
+            await db.LostFoundRecoveries.AnyAsync(x => x.ReportId == reportId))
+            throw new InvalidOperationException("The report type cannot be changed after a recovery conversation exists.");
+
         string? oldImageKey = report.ImageKey;
         string? newImageKey = null;
         if (model.Image is not null)
@@ -594,12 +652,11 @@ public sealed class LostFoundService(
 
     public async Task<bool> CloseReportAsync(
         int reportId,
-        int userId,
-        bool isAdmin = false)
+        int userId)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == reportId);
-        if (report is null || (!isAdmin && report.ReporterId != userId) ||
+        if (report is null || report.ReporterId != userId ||
             report.Status == Returned || report.Status == Expired || report.Status == Closed)
         {
             return false;
@@ -607,6 +664,10 @@ public sealed class LostFoundService(
 
         report.Status = Closed;
         report.ClosedAt = DateTime.UtcNow;
+        var openChats = await db.LostFoundRecoveries.Where(x => x.ReportId == reportId && x.Status == Pending).ToListAsync();
+        foreach (var chat in openChats) chat.Status = Cancelled;
+        var openClaims = await db.LostFoundClaims.Where(x => x.ReportId == reportId && (x.Status == Pending || x.Status == Approved)).ToListAsync();
+        foreach (var claim in openClaims) { claim.Status = Cancelled; claim.UpdatedAt = DateTime.UtcNow; }
         db.LostFoundActivities.Add(new LostFoundActivity
         {
             ReportId = report.Id,
@@ -630,8 +691,16 @@ public sealed class LostFoundService(
         LostFoundClaimCreateVm model)
     {
         if (string.IsNullOrWhiteSpace(model.ClaimDetails) ||
-            model.ClaimDetails.Trim().Length < 10 || model.ClaimDetails.Length > 1000)
-            throw new InvalidOperationException("Please provide claim details between 10 and 1000 characters.");
+            model.ClaimDetails.Trim().Length < 10 || model.ClaimDetails.Length > 750)
+            throw new InvalidOperationException("Please provide claim details between 10 and 750 characters.");
+
+        if (!model.ClaimedIncidentDate.HasValue ||
+            model.ClaimedIncidentDate.Value.Date > DateTime.Today ||
+            model.ClaimedIncidentDate.Value.Date == DateTime.MinValue.Date)
+            throw new InvalidOperationException("Enter a valid approximate incident date that is not in the future.");
+
+        if (string.IsNullOrWhiteSpace(model.ClaimedLocation) || model.ClaimedLocation.Trim().Length > 140)
+            throw new InvalidOperationException("Enter an incident location of up to 140 characters.");
 
         if (model.ProofDetails?.Length > 1000)
             throw new InvalidOperationException("Proof details cannot exceed 1000 characters.");
@@ -641,15 +710,17 @@ public sealed class LostFoundService(
         await using var transaction = await db.Database.BeginTransactionAsync();
 
         var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == model.ReportId);
-        if (report is null || report.ReporterId == userId ||
+        if (report is null || report.Type != "Found" || report.ReporterId == userId ||
+            !await CanInteractAsync(report.ReporterId, userId) ||
             (report.Status != Open && report.Status != UnderReview) ||
             (report.ExpiresAt.HasValue && report.ExpiresAt.Value <= DateTime.UtcNow))
             throw new InvalidOperationException("This report is not available for claiming.");
 
         bool existingClaim = await db.LostFoundClaims.AnyAsync(c =>
-            c.ReportId == model.ReportId && c.ClaimantId == userId && c.Status != Rejected);
-        if (existingClaim)
-            throw new InvalidOperationException("You have already submitted a claim for this report.");
+            c.ReportId == model.ReportId && c.ClaimantId == userId);
+        if (existingClaim || await db.LostFoundRecoveries.AnyAsync(x => x.ReportId == report.Id &&
+                x.FinderId == report.ReporterId && x.OwnerId == userId))
+            throw new InvalidOperationException("You already have a claim or conversation for this report.");
 
         string? proofImageKey = null;
         if (model.ProofImage is not null)
@@ -665,7 +736,7 @@ public sealed class LostFoundService(
             {
                 ReportId = report.Id,
                 ClaimantId = userId,
-                ClaimDetails = model.ClaimDetails.Trim(),
+                ClaimDetails = $"Claimed date: {model.ClaimedIncidentDate.Value:yyyy-MM-dd}\nClaimed location: {model.ClaimedLocation.Trim()}\nExplanation: {model.ClaimDetails.Trim()}",
                 ProofDetails = model.ProofDetails?.Trim(),
                 ProofImageKey = proofImageKey,
                 Status = Pending,
@@ -673,6 +744,16 @@ public sealed class LostFoundService(
             };
 
             db.LostFoundClaims.Add(claim);
+            var recovery = new LostFoundRecovery
+            {
+                ReportId = report.Id,
+                FinderId = report.ReporterId,
+                OwnerId = userId,
+                ProofImageKey = proofImageKey ?? "",
+                Status = Pending,
+                CreatedAt = claim.CreatedAt
+            };
+            db.LostFoundRecoveries.Add(recovery);
             report.Status = UnderReview;
             await db.SaveChangesAsync();
 
@@ -683,14 +764,14 @@ public sealed class LostFoundService(
                 ActorId = userId,
                 Action = "Claim Submitted",
                 Details = proofImageKey is null
-                    ? "A new claim was submitted for review."
-                    : "A new claim with a proof photo was submitted for review.",
+                    ? "A direct claim conversation was opened."
+                    : "A direct claim conversation was opened with proof photo.",
                 CreatedAt = DateTime.UtcNow
             });
 
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
-            return claim.Id;
+            return recovery.Id;
         }
         catch
         {
@@ -719,6 +800,10 @@ public sealed class LostFoundService(
             {
                 Id = c.Id,
                 ReportId = c.ReportId,
+                RecoveryId = db.LostFoundRecoveries.Where(x => x.ReportId == c.ReportId &&
+                    (r.Type == "Found" ? x.FinderId == r.ReporterId && x.OwnerId == c.ClaimantId
+                        : x.FinderId == c.ClaimantId && x.OwnerId == r.ReporterId))
+                    .Select(x => (int?)x.Id).FirstOrDefault(),
                 ItemName = r.ItemName,
                 ClaimantId = c.ClaimantId,
                 ClaimantName = u.FullName,
@@ -753,6 +838,10 @@ public sealed class LostFoundService(
             {
                 Id = c.Id,
                 ReportId = c.ReportId,
+                RecoveryId = db.LostFoundRecoveries.Where(x => x.ReportId == c.ReportId &&
+                    (r.Type == "Found" ? x.FinderId == r.ReporterId && x.OwnerId == c.ClaimantId
+                        : x.FinderId == c.ClaimantId && x.OwnerId == r.ReporterId))
+                    .Select(x => (int?)x.Id).FirstOrDefault(),
                 ItemName = r.ItemName,
                 ClaimantId = c.ClaimantId,
                 ClaimantName = u.FullName,
@@ -775,201 +864,7 @@ public sealed class LostFoundService(
     }
 
     // =====================================================
-    // ADMIN: REVIEW CLAIM
-    // =====================================================
-
-    public async Task<bool> ReviewClaimAsync(
-        int claimId,
-        int adminId,
-        LostFoundClaimReviewVm model)
-    {
-        if (model.Status != Approved &&
-            model.Status != Rejected)
-        {
-            throw new InvalidOperationException(
-                "The claim decision must be Approved or Rejected.");
-        }
-
-        await using var transaction = await db.Database.BeginTransactionAsync();
-
-        var claim = await db.LostFoundClaims.FirstOrDefaultAsync(
-            x => x.Id == claimId);
-
-        if (claim is null || claim.Status != Pending)
-        {
-            return false;
-        }
-
-        var report = await db.LostFound.FirstOrDefaultAsync(
-            x => x.Id == claim.ReportId);
-
-        if (report is null ||
-            report.Status == Closed ||
-            report.Status == Expired ||
-            report.Status == Returned)
-        {
-            return false;
-        }
-
-        if (model.Status == Approved)
-        {
-            bool anotherApprovedClaim =
-                await db.LostFoundClaims.AnyAsync(c =>
-                    c.ReportId == claim.ReportId &&
-                    c.Id != claim.Id &&
-                    c.Status == Approved);
-
-            if (anotherApprovedClaim)
-            {
-                throw new InvalidOperationException(
-                    "Another claim has already been approved for this report.");
-            }
-
-            bool activeHandover =
-                await db.LostFoundHandovers.AnyAsync(h =>
-                    h.ReportId == claim.ReportId &&
-                    (h.Status == Scheduled ||
-                     h.Status == Completed));
-
-            if (activeHandover)
-            {
-                throw new InvalidOperationException(
-                    "A handover has already been scheduled or completed.");
-            }
-
-            report.Status = Matched;
-
-            // Once one claim is approved, close other pending claims so that
-            // they cannot remain indefinitely awaiting an administrator.
-            var otherPendingClaims = await db.LostFoundClaims
-                .Where(c => c.ReportId == claim.ReportId &&
-                            c.Id != claim.Id &&
-                            c.Status == Pending)
-                .ToListAsync();
-
-            foreach (var otherClaim in otherPendingClaims)
-            {
-                otherClaim.Status = Rejected;
-                otherClaim.ReviewedById = adminId;
-                otherClaim.ReviewNote =
-                    "This report has been matched with another claimant.";
-                otherClaim.ReviewedAt = DateTime.UtcNow;
-                otherClaim.UpdatedAt = DateTime.UtcNow;
-            }
-        }
-
-        claim.Status = model.Status;
-        claim.ReviewedById = adminId;
-        claim.ReviewNote = model.ReviewNote?.Trim();
-        claim.ReviewedAt = DateTime.UtcNow;
-        claim.UpdatedAt = DateTime.UtcNow;
-
-        // If every claim has now been rejected, make the report available
-        // again so another genuine claimant can submit a new claim.
-        if (model.Status == Rejected && report.Status == UnderReview)
-        {
-            bool anotherActiveClaim = await db.LostFoundClaims.AnyAsync(c =>
-                c.ReportId == report.Id &&
-                c.Id != claim.Id &&
-                (c.Status == Pending || c.Status == Approved));
-
-            if (!anotherActiveClaim)
-            {
-                report.Status = Open;
-            }
-        }
-
-        db.LostFoundActivities.Add(new LostFoundActivity
-        {
-            ReportId = report.Id,
-            ClaimId = claim.Id,
-            ActorId = adminId,
-            Action = model.Status == Approved ? "Claim Approved" : "Claim Rejected",
-            Details = claim.ReviewNote,
-            CreatedAt = DateTime.UtcNow
-        });
-
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return true;
-    }
-
-    // =====================================================
-    // SCHEDULE HANDOVER
-    // =====================================================
-
-    public async Task<int> ScheduleHandoverAsync(
-        int claimId,
-        int adminId,
-        LostFoundHandoverScheduleVm model)
-    {
-        if (string.IsNullOrWhiteSpace(model.Location) || model.Location.Trim().Length > 200)
-            throw new InvalidOperationException("Please provide a valid handover location.");
-        if (model.Notes?.Length > 600)
-            throw new InvalidOperationException("Handover notes cannot exceed 600 characters.");
-        if (model.ScheduledAt <= DateTime.Now)
-            throw new InvalidOperationException("The handover time must be in the future.");
-
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        var claim = await db.LostFoundClaims.FirstOrDefaultAsync(x => x.Id == claimId);
-        if (claim is null || claim.Status != Approved)
-            throw new InvalidOperationException("Only approved claims can have a handover scheduled.");
-
-        var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == claim.ReportId);
-        if (report is null || report.Status != Matched)
-            throw new InvalidOperationException("This report is not ready for handover.");
-
-        bool activeHandover = await db.LostFoundHandovers.AnyAsync(h =>
-            h.ReportId == report.Id && (h.Status == Scheduled || h.Status == Completed));
-        if (activeHandover)
-            throw new InvalidOperationException("A handover already exists for this report.");
-
-        var handover = await db.LostFoundHandovers
-            .FirstOrDefaultAsync(h => h.ClaimId == claim.Id);
-
-        if (handover is not null && handover.Status != Cancelled)
-            throw new InvalidOperationException("This claim already has a handover record that cannot be rescheduled.");
-
-        DateTime now = DateTime.UtcNow;
-        if (handover is null)
-        {
-            handover = new LostFoundHandover
-            {
-                ReportId = report.Id,
-                ClaimId = claim.Id,
-                CreatedAt = now
-            };
-            db.LostFoundHandovers.Add(handover);
-        }
-
-        handover.ReportId = report.Id;
-        handover.ScheduledAt = model.ScheduledAt;
-        handover.Location = model.Location.Trim();
-        handover.Notes = model.Notes?.Trim();
-        handover.Status = Scheduled;
-        handover.ReporterConfirmedAt = null;
-        handover.ClaimantConfirmedAt = null;
-        handover.CompletedAt = null;
-        handover.UpdatedAt = now;
-
-        db.LostFoundActivities.Add(new LostFoundActivity
-        {
-            ReportId = report.Id,
-            ClaimId = claim.Id,
-            ActorId = adminId,
-            Action = "Handover Scheduled",
-            Details = $"Handover scheduled at {handover.Location}.",
-            CreatedAt = now
-        });
-
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return handover.Id;
-    }
-
-    // =====================================================
-    // CONFIRM HANDOVER
-    // Reporter and claimant must both confirm.
+    // LEGACY HANDOVER CONFIRMATION (existing records only)
     // =====================================================
 
     public async Task<bool> ConfirmHandoverAsync(
@@ -993,7 +888,8 @@ public sealed class LostFoundService(
         var claim = await db.LostFoundClaims.FirstOrDefaultAsync(
             x => x.Id == handover.ClaimId);
 
-        if (report is null || claim is null)
+        if (report is null || claim is null || report.Status != Matched ||
+            !await CanInteractAsync(report.ReporterId, claim.ClaimantId))
         {
             return false;
         }
@@ -1060,44 +956,7 @@ public sealed class LostFoundService(
     }
 
     // =====================================================
-    // CANCEL HANDOVER
-    // =====================================================
-
-    public async Task<bool> CancelHandoverAsync(
-        int handoverId,
-        int adminId)
-    {
-        await using var transaction = await db.Database.BeginTransactionAsync();
-        var handover = await db.LostFoundHandovers.FirstOrDefaultAsync(x => x.Id == handoverId);
-        if (handover is null || handover.Status != Scheduled)
-            return false;
-
-        var report = await db.LostFound.FirstOrDefaultAsync(x => x.Id == handover.ReportId);
-        if (report is null)
-            return false;
-
-        DateTime now = DateTime.UtcNow;
-        handover.Status = Cancelled;
-        handover.UpdatedAt = now;
-        report.Status = Matched;
-
-        db.LostFoundActivities.Add(new LostFoundActivity
-        {
-            ReportId = report.Id,
-            ClaimId = handover.ClaimId,
-            ActorId = adminId,
-            Action = "Handover Cancelled",
-            Details = "The scheduled handover was cancelled by an administrator.",
-            CreatedAt = now
-        });
-
-        await db.SaveChangesAsync();
-        await transaction.CommitAsync();
-        return true;
-    }
-
-    // =====================================================
-    // GET HANDOVER DETAILS
+    // LEGACY HANDOVER DISPLAY
     // =====================================================
 
     private async Task<LostFoundHandoverItemVm?> GetHandoverForReportAsync(
@@ -1115,7 +974,7 @@ public sealed class LostFoundService(
                 on r.ReporterId equals reporter.Id
             join claimant in db.Users.AsNoTracking()
                 on c.ClaimantId equals claimant.Id
-            where h.ReportId == reportId
+            where h.ReportId == reportId && (isAdmin || r.ReporterId == userId || c.ClaimantId == userId)
             orderby h.CreatedAt descending
             select new LostFoundHandoverItemVm
             {
@@ -1133,7 +992,7 @@ public sealed class LostFoundService(
                 ClaimantConfirmedAt = h.ClaimantConfirmedAt,
                 CompletedAt = h.CompletedAt,
                 CanConfirm =
-                    h.Status == Scheduled &&
+                    !isAdmin && h.Status == Scheduled &&
                     (r.ReporterId == userId ||
                      c.ClaimantId == userId)
             })
@@ -1217,11 +1076,16 @@ public sealed class LostFoundService(
             return;
         }
 
+        var expiredIds = expiredReports.Select(x => x.Id).ToList();
         foreach (var report in expiredReports)
         {
             report.Status = Expired;
             report.ClosedAt = now;
         }
+        var chats = await db.LostFoundRecoveries.Where(x => expiredIds.Contains(x.ReportId) && x.Status == Pending).ToListAsync();
+        foreach (var chat in chats) chat.Status = Expired;
+        var claims = await db.LostFoundClaims.Where(x => expiredIds.Contains(x.ReportId) && x.Status == Pending).ToListAsync();
+        foreach (var claim in claims) { claim.Status = Expired; claim.UpdatedAt = now; }
 
         await db.SaveChangesAsync();
     }
